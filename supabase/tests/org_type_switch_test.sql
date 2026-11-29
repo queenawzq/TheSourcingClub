@@ -2,7 +2,7 @@
 -- (20261129100100). Fixtures prefixed pgtap-ts-; every count filters on ids.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(40);
 
 insert into auth.users (id, email) values
   ('c2911291-0000-0000-0000-000000000001', 'pgtap-ts-admin@example.com'),
@@ -17,6 +17,7 @@ insert into public.orgs (id, type, name, slug, is_demo) values
   ('d2911291-0000-0000-0000-0000000000f5', 'factory', 'TS Credited Mill', 'pgtap-ts-credited', false),
   ('d2911291-0000-0000-0000-0000000000f6', 'factory', 'TS Reopened Mill', 'pgtap-ts-reopened', false),
   ('d2911291-0000-0000-0000-0000000000f7', 'factory', 'TS Quoting Mill', 'pgtap-ts-quoting', false),
+  ('d2911291-0000-0000-0000-0000000000f8', 'factory', 'TS Decided Mill', 'pgtap-ts-decided', false),
   ('d2911291-0000-0000-0000-0000000000b1', 'brand', 'TS Brand', 'pgtap-ts-brand', false),
   ('d2911291-0000-0000-0000-0000000000b2', 'brand', 'TS Busy Brand', 'pgtap-ts-busybrand', false);
 insert into public.org_members (org_id, user_id, role) values
@@ -32,6 +33,7 @@ insert into public.factory_profiles (org_id, legal_name, location, country_code,
 insert into public.factory_profiles (org_id, legal_name, location, country_code, verification_status) values
   ('d2911291-0000-0000-0000-0000000000f4', 'TS Verified', 'Porto', 'PT', 'verified');
 insert into public.credit_ledger (org_id, delta, reason) values ('d2911291-0000-0000-0000-0000000000f5', 500, 'onboarding_grant');
+insert into public.org_review_changes (org_id, kind, details) values ('d2911291-0000-0000-0000-0000000000f8', 'decision', '{"state":"approved"}');
 insert into public.verification_reopenings (org_id, field, old_value, new_value) values ('d2911291-0000-0000-0000-0000000000f6', 'legal_name', 'a', 'b');
 insert into public.brand_profiles (org_id, legal_name, hq_location, intro) values
   ('d2911291-0000-0000-0000-0000000000b1', 'TS Brand Inc', 'Lisbon', 'Basics'),
@@ -81,6 +83,8 @@ select throws_like($$select public.admin_set_org_type('d2911291-0000-0000-0000-0
   '%after approval%', 'a company that was given the onboarding credits is refused');
 select throws_like($$select public.admin_set_org_type('d2911291-0000-0000-0000-0000000000f6', 'brand')$$,
   '%after approval%', 'a company whose verification was reopened is refused');
+select throws_like($$select public.admin_set_org_type('d2911291-0000-0000-0000-0000000000f8', 'brand')$$,
+  '%after approval%', 'a company with a recorded approval decision (no notice, no review row) is refused');
 select throws_like($$select public.admin_set_org_type('d2911291-0000-0000-0000-0000000000f7', 'brand')$$,
   '%requests, quotes or orders%', 'a factory with a quote is refused');
 reset role;
@@ -93,9 +97,19 @@ select throws_like($$insert into public.rfq_invitations (rfq_id, factory_org_id)
   '%not a factory%', 'a brand cannot be invited to quote');
 select throws_like($$insert into public.quotes (rfq_id, factory_org_id) values ('e2911291-0000-0000-0000-000000000001', 'd2911291-0000-0000-0000-0000000000b1')$$,
   '%not a factory%', 'a brand cannot quote');
+select throws_like($$insert into public.production_orders (rfq_id, quote_id, brand_org_id, factory_org_id, unit_price_cents, production_quantity, bulk_subtotal_cents, sample_subtotal_cents, order_total_cents, deposit_pct, balance_pct)
+  select 'e2911291-0000-0000-0000-000000000001', q.id, 'd2911291-0000-0000-0000-0000000000f1', 'd2911291-0000-0000-0000-0000000000b1', 100, 10, 1000, 0, 1000, 30, 70
+    from public.quotes q where q.factory_org_id = 'd2911291-0000-0000-0000-0000000000f7'$$,
+  '%not a brand%', 'a factory cannot be the brand of an order');
+select throws_like($$insert into public.production_orders (rfq_id, quote_id, brand_org_id, factory_org_id, unit_price_cents, production_quantity, bulk_subtotal_cents, sample_subtotal_cents, order_total_cents, deposit_pct, balance_pct)
+  select 'e2911291-0000-0000-0000-000000000001', q.id, 'd2911291-0000-0000-0000-0000000000b2', 'd2911291-0000-0000-0000-0000000000b1', 100, 10, 1000, 0, 1000, 30, 70
+    from public.quotes q where q.factory_org_id = 'd2911291-0000-0000-0000-0000000000f7'$$,
+  '%not a factory%', 'and a brand cannot be the factory of an order');
 select is((select count(*)::int from public.org_type_changes where org_id::text like 'd2911291-%'), 0, 'refusals wrote no audit row');
 
 -- A factory becomes a brand ---------------------------------------------------------
+update public.onboarding_submission_email_outbox set status = 'failed' where org_id = 'd2911291-0000-0000-0000-0000000000f1';
+select is((select count(*)::int from public.onboarding_submission_email_outbox where org_id = 'd2911291-0000-0000-0000-0000000000f1' and status = 'failed'), 1, 'a failed "profile submitted" email is waiting to be retried');
 set local request.jwt.claims = '{"sub":"c2911291-0000-0000-0000-000000000001","role":"authenticated"}';
 set local role authenticated;
 select lives_ok($$select public.admin_set_org_type('d2911291-0000-0000-0000-0000000000f1', 'brand')$$, 'staff switch an unapproved factory to brand');
@@ -106,7 +120,7 @@ select throws_like($$select public.admin_review_decision('d2911291-0000-0000-000
 select is((select count(*)::int from public.org_type_changes where org_id = 'd2911291-0000-0000-0000-0000000000f1' and from_type = 'factory' and to_type = 'brand'), 1, 'staff read the audit row');
 reset role;
 select is((select count(*)::int from public.org_reviews where org_id = 'd2911291-0000-0000-0000-0000000000f1' and state in ('approved', 'declined')), 0, 'the refused decisions left no review');
-select is((select count(*)::int from public.onboarding_submission_email_outbox where org_id = 'd2911291-0000-0000-0000-0000000000f1' and status = 'pending'), 0, 'no "profile submitted" email is left waiting');
+select is((select count(*)::int from public.onboarding_submission_email_outbox where org_id = 'd2911291-0000-0000-0000-0000000000f1' and status <> 'sent'), 0, 'no unsent "profile submitted" email is left, whatever its state');
 set local request.jwt.claims = '{"sub":"c2911291-0000-0000-0000-000000000002","role":"authenticated"}';
 set local role authenticated;
 select is((select count(*)::int from public.org_type_changes), 0, 'after a switch, a company member still reads no audit rows');

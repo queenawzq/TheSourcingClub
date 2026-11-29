@@ -227,6 +227,11 @@ export default async function handler(request, response) {
 
   // Queena's template as written: the company's name and the open items are all that is filled in.
   const { needMoreInformationDraft } = await loadTemplates();
-  const message = needMoreInformationDraft(String(found.company.name ?? "").trim() || "your", items);
+  const { readsChinese } = await import("../src/shared/approval-message.mjs");
+  const reader = {
+    countryCode: String(body.reader?.countryCode ?? "").slice(0, 2),
+    locales: Array.isArray(body.reader?.locales) ? body.reader.locales.slice(0, 10).map((locale) => String(locale ?? "").slice(0, 10)) : [],
+  };
+  const message = needMoreInformationDraft(String(found.company.name ?? "").trim() || "your", items, readsChinese(reader) ? "zh" : "en");
   response.status(200).json({ message, error: null, model: null, source: "template", notice: leftOut || null });
 }

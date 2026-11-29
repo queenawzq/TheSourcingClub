@@ -1153,6 +1153,7 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
         companyName: profile.name,
         entityType: profile.entityType,
         gaps: requestGaps,
+        reader: { countryCode: submission?.profile?.country_code, locales: (submission?.members ?? []).map((member) => member.locale) },
       });
       if (result?.message) {
         setRequestNote(result.message);
@@ -2210,7 +2211,7 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
       const shown = selectedProfile?.id === id ? (selectedProfile.entityType === "Brand" ? "brand" : "factory") : null;
       result = await actions.decideReview?.(id, status, note, tier, shown);
     } catch (error) {
-      setToast(error.message || "That decision could not be recorded");
+      setToast(/type changed/.test(error.message ?? "") ? "This company's account type was changed. Refresh the page to review the latest details." : error.message || "That decision could not be recorded");
       window.setTimeout(() => setToast(""), 4000);
       return false;
     } finally {

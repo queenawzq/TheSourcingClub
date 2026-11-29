@@ -3,15 +3,12 @@
  * templates as written (review-email-templates.mjs), with the company's name.
  * Staff edit it per company; an empty box sends the usual approval. It reaches
  * the company as typed: the approval email's "A note from our team" box and
- * the body of the "Your profile is verified" notification. A vendor likely to read
- * Chinese gets the earlier hand-written Chinese after the English.
+ * the body of the "Your profile is verified" notification. One language: Chinese
+ * for a company likely to read it (a vendor in mainland China, Hong Kong, Taiwan or
+ * Macau, or with a member who chose 中文), else English.
  */
 
 import { brandApprovedDraft, factoryApprovedDraft } from "./review-email-templates.mjs";
-
-// The earlier wording, unchanged: it does not translate Queena's English.
-const FACTORY_ZH = "欢迎加入，恭喜你通过审核！目前平台上的品牌还在陆续增加，刚开始收到的询价可能不多。建议把资料补充完整，比如清晰的产品照片、认证和产能信息，这样新加入的品牌就更容易找到你。";
-const TRADING_ZH = "欢迎加入，恭喜你通过审核！目前平台上的品牌还在陆续增加，刚开始收到的询价可能不多。建议把资料补充完整，比如产品范围和合作工厂的信息，这样新加入的品牌就更容易找到你。";
 
 const CHINESE_REGIONS = new Set(["CN", "HK", "TW", "MO"]);
 
@@ -23,13 +20,11 @@ export function readsChinese({ countryCode = null, locales = [] } = {}) {
 
 /**
  * @param entityType "Brand" | "Factory" | "Trading company" (the review page's words)
- * @param reader     { companyName, countryCode, locales }: the name for the greeting, and what decides
- *                   whether a vendor also gets the earlier Chinese wording after the English
+ * @param reader     { companyName, countryCode, locales }: the name for the greeting, and what decides the
+ *                   language: one only, Chinese for a company that reads it, else English
  */
 export function suggestedApprovalMessage(entityType, reader = {}) {
   const name = String(reader.companyName ?? "").trim() || "your";
-  if (entityType === "Brand") return brandApprovedDraft(name);
-  const english = factoryApprovedDraft(name);
-  if (!readsChinese(reader)) return english;
-  return `${english}\n\n${entityType === "Trading company" ? TRADING_ZH : FACTORY_ZH}`;
+  const language = readsChinese(reader) ? "zh" : "en";
+  return entityType === "Brand" ? brandApprovedDraft(name, language) : factoryApprovedDraft(name, language);
 }

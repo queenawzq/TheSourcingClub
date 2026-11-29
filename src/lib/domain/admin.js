@@ -327,7 +327,7 @@ export async function reviewEmailStatus(orgId) {
  * that records or sends anything. Without the model the note is built from
  * the incomplete checks, and `notice` says so and why.
  */
-export async function suggestReviewRequest({ orgId, companyName, entityType, gaps }) {
+export async function suggestReviewRequest({ orgId, companyName, entityType, gaps, reader = null }) {
   try {
     const { data: { session } } = await supabase.auth.getSession();
     const response = await fetch("/api/suggest-review-request", {
@@ -336,7 +336,7 @@ export async function suggestReviewRequest({ orgId, companyName, entityType, gap
         "Content-Type": "application/json",
         Authorization: `Bearer ${session?.access_token ?? ""}`,
       },
-      body: JSON.stringify({ orgId, companyName, entityType, gaps }),
+      body: JSON.stringify({ orgId, companyName, entityType, gaps, reader }),
     });
     const result = await response.json();
     return {

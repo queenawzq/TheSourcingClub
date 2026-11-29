@@ -5,7 +5,7 @@
 -- admin_set_org_type(target_org, new_type):
 --   * staff only, the check first, before any select
 --   * refused once the company was ever approved (a review, a credit grant, a
---     reopening, an approval notice or email), when new_type is the
+--     reopening, an approval notice or a recorded approval decision), when new_type is the
 --     current type, and when the company has any request, quote or order
 --     (a request, an invitation to quote, a quote, or a production order)
 --   * in one transaction, under the company's row lock: sets the type; moves
@@ -71,6 +71,7 @@ begin
      or exists (select 1 from public.credit_ledger l where l.org_id = target_org and l.reason = 'onboarding_grant')
      or exists (select 1 from public.verification_reopenings v where v.org_id = target_org)
      or exists (select 1 from public.notifications n where n.org_id = target_org and n.kind = 'verification_approved')
+     or exists (select 1 from public.org_review_changes c where c.org_id = target_org and c.kind = 'decision' and c.details ->> 'state' = 'approved')
      or exists (select 1 from public.factory_profiles f where f.org_id = target_org and f.verification_status = 'verified')
      or exists (select 1 from public.brand_profiles b where b.org_id = target_org and b.verification_status = 'verified') then
     raise exception 'the type can''t be changed after approval' using errcode = '22023';
@@ -112,9 +113,10 @@ begin
     get diagnostics gone = row_count;
   end if;
 
-  -- A "profile submitted" email still waiting is for the old type; its key
-  -- (company, recipient) would block the new type's.
-  delete from public.onboarding_submission_email_outbox o where o.org_id = target_org and o.status = 'pending';
+  -- A "profile submitted" email not yet sent (pending, sending or failed: the
+  -- server retries all three) is for the old type; its key (company,
+  -- recipient) would block the new type's.
+  delete from public.onboarding_submission_email_outbox o where o.org_id = target_org and o.status <> 'sent';
 
   update public.orgs set type = new_type where id = target_org;
   delete from public.org_reviews where org_id = target_org;

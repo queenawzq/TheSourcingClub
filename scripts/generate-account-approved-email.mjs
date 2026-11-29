@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { reviewNoteHtml } from "../src/shared/review-note.mjs";
+import { DRAFT_GREETING } from "../src/shared/review-email-templates.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outputDir = path.join(root, "email-templates");
@@ -144,7 +145,7 @@ function reviewDecisionEmail({
   const safeNote = String(note ?? "").trim();
   // Queena's drafts (review-email-templates.mjs) open with their own "Hi {name} team," and close with their own
   // sign-off, so for those three the layout adds no greeting: hers arrives once, unchanged.
-  const noteGreets = !declined && /^Hi [^\n]+ team,/.test(safeNote);
+  const noteGreets = !declined && DRAFT_GREETING.test(safeNote);
   // The note is the card on a request or a decline, and a box of its own on an approval.
   const noteInCard = needsInformation || declined;
   const badge = BADGE[decision] ?? BADGE.approved;
