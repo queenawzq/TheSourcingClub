@@ -39,10 +39,8 @@ const ALLOWED_ABSENT = {
   "admin:reviewAssistInput:mock": "live only; only called from the AI panel, which needs reviewAssist",
   // Credits are not in the admin design (rule B: built live only, flagged).
   // The registry guard is live only: the prototype approves with no registry.
-  "admin:termsBlock:mock": "live only; the database refuses Approve without signed terms",
+  "admin:setOrgType:mock": "live only; the prototype has no database to switch a company's type in",
   "admin:approvalBlock:mock": "live only; without it Approve is never greyed for a missing registry check",
-  "admin:reviewEmailStatus:mock": "live only; the prototype has no email outbox, so the review page draws no email card without it",
-  "admin:resendReviewEmails:mock": "live only; only called from the email card, which needs reviewEmailStatus",
   "admin:verificationScore:mock": "live only; the prototype's profiles carry their own verification, so its card never reads one",
   "admin:verificationActions:mock": "live only; the prototype's card keeps its edits in its own state",
   "admin:verificationFileUrl:mock": "live only; the prototype's evidence is drawn, not stored",

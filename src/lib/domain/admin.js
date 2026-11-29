@@ -299,6 +299,11 @@ async function sendReviewEmails(orgId, { decision = null, resend = false } = {})
   }
 }
 
+/** Staff: switch a company between brand and factory, before approval. */
+export async function setOrgType(orgId, type) {
+  return unwrap(await supabase.rpc("admin_set_org_type", { target_org: orgId, new_type: type }), "change the type");
+}
+
 /** "Resend email" on the review page: the current decision's failed or unsent emails. */
 export function resendReviewEmails(orgId) {
   return sendReviewEmails(orgId, { resend: true });

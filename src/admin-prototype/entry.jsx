@@ -123,10 +123,6 @@ const mockAdapter = {
   adminUsers: () => users,
   actions: {
     orgDocuments: () => mockDocuments,
-    // The unfinished company has not accepted the terms, so Approve waits for them.
-    termsBlock: async (orgId) => (profiles.find((profile) => profile.id === orgId)?.signupFinished === false
-      ? "The company must accept the Terms & Conditions before you can approve this profile."
-      : null),
     orgSubmission: (orgId) => submissionFor(orgId),
     // A promise, as the live one is: the history reads it with .then.
     reviewChanges: async (orgId) => reviewHistory.filter((change) => change.orgId === orgId),

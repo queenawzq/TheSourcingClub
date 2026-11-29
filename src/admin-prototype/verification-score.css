@@ -1603,3 +1603,5 @@ a.vr-text-action {
   .vr-modal-body:not(.is-single) > .vr-modal-main,
   .vr-modal-body:not(.is-single) > .vr-side { min-height: 0; overflow-y: auto; }
 }
+
+.vr-field-note { display: block; margin-top: 6px; color: var(--vr-muted, #5b6b7f); font-size: 12px; }

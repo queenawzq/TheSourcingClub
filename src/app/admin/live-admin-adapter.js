@@ -22,7 +22,7 @@
  * invisible to it, and the detail screens need the id to read the request:
  * the shortened ref on screen is not unique enough to look anything up by.
  */
-import { adminLevelInputs, adminRegistryStates, registryApprovalBlock, termsApprovalBlock } from "../../lib/domain/registration.js";
+import { adminLevelInputs, adminRegistryStates, registryApprovalBlock } from "../../lib/domain/registration.js";
 import { LEVEL_WORDS, computeLevels } from "../../shared/verification-levels.mjs";
 import { loadVerificationScore, scoreAvailable, updateVendorProfile, verificationActions, verificationFileUrl } from "./live-verification.js";
 import { reviewChanges } from "../../lib/domain/verification-score.js";
@@ -33,9 +33,8 @@ import {
   listPayoutProviders,
   setPayoutProvider,
   claimReview,
+  setOrgType,
   decideReview,
-  resendReviewEmails,
-  reviewEmailStatus,
   latestReviewAssists,
   orgDocuments,
   orgSubmission,
@@ -436,8 +435,6 @@ export function createAdminAdapter({ user, signOut }) {
         return decideReview(orgId, decision, note ?? null, null, tier ?? null);
       },
       suggestReviewRequest,
-      resendReviewEmails,
-      reviewEmailStatus,
       // The detail screens' data, read when one opens. The row is a queue
       // tuple; its named `rfqId` (a quote) or `id` (a request) says which.
       rfqDetail: (row) => rfqDetail(row.rfqId ?? row.id).then(toRfqDetail),
@@ -486,9 +483,6 @@ export function createAdminAdapter({ user, signOut }) {
        */
       approvalBlock: registryApprovalBlock,
 
-      /** Why a brand or vendor cannot be approved yet: it has not signed the current terms. Live only. */
-      termsBlock: termsApprovalBlock,
-
       /**
        * The verification score card (Nov 12 design): the score in the shape
        * of verification-mock.js, the writes behind each row's modal, and a
@@ -504,6 +498,7 @@ export function createAdminAdapter({ user, signOut }) {
        * website (Nov 26), and read who changed what.
        */
       updateCompanyProfile: updateVendorProfile,
+      setOrgType,
       reviewChanges,
 
 

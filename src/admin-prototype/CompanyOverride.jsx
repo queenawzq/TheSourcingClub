@@ -299,6 +299,8 @@ export function CompanyFields({ values, onSave, address = null, onSaveAddress = 
   );
 }
 
+const ACCOUNT_TYPE_WORDS = { brand: "Brand", factory: "Factory" };
+
 /**
  * Company details in Company information's window (Nov 26): the company's own
  * values, shown like "Read from this document": plain values, one "Edit
@@ -313,8 +315,8 @@ export function CompanyFields({ values, onSave, address = null, onSaveAddress = 
  *   onSave(change)                        change: { companyName?, legalName?, country?, website?, vendorKind?, address? }
  *   onAddressSaved(text, outcome) | null  after a save that changed the address: the window shows it, and its check
  */
-export function CompanyDetails({ values, kind = null, address = null, onSave, onAddressSaved = null }) {
-  const initial = () => ({ ...values, vendorKind: kind ?? "", address: address?.value ?? "" });
+export function CompanyDetails({ values, kind = null, address = null, accountType = null, onAccountType = null, onSave, onAddressSaved = null }) {
+  const initial = () => ({ ...values, vendorKind: kind ?? "", address: address?.value ?? "", accountType: accountType ?? "" });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -336,6 +338,8 @@ export function CompanyDetails({ values, kind = null, address = null, onSave, on
     { key: "website", label: "Website", shown: values.website },
     ...(address ? [{ key: "address", label: address.label, shown: address.value, multiline: true }] : []),
     ...(kind ? [{ key: "vendorKind", label: "Type", shown: KIND_WORDS[kind] }] : []),
+    // Staff only, and only before approval: the caller passes onAccountType for no one else.
+    ...(onAccountType && accountType ? [{ key: "accountType", label: "Account type", shown: ACCOUNT_TYPE_WORDS[accountType] }] : []),
   ];
   const before = initial();
   const changed = rows.map((row) => row.key).filter((key) => (draft[key] ?? "").trim() !== (before[key] ?? "").trim());
@@ -364,7 +368,10 @@ export function CompanyDetails({ values, kind = null, address = null, onSave, on
     setBusy(true);
     setError("");
     try {
-      const outcome = await onSave(change);
+      const { accountType: nextType, ...rest } = change;
+      if (nextType) await onAccountType(nextType);
+      if (!Object.keys(rest).length) { setEditing(false); return; }
+      const outcome = await onSave(rest);
       if (change.address != null) await onAddressSaved?.(change.address, outcome);
       setEditing(false);
     } catch (failure) {
@@ -400,6 +407,13 @@ export function CompanyDetails({ values, kind = null, address = null, onSave, on
                   onFocus={(event) => event.target.select()}
                   onChange={typeCountry}
                 />
+              ) : row.key === "accountType" ? (
+                <>
+                  <select id={`company-${row.key}`} value={draft.accountType} onChange={(event) => set("accountType", event.target.value)}>
+                    {Object.entries(ACCOUNT_TYPE_WORDS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                  </select>
+                  {changed.includes("accountType") && <small className="vr-field-note">Switching type clears answers that don't apply.</small>}
+                </>
               ) : row.key === "vendorKind" ? (
                 <select id={`company-${row.key}`} value={draft.vendorKind} onChange={(event) => set("vendorKind", event.target.value)}>
                   {Object.entries(KIND_WORDS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

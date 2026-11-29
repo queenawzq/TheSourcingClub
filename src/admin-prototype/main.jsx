@@ -949,91 +949,6 @@ function AiSuggestionsPanel({ orgId }) {
   );
 }
 
-// Live only (the prototype has no outbox): who the company's current review
-// email went to, and "Resend email" for one that failed or never went.
-const REVIEW_EMAIL_DECISION = {
-  approved: "approval",
-  needs_information: "request for more information",
-  declined: "decline",
-};
-const REVIEW_EMAIL_STATUS = {
-  sent: "Sent",
-  pending: "Waiting to send",
-  sending: "Sending",
-  failed: "Not sent",
-  unconfirmed: "Not confirmed",
-  skipped: "Not sent",
-};
-
-// `sending` is the decision being recorded and emailed elsewhere on the page.
-function ReviewEmailCard({ orgId, companyName, refreshKey, sending = false, onResent }) {
-  const actions = useActions();
-  const [status, setStatus] = useState(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState(null);
-
-  const load = () => actions.reviewEmailStatus(orgId)
-    .then((value) => { setStatus(value); setError(""); })
-    .catch(() => setError("The email status could not be read. Reload the page to try again."));
-  useEffect(() => { setStatus(null); setError(""); setNotice(null); load(); }, [orgId, refreshKey]);
-
-  const recipients = status?.recipients ?? [];
-  const canResend = Boolean(status?.current) && recipients.some((row) => ["failed", "unconfirmed", "pending"].includes(row.status));
-  const inFlight = busy || sending;
-  const resend = async () => {
-    if (busy) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await actions.resendReviewEmails(orgId);
-      setNotice(reviewEmailSentence(result, { company: companyName }));
-      onResent?.();
-      await load();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section className="factory-profile-card admin-review-meta admin-review-email-card">
-      <h2>Email to the company</h2>
-      {error && <p className="admin-error" role="alert">{error}</p>}
-      {!status && !error && <p className="admin-assist-meta">Loading…</p>}
-      {status && !recipients.length && <p className="admin-assist-meta">No review email has been sent to this company yet.</p>}
-      {status && recipients.length > 0 && (
-        <>
-          <p className="admin-assist-meta">
-            The {REVIEW_EMAIL_DECISION[status.decision] ?? "decision"}{status.current ? "" : " (no longer current)"}:
-          </p>
-          <ul className={`admin-review-email-lines${inFlight ? " is-sending" : ""}`}>
-            {recipients.map((row) => (
-              <li key={row.email}>
-                <span title={row.email}>{row.email}</span>
-                <strong className={`admin-review-email-status ${row.status}`}>
-                  {REVIEW_EMAIL_STATUS[row.status] ?? row.status}
-                  {row.status === "sent" && row.sent_at ? ` · ${new Date(row.sent_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
-                </strong>
-                {row.reason && row.status !== "sent" && <small>{row.reason.charAt(0).toUpperCase() + row.reason.slice(1)}.</small>}
-              </li>
-            ))}
-          </ul>
-          {status.note && (<>
-            <p className="admin-assist-meta">Message sent:</p>
-            <ReviewNote note={status.note} className="admin-assist-meta" />
-          </>)}
-        </>
-      )}
-      {status?.members_without_email > 0 && (
-        <p className="admin-assist-meta">{status.members_without_email === 1 ? "1 member has" : `${status.members_without_email} members have`} no email address and cannot be emailed.</p>
-      )}
-      {inFlight && <p className="admin-assist-meta" role="status">Sending the email…</p>}
-      {!inFlight && notice && <p className="admin-assist-meta" role="status">{notice}</p>}
-      {(canResend || inFlight) && <button className="secondary-btn" type="button" disabled={inFlight} onClick={resend}>{inFlight ? "Sending…" : "Resend email"}</button>}
-    </section>
-  );
-}
-
 // What happened to a review email, from api/send-review-decision.js's outcome.
 // `subject` is the decision's own words ("Profile declined"); without one the
 // sentence is about a resend.
@@ -1141,8 +1056,6 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   const [companyEdits, setCompanyEdits] = useState({});
   useEffect(() => { setCompanyEdits({}); }, [profile?.id]);
   const [approveBlock, setApproveBlock] = useState(null);
-  // Live only: Approve waits for the company's signed terms, brand or vendor.
-  const [termsBlock, setTermsBlock] = useState(null);
   const live = useLiveVerification(profile?.id, Boolean(isVendor && !profile?.verification && actions.verificationScore && profile?.id), () => {
     setRegistryChanged((n) => n + 1);
     onRegistryChange?.();
@@ -1161,15 +1074,8 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
     actions.approvalBlock(profile.id).then((reason) => { if (!cancelled) setApproveBlock(reason); }, () => {});
     return () => { cancelled = true; };
   }, [actions, isVendor, profile?.id, registryChanged]);
-  useEffect(() => {
-    setTermsBlock(null);
-    if (!actions.termsBlock || !profile?.id) return undefined;
-    let cancelled = false;
-    actions.termsBlock(profile.id).then((reason) => { if (!cancelled) setTermsBlock(reason); }, () => {});
-    return () => { cancelled = true; };
-  }, [actions, profile?.id]);
   // One reason for the registry block, the pop-up's (fix round, Nov 24): the score's words, once it is read.
-  const approveBlocks = [live?.data ? live.data.approvalBlock : approveBlock, termsBlock].filter(Boolean);
+  const approveBlocks = [live?.data ? live.data.approvalBlock : approveBlock].filter(Boolean);
   // The address the company typed, from the Address block (Nov 25: no longer a line in Review details).
   const saveCompanyField = async (change) => {
     const outcome = await actions.updateCompanyProfile(profile.id, change);
@@ -1192,12 +1098,20 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   // The company's type follows staff's Factory or trader answer (Nov 26).
   const currentKind = companyEdits.vendorKind ?? (profile?.entityType === "Trading company" ? "trading_company" : "manufacturer");
   const onVendorKind = isVendor && actions.updateCompanyProfile ? async (vendorKind) => { if (vendorKind !== currentKind) await saveCompanyField({ vendorKind }); } : null;
+  // Live only, staff only, and only until the company is approved (the database refuses it after).
+  const onAccountType = actions.setOrgType && profile?.status !== "Approved" ? async (type) => {
+    await actions.setOrgType(profile.id, type);
+    setRegistryChanged((n) => n + 1);
+    onRegistryChange?.();
+  } : null;
   const companyPanel = actions.updateCompanyProfile ? ({ groups: windowGroups, actions: windowActions }) => {
     const addressCheck = (windowGroups ?? []).flatMap((group) => group.checks ?? []).find((check) => check.edit) ?? null;
     return (
       <CompanyDetails
         values={companyValues}
         address={isVendor && addressCheck ? addressCheck.edit : null}
+        accountType={onAccountType ? (isVendor ? "factory" : "brand") : null}
+        onAccountType={onAccountType}
         onSave={saveCompanyField}
         onAddressSaved={windowActions?.addressSaved ?? null}
       />
@@ -1373,7 +1287,6 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
             <section className="factory-profile-card admin-decision-card">
               <span>Final decision</span>
               <h2>{profile.status === "Approved" ? "Review complete" : "Complete this review"}</h2>
-              {termsBlock && <aside className="tsc-review-request" role="note">{termsBlock}</aside>}
               {isVendor && (
                 <fieldset className="admin-tier-picker">
                   <legend>Assign marketplace badge</legend>
@@ -1430,12 +1343,11 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
                 {approveLabel}
               </button>
               )}
-              {approveBlocks.filter((block) => block !== termsBlock).map((block) => <p key={block} className="admin-approve-block" role="note">{block}</p>)}
+              {approveBlocks.map((block) => <p key={block} className="admin-approve-block" role="note">{block}</p>)}
               <button className="secondary-btn" type="button" onClick={() => setRequestOpen(true)}>Request more information</button>
               <button className="admin-decline-button" type="button" onClick={() => setDeclineOpen(true)}>Decline profile</button>
               {onDeleteCompany && <button className="admin-delete-factory-button" type="button" disabled={deciding} onClick={() => { setDeleteName(""); setDeleteError(""); setDeleteOpen(true); }}>Delete {deleteLabel}</button>}
             </section>
-            {actions.reviewEmailStatus && <ReviewEmailCard orgId={profile.id} companyName={profile.name} refreshKey={`${profile.status}-${emailRefresh}`} sending={deciding} />}
           </aside>
         </div>
       </div>

@@ -76,7 +76,7 @@ select is((select m.profiles_submitted_today from public.admin_overview_metrics(
             where q.signup_finished and q.submitted_at >= date_trunc('day', now())),
   'submitted today counts only companies that finished signup');
 
--- Staff may ask for more or decline; Approve waits for the terms ------------------
+-- Staff may ask for more, decline or approve ------------------
 select lives_ok($$select public.admin_review_decision('d2711270-0000-0000-0000-0000000000f1', 'needs_information',
   'Please upload a clearer copy of your licence.', null)$$, 'staff can ask an unfinished company for more information');
 select is((select q.state::text from public.admin_verification_queue_all() q where q.org_id = 'd2711270-0000-0000-0000-0000000000f1'),
@@ -88,8 +88,8 @@ select is((select q.state::text || '/' || q.signup_finished::text from public.ad
   'declined/false', 'a declined unfinished company reads declined (the screen files it under Declined)');
 select ok(not exists (select 1 from public.admin_verification_queue() q where q.org_id = 'd2711270-0000-0000-0000-0000000000f5'),
   'and is still not in the overview''s queue');
-select throws_like($$select public.admin_review_decision('d2711270-0000-0000-0000-0000000000b1', 'approved', null, null)$$,
-  '%has not signed the current terms%', 'approving a company that has not signed is refused');
+select lives_ok($$select public.admin_review_decision('d2711270-0000-0000-0000-0000000000b1', 'approved', null, null)$$,
+  'staff can approve a company that has not signed the terms');
 reset role;
 select is((select count(*)::int from public.notifications where org_id = 'd2711270-0000-0000-0000-0000000000f1'
             and kind = 'verification_needs_information'), 1, 'the unfinished company is told, with a bell notice');
