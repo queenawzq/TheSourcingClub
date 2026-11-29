@@ -656,6 +656,11 @@ hand-written line.
 - **Only staff change `verification_status`** (`guard_verification_status`).
   Members could update it on their own row before; with credits attached
   that would have minted them.
+- **A company's type is fixed** (`20261127100000`). Signed-in users hold no
+  UPDATE on `orgs` (renames go through `rename_factory` and
+  `save_account_settings`): an owner who set its factory to brand was approved
+  with no registry check, then set it back. The registry guard also checks any
+  company with a factory profile, whatever its type.
 - **Invites are `referrals`**, sent through `/api/send-invite` (the caller's
   token inserts the row, so RLS and the guard decide; then one email through
   the notification transport). Clients may insert only `referrer_org_id`,
@@ -723,8 +728,15 @@ Roles & access): brand `rfqFlow` (Quote flow), `approve`, `releaseFunds`,
   `invited_by`, takes no permission the inviter lacks (no inviting your own
   second address with more), refuses team members, staff addresses and more
   than 20 a day per PERSON. `api/send-team-invite.js` inserts with the
-  caller's token, then emails (`teamInviteEmail`); Resend extends the
-  expiry, and the idempotency key carries it, so Resend never replays.
+  caller's token, then emails (`teamInviteEmail`).
+- **Resend claims the email before it is sent** (`20261127300000`, audit
+  TSC-11). `resend_invitation` sets `email_claimed_at` and writes a
+  server-only `org_invitation_sends` row under the invitation's row lock, so
+  resends pressed at once send one email. Ten minutes between emails, 3
+  resends per invitation, 20 resends a day per person, 10 invitation emails a
+  day per address (new invitations too, from every company). The email's key
+  is the claim; the server gives a claim back only when nothing could have
+  been sent (`release_invitation_email`).
 - **`org_members` is in the Realtime publication.** `AuthProvider` listens
   to the person's own rows: a permission change reaches open screens, and a
   removal shows "You no longer have access to …".
