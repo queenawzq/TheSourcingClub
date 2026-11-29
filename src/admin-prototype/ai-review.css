@@ -91,4 +91,4 @@
 /* Match the hero background to the verification card's rounded outline. */
 .vr-card > header.ai-verification-hero{border-top-left-radius:inherit;border-top-right-radius:inherit}
 
-.ai-row-loading .vr-spinner{display:inline-block;vertical-align:-2px}
+.ai-section-loading .vr-spinner{display:inline-block}
