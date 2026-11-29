@@ -655,7 +655,16 @@ export async function reviewAssist(action, orgId, { topics = [], hint = "" } = {
   });
 }
 
-/** The last suggestions staff were shown for this company, if any. */
+/** Starts the automatic review of the company's latest submission: { state: 'done' | 'busy' | 'failed' | 'capped' }. Never throws. */
+export async function autoReview(orgId) {
+  try {
+    return await staffRoute("/api/admin-review-assist", { body: { action: "auto", orgId }, failure: "the suggestions could not be loaded" });
+  } catch {
+    return { state: "failed" };
+  }
+}
+
+/** The stored suggestions for this company's latest submission, and where its run stands: { check, run }. */
 export async function latestReviewAssists(orgId) {
   return unwrap(
     await supabase.rpc("admin_review_assists", { target_org: orgId }),

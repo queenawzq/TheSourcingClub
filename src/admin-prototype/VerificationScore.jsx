@@ -426,7 +426,7 @@ export function VerificationScoreCard({ aiReview = null, aiSummary = null, profi
                 key={group.key}
               >
                 <div className="vr-row-copy">
-                  <span className="vr-row-title">{group.label}{aiReview?.count(group.key) > 0 && <span className="ai-row-count">{aiReview.count(group.key)} AI {aiReview.count(group.key) === 1 ? "suggestion" : "suggestions"}</span>}</span>
+                  <span className="vr-row-title">{group.label}{aiReview?.loading && <span className="ai-row-count ai-row-loading" aria-hidden="true"><Spinner ink /></span>}{aiReview?.count(group.key) > 0 && <span className="ai-row-count">{aiReview.count(group.key)} AI {aiReview.count(group.key) === 1 ? "suggestion" : "suggestions"}</span>}</span>
                   {busy
                     ? <span className="vr-row-verdict vr-row-checking"><Spinner ink />{group.checkingWords ?? "Checking…"}</span>
                     : failed
@@ -1681,10 +1681,11 @@ export function aiGroupKey(finding) {
   return "company_information";
 }
 
-export function aiReviewFor(findings) {
+export function aiReviewFor(findings, loading = false) {
   const list = Array.isArray(findings) ? findings : [];
   const forGroup = (key) => list.filter((finding) => aiGroupKey(finding) === key);
   return {
+    loading,
     count: (key) => forGroup(key).length,
     render: (key) => {
       const items = forGroup(key);

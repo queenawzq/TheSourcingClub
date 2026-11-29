@@ -34,9 +34,8 @@ const ALLOWED_ABSENT = {
     "the mock has no storage; DocumentLink renders plain text without it",
   // AI help is live only: the design has none, and the prototype must render
   // exactly as drawn, so without these the review page draws no AI pieces.
-  "admin:reviewAssist:mock": "live only; the review page draws no AI help without it",
-  "admin:latestReviewAssists:mock": "live only; only called from the AI panel, which needs reviewAssist",
-  "admin:reviewAssistInput:mock": "live only; only called from the AI panel, which needs reviewAssist",
+  "admin:autoReview:mock": "live only; the review page runs no AI review without it",
+  "admin:latestReviewAssists:mock": "live only; only called with autoReview, to read what it stored",
   // Credits are not in the admin design (rule B: built live only, flagged).
   // The registry guard is live only: the prototype approves with no registry.
   "admin:setOrgType:mock": "live only; the prototype has no database to switch a company's type in",

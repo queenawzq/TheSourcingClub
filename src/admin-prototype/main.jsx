@@ -857,90 +857,49 @@ function EvidenceDetailModal({ profile, check, documents, onDocumentUrl, onClose
 
 /**
  * What an AI model suggests a reviewer look at. Live only: the prototype's
- * adapter has no `reviewAssist`, so nothing here is drawn there. Not in the
- * design; built from the design's panel and check rows.
+ * adapter has no `autoReview`, so nothing here runs there.
  *
- * Text, never a score (CLAUDE.md, Admin operations). Each suggestion shows
- * the evidence it rests on, quoted from the submission, and the server drops
- * any whose evidence is not there. It runs when staff ask, never by itself,
- * and the caption says what the model did and did not read.
+ * It runs by itself when the page opens, never blocking it: the page draws
+ * from the database at once, the rows of the sections show a small spinner
+ * while the review is read or run, and the findings fill into the sections.
+ * The server decides whether a run is needed (once per submission, one at a
+ * time, two failed tries at most); a failure shows nothing. Text, never a
+ * score (CLAUDE.md, Admin operations): each finding carries the evidence it
+ * rests on, and the server drops any whose evidence is not in the submission.
  */
 function useAiSuggestions(orgId, enabled) {
   const actions = useActions();
-  const [state, setState] = useState({ status: "idle", result: null, message: "" });
-  const [input, setInput] = useState(null);
-  const [inputOpen, setInputOpen] = useState(false);
+  const [state, setState] = useState({ status: "idle", result: null });
 
   useEffect(() => {
+    setState({ status: "idle", result: null });
+    if (!enabled || !orgId) return undefined;
     let live = true;
-    setState({ status: "idle", result: null, message: "" });
-    setInput(null);
-    setInputOpen(false);
-    if (!enabled) return undefined;
-    actions.latestReviewAssists?.(orgId)
-      .then((saved) => {
-        if (live && saved?.check) {
-          setState({ status: "done", result: { ...saved.check.output, model: saved.check.model, createdAt: saved.check.createdAt }, message: "" });
+    const read = () => actions.latestReviewAssists(orgId).catch(() => null);
+    const finish = (saved) => { if (live) setState({ status: "idle", result: saved?.check ? { ...saved.check.output, model: saved.check.model, createdAt: saved.check.createdAt } : null }); };
+    (async () => {
+      setState({ status: "loading", result: null });
+      let saved = await read();
+      if (!live) return;
+      if (saved?.check || saved?.run === "capped") { finish(saved); return; }
+      // One run at a time: a page that finds another's run waits for its stored result.
+      const outcome = await actions.autoReview(orgId).catch(() => ({ state: "failed" }));
+      if (!live) return;
+      if (outcome?.state === "busy") {
+        for (let tries = 0; tries < 12 && live; tries += 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 3000));
+          saved = await read();
+          if (saved?.check || (saved && saved.run !== "running")) break;
         }
-      })
-      .catch(() => {});
+        finish(saved);
+        return;
+      }
+      finish(outcome?.state === "done" ? await read() : null);
+    })();
     return () => { live = false; };
   }, [orgId, enabled]);
 
-  const ask = async () => {
-    setState((current) => ({ ...current, status: "asking", message: "" }));
-    try {
-      const result = await actions.reviewAssist("check", orgId);
-      if (!result.available) {
-        setState((current) => ({ ...current, status: current.result ? "done" : "idle", message: result.reason }));
-        return;
-      }
-      if (result.input) setInput(result.input);
-      setState({ status: "done", result, message: "" });
-    } catch (error) {
-      setState((current) => ({ ...current, status: current.result ? "done" : "idle", message: error.message }));
-    }
-  };
-
-  const toggleInput = async () => {
-    if (!inputOpen && !input) {
-      try { setInput(await actions.reviewAssistInput(orgId)); } catch (error) { setState((current) => ({ ...current, message: error.message })); return; }
-    }
-    setInputOpen(!inputOpen);
-  };
-
-  return { state, input, inputOpen, ask, toggleInput };
-}
-
-function AiSuggestionsPanel({ ai }) {
-  const { state, input, inputOpen, ask, toggleInput } = ai;
-  const { result } = state;
-  const asked = result?.createdAt ? new Date(result.createdAt).toLocaleString("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
-
-  return (
-    <Panel
-      title="AI suggestions"
-      className="admin-assist-panel"
-    >
-      {state.message && <p className="admin-error" role="alert">{state.message}</p>}
-      {result && (
-        <>
-          <p className="admin-assist-meta">Asked {asked}{result.model ? ` · ${result.model}` : ""}{result.dropped ? ` · ${result.dropped} suggestion${result.dropped === 1 ? "" : "s"} left out: their evidence was not in the submission` : ""}</p>
-          {result.findings?.length ? (
-            <p className="admin-assist-meta">{result.findings.length === 1 ? "1 suggestion" : `${result.findings.length} suggestions`}, in the sections they refer to.</p>
-          ) : <p className="admin-assist-meta">Nothing stood out to the AI. That is not a check passed: review the evidence as usual.</p>}
-          {result.checked?.length ? <p className="admin-assist-meta">Looked at: {result.checked.join(", ")}</p> : null}
-        </>
-      )}
-      <div className="admin-assist-actions">
-        <button className="secondary-btn" type="button" onClick={ask} disabled={state.status === "asking"}>
-          {state.status === "asking" ? "Asking…" : result ? "Ask again" : "Ask AI for suggestions"}
-        </button>
-        <button className="admin-assist-link" type="button" onClick={toggleInput} aria-expanded={inputOpen}>{inputOpen ? "Hide what the AI reads" : "What the AI reads"}</button>
-      </div>
-      {inputOpen && input && <pre className="admin-assist-input">{JSON.stringify(input, null, 2)}</pre>}
-    </Panel>
-  );
+  return { state };
 }
 
 // What happened to a review email, from api/send-review-decision.js's outcome.
@@ -1039,7 +998,6 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   const [declineNote, setDeclineNote] = useState("");
   const [fullProfileOpen, setFullProfileOpen] = useState(false);
   const [selectedCheck, setSelectedCheck] = useState(null);
-  // Live only: reviewAssist draws the AI suggestions panel below.
   const actions = useActions();
   const eligibility = submission?.trustEligibility ?? null;
   const isVendor = profile?.entityType === "Factory" || profile?.entityType === "Trading company";
@@ -1069,9 +1027,9 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
     return () => { cancelled = true; };
   }, [actions, isVendor, profile?.id, registryChanged]);
   // One reason for the registry block, the pop-up's (fix round, Nov 24): the score's words, once it is read.
-  // Live only: the AI's suggestions sit in the section each is about (the panel below only asks).
-  const ai = useAiSuggestions(profile?.id, Boolean(actions.reviewAssist));
-  const aiReview = useMemo(() => (actions.reviewAssist ? aiReviewFor(ai.state.result?.findings) : null), [actions.reviewAssist, ai.state.result]);
+  // Live only: the AI's suggestions sit in the section each is about .
+  const ai = useAiSuggestions(profile?.id, Boolean(actions.autoReview));
+  const aiReview = useMemo(() => (actions.autoReview ? aiReviewFor(ai.state.result?.findings, ai.state.status === "loading") : null), [actions.autoReview, ai.state]);
   const approveBlocks = [live?.data ? live.data.approvalBlock : approveBlock].filter(Boolean);
   // The address the company typed, from the Address block (Nov 25: no longer a line in Review details).
   const saveCompanyField = async (change) => {
@@ -1259,7 +1217,6 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
             ) : null}
             {/* Live only: the official-registry checks for a vendor. */}
             {registryPanel && !showsScore && profile.entityType !== "Brand" && <Panel title="Official registry" className="admin-registry-panel">{registryPanel(profile, { onChange: () => { setRegistryChanged((n) => n + 1); onRegistryChange?.(); } })}</Panel>}
-            {actions.reviewAssist && <AiSuggestionsPanel ai={ai} />}
           </div>
           <aside className="admin-review-side">
             {profile.confidence != null && !showsScore && <ConfidenceCard score={profile.confidence} />}

@@ -41,8 +41,7 @@ import {
   overviewMetrics,
   purgeTestData,
   quoteQueue,
-  reviewAssist,
-  reviewAssistInput,
+  autoReview,
   rfqDetail,
   rfqQueue,
   runDailyJobs,
@@ -472,9 +471,8 @@ export function createAdminAdapter({ user, signOut }) {
        * none of these, so its screens draw none of it. Suggestions are text a
        * person reads, never a score; a draft only fills the note.
        */
-      reviewAssist,
+      autoReview,
       latestReviewAssists,
-      reviewAssistInput,
 
       /**
        * Why a vendor cannot be approved yet, or null: approving needs a

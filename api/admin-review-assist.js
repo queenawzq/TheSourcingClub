@@ -311,6 +311,35 @@ export function plainEvidence(text) {
     .replace(/\s*,\s*/g, "; ").replace(/\s+/g, " ").replace(/^[;\s]+|[;\s]+$/g, "").trim();
 }
 
+/**
+ * The automatic review of a company's latest submission (the review page asks
+ * when it opens). The database says who runs it (claim): one run at a time,
+ * once per submission, two failed tries at most. A failure stores nothing and
+ * the page shows nothing. The callers are injected so a check can run this
+ * with no model and no database.
+ *   claim()            -> { state: 'claimed' | 'done' | 'busy' | 'capped', submissionKey }
+ *   ask()              -> { output, model } | null   (null: no key, timeout, an unreadable answer)
+ *   store(key, result) -> the stored result, tied to that submission
+ *   fail(key)          -> counts a failed attempt
+ */
+export async function runAutoReview({ claim, ask, store, fail }) {
+  const claimed = await claim();
+  if (claimed?.state !== "claimed") return { state: claimed?.state ?? "capped" };
+  try {
+    const result = await ask();
+    if (!result) {
+      await fail(claimed.submissionKey);
+      return { state: "failed" };
+    }
+    await store(claimed.submissionKey, result);
+    return { state: "done" };
+  } catch (error) {
+    console.error("admin-review-assist auto", error?.message ?? error);
+    try { await fail(claimed.submissionKey); } catch { /* the lease runs out by itself */ }
+    return { state: "failed" };
+  }
+}
+
 export default async function handler(request, response) {
   if (request.method !== "POST") return json(response, 405, { error: "method not allowed" });
 
@@ -328,7 +357,7 @@ export default async function handler(request, response) {
   const service = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
   const { action, orgId, topics = [], hint = "" } = bodyOf(request);
-  if (!["check", "draft"].includes(action) || !orgId) return json(response, 400, { error: "say what to do, and for which company" });
+  if (!["check", "draft", "auto"].includes(action) || !orgId) return json(response, 400, { error: "say what to do, and for which company" });
 
   // The database refuses anyone who is not staff (42501) before it looks the
   // company up, so this is the access check as well as the read.
@@ -351,6 +380,37 @@ export default async function handler(request, response) {
     if (error) console.error("admin-review-assist record", error.message);
     return data?.created_at ?? new Date().toISOString();
   };
+
+  // The card's own facts (fix round 2): staff records, certificate checks, photos recorded as
+  // their own and every check's current verdict, so the suggestions never contradict the card.
+  const askCheck = async () => {
+    const { data: scoreInput } = await caller.rpc("admin_verification_score_input", { target_org: orgId });
+    const current = scoreInput ? await currentChecks(scoreInput) : [];
+    const payload = withCurrentChecks(input, current);
+    const ai = await askModel(CHECK_INSTRUCTIONS, CHECK_SCHEMA, "submit_review_notes", payload, CHECK_MAX_TOKENS);
+    if (!ai.fields) return null;
+    const grounded = keepGroundedFindings(ai.fields?.findings, payload);
+    const photoSafe = dropContradictedPhotoFindings(grounded.findings, current);
+    const findings = photoSafe.findings.map((finding) => ({ ...finding, evidence: plainEvidence(finding.evidence) }));
+    const checked = (Array.isArray(ai.fields?.checked) ? ai.fields.checked : []).map((item) => String(item).slice(0, 80)).slice(0, 8);
+    return { output: { checked, findings, dropped: (grounded.dropped ?? 0) + photoSafe.dropped }, model: ai.model };
+  };
+
+  if (action === "auto") {
+    const outcome = await runAutoReview({
+      claim: async () => {
+        const { data, error } = await service.rpc("claim_review_ai_run", { target_org: orgId, acting_user: actingUser });
+        if (error) { console.error("admin-review-assist claim", error.message); return { state: "capped" }; }
+        return data;
+      },
+      ask: askCheck,
+      store: (key, result) => service.rpc("finish_review_ai_run", {
+        target_org: orgId, submission: key, model_name: result.model, assist: result.output, acting_user: actingUser,
+      }).then(({ error }) => { if (error) throw new Error(error.message); }),
+      fail: (key) => service.rpc("fail_review_ai_run", { target_org: orgId, submission: key, acting_user: actingUser }),
+    });
+    return json(response, 200, outcome);
+  }
 
   if (action === "check") {
     // The card's own facts (fix round 2): staff records, certificate checks, photos recorded as
