@@ -24,6 +24,8 @@ create table public.org_review_ai_runs (
   status          text not null default 'running' check (status in ('running', 'done', 'failed')),
   failed_attempts integer not null default 0 check (failed_attempts >= 0),
   lease_until     timestamptz,
+  -- Whoever holds the claim holds this; a finish or a fail without it (a late one, from a lease that ran out) changes nothing.
+  lease_token     uuid,
   updated_at      timestamptz not null default now(),
   primary key (org_id, submission_key)
 );
@@ -49,7 +51,7 @@ $$;
 revoke all on function public.review_submission_key(uuid) from public, anon, authenticated;
 grant execute on function public.review_submission_key(uuid) to service_role;
 
--- { state: 'claimed' | 'done' | 'busy' | 'capped', submissionKey }
+-- { state: 'claimed' | 'done' | 'busy' | 'capped', submissionKey, lease } (lease only when claimed)
 create or replace function public.claim_review_ai_run(target_org uuid, acting_user uuid)
 returns jsonb
 language plpgsql
@@ -59,6 +61,7 @@ as $$
 declare
   key timestamptz;
   run public.org_review_ai_runs;
+  token uuid;
 begin
   if acting_user is null or not exists (select 1 from public.platform_admins a where a.user_id = acting_user) then
     raise exception 'only platform staff ask for review help' using errcode = '42501';
@@ -90,40 +93,49 @@ begin
      where r.org_id = target_org and r.submission_key = key;
     return jsonb_build_object('state', 'capped', 'submissionKey', key::text);
   end if;
+  token := gen_random_uuid();
   update public.org_review_ai_runs r
-     set status = 'running', failed_attempts = run.failed_attempts, lease_until = now() + interval '30 seconds', updated_at = now()
+     set status = 'running', failed_attempts = run.failed_attempts, lease_until = now() + interval '30 seconds', lease_token = token, updated_at = now()
    where r.org_id = target_org and r.submission_key = key;
-  return jsonb_build_object('state', 'claimed', 'submissionKey', key::text);
+  return jsonb_build_object('state', 'claimed', 'submissionKey', key::text, 'lease', token);
 end;
 $$;
 revoke all on function public.claim_review_ai_run(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.claim_review_ai_run(uuid, uuid) to service_role;
 
 create or replace function public.finish_review_ai_run(
-  target_org uuid, submission text, model_name text, assist jsonb, acting_user uuid
+  target_org uuid, submission text, model_name text, assist jsonb, acting_user uuid, lease uuid
 )
-returns void
+returns boolean
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
 declare
   key timestamptz := submission::timestamptz;
+  held boolean;
 begin
   if acting_user is null or not exists (select 1 from public.platform_admins a where a.user_id = acting_user) then
     raise exception 'only platform staff ask for review help' using errcode = '42501';
   end if;
+  -- Only the page that still holds the claim stores a result: a late finish
+  -- from a lease that ran out (and was taken over) changes nothing.
+  update public.org_review_ai_runs r
+     set status = 'done', lease_until = null, lease_token = null, updated_at = now()
+   where r.org_id = target_org and r.submission_key = key and r.status = 'running' and r.lease_token = lease
+  returning true into held;
+  if not coalesce(held, false) then
+    return false;
+  end if;
   insert into public.org_review_assists (org_id, kind, model, output, created_by, submission_key)
   values (target_org, 'check', model_name, assist, acting_user, key);
-  update public.org_review_ai_runs r
-     set status = 'done', lease_until = null, updated_at = now()
-   where r.org_id = target_org and r.submission_key = key;
+  return true;
 end;
 $$;
-revoke all on function public.finish_review_ai_run(uuid, text, text, jsonb, uuid) from public, anon, authenticated;
-grant execute on function public.finish_review_ai_run(uuid, text, text, jsonb, uuid) to service_role;
+revoke all on function public.finish_review_ai_run(uuid, text, text, jsonb, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.finish_review_ai_run(uuid, text, text, jsonb, uuid, uuid) to service_role;
 
-create or replace function public.fail_review_ai_run(target_org uuid, submission text, acting_user uuid)
+create or replace function public.fail_review_ai_run(target_org uuid, submission text, acting_user uuid, lease uuid)
 returns void
 language plpgsql
 security definer
@@ -134,12 +146,12 @@ begin
     raise exception 'only platform staff ask for review help' using errcode = '42501';
   end if;
   update public.org_review_ai_runs r
-     set status = 'failed', failed_attempts = r.failed_attempts + 1, lease_until = null, updated_at = now()
-   where r.org_id = target_org and r.submission_key = submission::timestamptz and r.status = 'running';
+     set status = 'failed', failed_attempts = r.failed_attempts + 1, lease_until = null, lease_token = null, updated_at = now()
+   where r.org_id = target_org and r.submission_key = submission::timestamptz and r.status = 'running' and r.lease_token = lease;
 end;
 $$;
-revoke all on function public.fail_review_ai_run(uuid, text, uuid) from public, anon, authenticated;
-grant execute on function public.fail_review_ai_run(uuid, text, uuid) to service_role;
+revoke all on function public.fail_review_ai_run(uuid, text, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.fail_review_ai_run(uuid, text, uuid, uuid) to service_role;
 
 -- What the page shows: the result for the latest submission only, and where
 -- the run stands ('none' | 'running' | 'done' | 'failed' | 'capped').

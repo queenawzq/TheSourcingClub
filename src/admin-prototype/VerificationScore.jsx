@@ -392,14 +392,10 @@ export function VerificationScoreCard({ aiReview = null, aiSummary = null, profi
           <Score value={anyPending && overall != null ? null : overall} size="hero" />
           {anyPending ? <span className="vr-standing vr-tier-none">{groups.some((group) => groupWeight(group) && isChecking(group)) ? "Checking…" : "Not scored"}</span> : <StandingPill score={overall} groups={groups} />}
         </div>
-        {aiSummary === false ? <div className="ai-score-explanation">
-          <p>The licence and registry checks support the score. The address could not be located, and two factory photos still await verification, so further review is needed.</p>
-        </div> : aiSummary ? aiSummary({ weakest }) : (
         <p className="vr-overall-line">
           {/* "Factory: …" / "Not a factory: …" names its check already, so it stands alone. */}
           {weakest ? <><span>Weakest:</span> {/^((Not a )?[Ff]actory|Trading company):/.test(weakest.verdict) ? weakest.verdict : <>{weakest.label}, {weakest.verdict.charAt(0).toLowerCase()}{weakest.verdict.slice(1)}</>}</> : null}
         </p>
-        )}
       </div>
 </>}
 

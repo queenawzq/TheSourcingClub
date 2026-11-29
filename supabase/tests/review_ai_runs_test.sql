@@ -3,7 +3,7 @@
 -- (20261129100200). Fixtures prefixed pgtap-ai-; every count filters on ids.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(30);
 
 insert into auth.users (id, email) values
   ('c2911292-0000-0000-0000-000000000001', 'pgtap-ai-admin@example.com'),
@@ -28,9 +28,12 @@ select throws_ok($$select public.admin_review_assists('d2911292-0000-0000-0000-0
 reset role;
 
 -- One run per submission, one at a time -----------------------------------------------
-select is((public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001')) ->> 'state', 'claimed', 'the first page to open claims the run');
-select is((public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001')) ->> 'state', 'busy', 'a second page opened together waits: one call');
-select is((select count(*)::int from public.org_review_ai_runs where org_id = 'd2911292-0000-0000-0000-0000000000f1'), 1, 'and there is one run row');
+create temp table first_claim as select public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001') as c;
+select is((select c ->> 'state' from first_claim), 'claimed', 'the first page to open claims the run, and gets a lease');
+create temp table second_claim as select public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001') as c;
+select is((select c ->> 'state' from second_claim), 'busy', 'a second page opened together waits: one call');
+select is((select c ->> 'lease' from second_claim), null, 'and it is given no lease to store anything with');
+select is((select count(*)::int from public.org_review_ai_runs where org_id = 'd2911292-0000-0000-0000-0000000000f1'), 1, 'there is one run row');
 
 set local request.jwt.claims = '{"sub":"c2911292-0000-0000-0000-000000000001","role":"authenticated"}';
 set local role authenticated;
@@ -38,8 +41,10 @@ select is((public.admin_review_assists('d2911292-0000-0000-0000-0000000000f1')) 
 select is((public.admin_review_assists('d2911292-0000-0000-0000-0000000000f1')) -> 'check', 'null'::jsonb, 'and no result yet');
 reset role;
 
-select public.finish_review_ai_run('d2911292-0000-0000-0000-0000000000f1',
-  (public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001')) ->> 'submissionKey', 'm', '{"findings":[{"topic":"t","observation":"o","evidence":"e","ask":"a"}]}', 'c2911292-0000-0000-0000-000000000001');
+-- A finish with the wrong lease changes nothing; the holder's finish stores the result
+select is(public.finish_review_ai_run('d2911292-0000-0000-0000-0000000000f1', (select c ->> 'submissionKey' from first_claim), 'm', '{"findings":[{"topic":"wrong"}]}', 'c2911292-0000-0000-0000-000000000001', gen_random_uuid()), false, 'a finish without the claim''s lease stores nothing');
+select is((select count(*)::int from public.org_review_assists where org_id = 'd2911292-0000-0000-0000-0000000000f1'), 0, 'no result exists');
+select is(public.finish_review_ai_run('d2911292-0000-0000-0000-0000000000f1', (select c ->> 'submissionKey' from first_claim), 'm', '{"findings":[{"topic":"t","observation":"o","evidence":"e","ask":"a"}]}', 'c2911292-0000-0000-0000-000000000001', (select (c ->> 'lease')::uuid from first_claim)), true, 'the page that holds the claim stores its result');
 select is((public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001')) ->> 'state', 'done', 'opening the page again calls nothing: it is done');
 set local request.jwt.claims = '{"sub":"c2911292-0000-0000-0000-000000000001","role":"authenticated"}';
 set local role authenticated;
@@ -54,17 +59,19 @@ set local role authenticated;
 select is((public.admin_review_assists('d2911292-0000-0000-0000-0000000000f1')) -> 'check', 'null'::jsonb, 'the old finding is not shown against the newer submission');
 select is((public.admin_review_assists('d2911292-0000-0000-0000-0000000000f1')) ->> 'run', 'none', 'and nothing has run for it');
 reset role;
-select is((public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001')) ->> 'state', 'claimed', 'a new run is claimed for it');
+create temp table claim_a as select public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001') as c;
+select is((select c ->> 'state' from claim_a), 'claimed', 'a new run is claimed for the resubmission');
 
 -- Failures: two tries, then stop until the next submission --------------------------------------
-select public.fail_review_ai_run('d2911292-0000-0000-0000-0000000000f1', '2026-11-25 09:00:00+00', 'c2911292-0000-0000-0000-000000000001');
+select public.fail_review_ai_run('d2911292-0000-0000-0000-0000000000f1', '2026-11-25 09:00:00+00', 'c2911292-0000-0000-0000-000000000001', (select (c ->> 'lease')::uuid from claim_a));
 set local request.jwt.claims = '{"sub":"c2911292-0000-0000-0000-000000000001","role":"authenticated"}';
 set local role authenticated;
 select is((public.admin_review_assists('d2911292-0000-0000-0000-0000000000f1')) ->> 'run', 'failed', 'after one failure it may be tried again');
 select is((public.admin_review_assists('d2911292-0000-0000-0000-0000000000f1')) -> 'check', 'null'::jsonb, 'and a failure shows nothing');
 reset role;
-select is((public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001')) ->> 'state', 'claimed', 'a later opening makes the second try');
-select public.fail_review_ai_run('d2911292-0000-0000-0000-0000000000f1', '2026-11-25 09:00:00+00', 'c2911292-0000-0000-0000-000000000001');
+create temp table claim_a2 as select public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001') as c;
+select is((select c ->> 'state' from claim_a2), 'claimed', 'a later opening makes the second try');
+select public.fail_review_ai_run('d2911292-0000-0000-0000-0000000000f1', '2026-11-25 09:00:00+00', 'c2911292-0000-0000-0000-000000000001', (select (c ->> 'lease')::uuid from claim_a2));
 select is((public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001')) ->> 'state', 'capped', 'after two failures it stops');
 set local request.jwt.claims = '{"sub":"c2911292-0000-0000-0000-000000000001","role":"authenticated"}';
 set local role authenticated;
@@ -72,10 +79,19 @@ select is((public.admin_review_assists('d2911292-0000-0000-0000-0000000000f1')) 
 reset role;
 -- ... until the next submission
 insert into public.review_resubmission_email_outbox (org_id, resubmitted_at) values ('d2911292-0000-0000-0000-0000000000f1', '2026-11-27 09:00:00+00');
-select is((public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001')) ->> 'state', 'claimed', 'the next submission starts again');
+create temp table claim_b as select public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001') as c;
+select is((select c ->> 'state' from claim_b), 'claimed', 'the next submission starts again');
 -- A run whose page vanished (its lease ran out) counts as a failed try
 update public.org_review_ai_runs set lease_until = now() - interval '1 minute' where org_id = 'd2911292-0000-0000-0000-0000000000f1' and submission_key = '2026-11-27 09:00:00+00';
-select is((public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001')) ->> 'state', 'claimed', 'an expired lease is taken over (one failed try counted)');
+create temp table claim_c as select public.claim_review_ai_run('d2911292-0000-0000-0000-0000000000f1', 'c2911292-0000-0000-0000-000000000001') as c;
+select is((select c ->> 'state' from claim_c), 'claimed', 'an expired lease is taken over (one failed try counted)');
+
+-- A late finish or fail from the claim whose lease ran out changes nothing
+select is(public.finish_review_ai_run('d2911292-0000-0000-0000-0000000000f1', '2026-11-27 09:00:00+00', 'm', '{"findings":[]}', 'c2911292-0000-0000-0000-000000000001', (select (c ->> 'lease')::uuid from claim_b)), false, 'a late finish from the expired claim stores nothing');
+select is((select count(*)::int from public.org_review_assists where org_id = 'd2911292-0000-0000-0000-0000000000f1' and submission_key = '2026-11-27 09:00:00+00'), 0, 'no result exists for that submission');
+select public.fail_review_ai_run('d2911292-0000-0000-0000-0000000000f1', '2026-11-27 09:00:00+00', 'c2911292-0000-0000-0000-000000000001', (select (c ->> 'lease')::uuid from claim_b));
+select is((select status from public.org_review_ai_runs where org_id = 'd2911292-0000-0000-0000-0000000000f1' and submission_key = '2026-11-27 09:00:00+00'), 'running', 'and a late fail changes nothing: the new claim still runs');
+select is((select failed_attempts from public.org_review_ai_runs where org_id = 'd2911292-0000-0000-0000-0000000000f1' and submission_key = '2026-11-27 09:00:00+00'), 1, 'it counted nothing extra');
 
 select * from finish();
 rollback;

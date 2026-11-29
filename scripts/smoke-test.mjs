@@ -2720,24 +2720,19 @@ console.log("\nadmin — AI help for reviewers, and clearing test data");
       ? ok("the AI reads the company's details and no one's address")
       : fail("admin_review_assist_input did not read as expected");
 
-  const stranger = await staffRouteAs("admin-review-assist", brand.client, { body: { action: "check", orgId: mill.id } });
+  const stranger = await staffRouteAs("admin-review-assist", brand.client, { body: { action: "auto", orgId: mill.id } });
   stranger.status === 403 ? ok("a company CANNOT ask for review suggestions") : fail(`a brand got ${stranger.status} from review help`);
+  const oldAction = await staffRouteAs("admin-review-assist", staff.client, { body: { action: "check", orgId: mill.id } });
+  oldAction.status === 400 ? ok("the old manual check and draft actions are gone") : fail("the old actions still answer", oldAction);
 
-  const noKey = await staffRouteAs("admin-review-assist", staff.client, { body: { action: "check", orgId: mill.id } });
-  noKey.status === 200 && noKey.available === false && !noKey.findings
-    ? ok("without a model key there are no suggestions, and nothing stands in for them")
-    : fail("review suggestions without a key", noKey);
-
-  const draft = await staffRouteAs("admin-review-assist", staff.client, {
-    body: { action: "draft", orgId: mill.id, topics: ["Company ownership details", "not a topic"] },
-  });
-  draft.source === "template" && draft.message.includes("Company ownership details")
-    && draft.message.includes("Business registration") && !draft.message.includes("not a topic")
-    ? ok("without a model the draft is built from the ticked topics and the incomplete checks")
-    : fail("the fallback draft", draft);
+  const noKey = await staffRouteAs("admin-review-assist", staff.client, { body: { action: "auto", orgId: mill.id } });
+  const { data: afterNoKey } = await staff.client.rpc("admin_review_assists", { target_org: mill.id });
+  noKey.status === 200 && noKey.state === "failed" && !afterNoKey?.check
+    ? ok("without a model key the run fails quietly: nothing is stored, nothing stands in for it")
+    : fail("review suggestions without a key", { noKey, afterNoKey });
 
   const grounded = await staffRouteAs("admin-review-assist", staff.client, {
-    body: { action: "check", orgId: mill.id },
+    body: { action: "auto", orgId: mill.id },
     env: { OPENROUTER_API_KEY: "smoke-not-a-key" },
     model: {
       checked: ["Legal name", "Business registration"],
@@ -2748,12 +2743,19 @@ console.log("\nadmin — AI help for reviewers, and clearing test data");
       score: 92,
     },
   });
-  grounded.available && grounded.findings?.length === 1 && grounded.dropped === 1 && !("score" in grounded)
+  const { data: afterGrounded } = await staff.client.rpc("admin_review_assists", { target_org: mill.id });
+  grounded.state === "done" && afterGrounded?.check?.output?.findings?.length === 1 && afterGrounded.check.output.dropped === 1
+    && !("score" in afterGrounded.check.output)
     ? ok("a suggestion whose evidence is not in the submission is dropped, and no score gets through")
-    : fail("the evidence check on suggestions", grounded);
+    : fail("the evidence check on suggestions", { grounded, afterGrounded });
+  const again = await staffRouteAs("admin-review-assist", staff.client, { body: { action: "auto", orgId: mill.id }, env: { OPENROUTER_API_KEY: "smoke-not-a-key" }, model: { checked: [], findings: [] } });
+  const { data: afterAgain } = await staff.client.rpc("admin_review_assists", { target_org: mill.id });
+  again.state === "done" && afterAgain?.check?.output?.findings?.length === 1
+    ? ok("opening the page again asks the model nothing: the stored result stays")
+    : fail("a second open ran the model again", { again, afterAgain });
 
   const { data: saved } = await staff.client.rpc("admin_review_assists", { target_org: mill.id });
-  saved?.check?.output?.findings?.length === 1 && saved.check.model === "smoke/fake-model"
+  saved?.check?.output?.findings?.length === 1 && saved.check.model === "smoke/fake-model" && saved.run === "done"
     ? ok("staff see the last suggestions again without asking the model")
     : fail("the saved suggestions", saved);
 
@@ -2762,22 +2764,26 @@ console.log("\nadmin — AI help for reviewers, and clearing test data");
   });
   forged ? ok("even staff CANNOT write suggestions from the browser") : fail("LEAK: record_review_assist is callable by a signed-in user");
 
-  // What staff are told when the model cannot help: what happened, in words.
+  // A model that refuses or has no credit shows nothing, and two failed tries are all a submission gets.
   const upstreamAnswers = async (status, run) => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = (url, init) => String(url).startsWith("https://openrouter.ai/")
       ? Promise.resolve(new Response("{}", { status })) : realFetch(url, init);
     try { return await run(); } finally { globalThis.fetch = realFetch; }
   };
-  const refused = await upstreamAnswers(401, () => staffRouteAs("admin-review-assist", staff.client, {
-    body: { action: "check", orgId: mill.id }, env: { OPENROUTER_API_KEY: "smoke-not-a-key" },
-  }));
-  const broke = await upstreamAnswers(402, () => staffRouteAs("admin-review-assist", staff.client, {
-    body: { action: "check", orgId: mill.id }, env: { OPENROUTER_API_KEY: "smoke-not-a-key" },
-  }));
-  refused.available === false && /refused this site's key/.test(refused.reason) && /out of credits/.test(broke.reason)
-    ? ok("a refused key and an empty account are each said as what they are, not \"try again\"")
-    : fail("the model failure reasons", { refused: refused.reason, broke: broke.reason });
+  const { data: mill2 } = await admin.from("orgs")
+    .insert({ type: "factory", name: `Assist Mill Two ${stamp}`, slug: `assist-mill-two-${stamp}` }).select("id").single();
+  await admin.from("factory_profiles").insert({ org_id: mill2.id, legal_name: "Assist Mill Two Ltd", country_code: "PT" });
+  const tries = [];
+  for (const status of [401, 402, 401]) {
+    tries.push(await upstreamAnswers(status, () => staffRouteAs("admin-review-assist", staff.client, {
+      body: { action: "auto", orgId: mill2.id }, env: { OPENROUTER_API_KEY: "smoke-not-a-key" },
+    })));
+  }
+  const { data: afterTries } = await staff.client.rpc("admin_review_assists", { target_org: mill2.id });
+  tries[0].state === "failed" && tries[1].state === "failed" && tries[2].state === "capped" && !afterTries?.check && afterTries?.run === "capped"
+    ? ok("a refused key shows nothing; after two failed tries the submission is not tried again")
+    : fail("the failure cap", { tries: tries.map((t) => t.state), afterTries });
 
   const gaps = [
     { label: "Business registration", result: "Missing", detail: "No business registration document has been uploaded." },

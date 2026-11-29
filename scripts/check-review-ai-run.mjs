@@ -11,10 +11,10 @@ const harness = (claimState, { askResult = { output: { findings: [], checked: []
   return {
     calls,
     deps: {
-      claim: async () => { calls.claim += 1; return { state: claimState, submissionKey: "2026-11-27T09:00:00+00:00" }; },
+      claim: async () => { calls.claim += 1; return { state: claimState, submissionKey: "2026-11-27T09:00:00+00:00", lease: "lease-1" }; },
       ask: async () => { calls.ask += 1; if (askThrows) throw new Error("boom"); return askResult; },
-      store: async (key, result) => { calls.store += 1; calls.stored = { key, result }; if (storeThrows) throw new Error("store"); },
-      fail: async (key) => { calls.fail += 1; calls.failedKey = key; },
+      store: async (claim, result) => { calls.store += 1; calls.stored = { key: claim.submissionKey, lease: claim.lease, result }; if (storeThrows) throw new Error("store"); },
+      fail: async (claim) => { calls.fail += 1; calls.failedKey = claim.submissionKey; calls.failedLease = claim.lease; },
     },
   };
 };
@@ -23,7 +23,7 @@ console.log("automatic AI review");
 {
   const h = harness("claimed");
   const out = await runAutoReview(h.deps);
-  check("a claimed run asks the model once and stores the result with its submission", out.state === "done" && h.calls.ask === 1 && h.calls.store === 1 && h.calls.stored.key === "2026-11-27T09:00:00+00:00" && h.calls.fail === 0);
+  check("a claimed run asks the model once and stores the result with its submission", out.state === "done" && h.calls.ask === 1 && h.calls.store === 1 && h.calls.stored.key === "2026-11-27T09:00:00+00:00" && h.calls.stored.lease === "lease-1" && h.calls.fail === 0);
 }
 for (const state of ["done", "busy", "capped"]) {
   const h = harness(state);
