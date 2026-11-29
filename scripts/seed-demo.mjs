@@ -1583,6 +1583,27 @@ const twill = await runningOrder({ title: twillTitle, brief: "140 cotton twill o
 // A real test charge, because Demo Factory is the one Stripe pays: approving this
 // must pay it out, and a payment with no charge can't be.
 await fundedByStripe(await dueNow(twill, twillTitle), CARD);
+// 2b. An open dispute (20261129300000): Demo Brand opened a case on the
+//    funded fit sample, so the step reads On hold and its money is held,
+//    and Demo Factory has a case to answer. Opened through the brand's own
+//    function, as the order menu does. Funded with no Stripe charge: nothing
+//    is paid out while the case is open.
+{
+  const title = "Linen poplin shirt, AW27";
+  const order = await runningOrder({ title, brief: "120 linen poplin shirts, boxy fit.", quantity: 120, unitPrice: 2700 });
+  await funded(await dueNow(order, title), CARD);
+  const step = must(await admin.from("order_milestones").select("id")
+    .eq("order_id", order.id).eq("state", "active").order("sort").limit(1).single(), `open step: ${title}`);
+  must(await factory.client.rpc("post_milestone_update", {
+    target_milestone: step.id, body: "Fit sample is sewn and photographed.", document_ids: [],
+  }), `factory update: ${title}`);
+  must(await brand.client.rpc("open_order_dispute", {
+    target_order: order.id, acting_org: brandOrg.id, target_milestone: step.id,
+    reason: "Quality or workmanship",
+    details: "The collar stitching on the fit sample is uneven and the buttons differ from the approved trims.",
+    desired: "Rework or replacement", amount_cents: null, document_ids: [],
+  }), `open a dispute: ${title}`);
+}
 // 3. Fit sample paid by bank before payments became card only, still
 //    clearing ("Processing"): how such a payment reads.
 const ribTitle = "Merino rib tank, AW27";

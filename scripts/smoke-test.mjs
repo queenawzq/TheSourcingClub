@@ -203,7 +203,8 @@ async function joinAs(client, callId, { zoom = false } = {}) {
 // What a message may carry: the picker's list and the private bucket's
 // allowlist must be the same, or a file is offered and then refused.
 {
-  const { PRIVATE_BUCKET_TYPES } = await import("../src/shared/private-bucket-types.mjs");
+  // The bucket also admits dispute videos (20261129300000), which a message refuses.
+  const { ORG_PRIVATE_BUCKET_TYPES: PRIVATE_BUCKET_TYPES } = await import("../src/shared/private-bucket-types.mjs");
   const { data: bucket } = await admin.storage.getBucket("org-private");
   const allowed = new Set(bucket?.allowed_mime_types ?? []);
   const same = allowed.size === PRIVATE_BUCKET_TYPES.length && PRIVATE_BUCKET_TYPES.every((type) => allowed.has(type));

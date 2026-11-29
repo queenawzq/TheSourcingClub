@@ -311,6 +311,12 @@ begin
        or split_part(doc.storage_path, '/', 3) <> o_id::text then
       raise exception 'that file was not uploaded as evidence for this order' using errcode = '22023';
     end if;
+    -- Her list: PDF, JPG, PNG, WebP, MP4, MOV, 20 MB each.
+    if coalesce(doc.mime_type, '') not in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime')
+       or coalesce(doc.size_bytes, 0) <= 0 or doc.size_bytes > 20 * 1024 * 1024 then
+      raise exception 'Use non-empty PDF, JPG, PNG, WebP, MP4 or MOV files, up to 20 MB each.'
+        using errcode = '22023', hint = 'dispute_files';
+    end if;
     if doc.milestone_update_id is not null or doc.dispute_event_id is not null
        or doc.message_id is not null then
       raise exception 'that file is already attached' using errcode = '22023';
@@ -1611,6 +1617,28 @@ AS $function$
   end
 $function$;
 
+
+-- A message never carries a video: the bucket admits them for dispute
+-- evidence only (Youssef, Nov 29). Messages stay exactly as they were.
+create or replace function public.documents_message_type_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.message_id is not null and coalesce(new.mime_type, '') like 'video/%'
+     and (tg_op = 'INSERT' or new.message_id is distinct from old.message_id
+          or new.mime_type is distinct from old.mime_type) then
+    raise exception 'a message cannot carry this kind of file' using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.documents_message_type_guard() from public, anon, authenticated;
+create trigger documents_message_type_guard
+  before insert or update of message_id, mime_type on public.documents
+  for each row execute function public.documents_message_type_guard();
 
 -- Evidence may be a video (her form: PDF, JPG, PNG, WebP, MP4, MOV).
 update storage.buckets

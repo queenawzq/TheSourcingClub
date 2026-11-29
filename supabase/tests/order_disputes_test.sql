@@ -364,5 +364,47 @@ select lives_ok($$ select public.open_order_dispute(pg_temp.o(1), 'd5b00000-0000
   'Delivery delay', 'Shipping documents are late.', 'Revised delivery date') $$, 'a new case after a resolved one');
 reset role;
 
+-- ===========================================================================
+-- Files: videos are dispute evidence only; a message still refuses them
+-- ===========================================================================
+set local session_replication_role = replica;
+insert into public.documents (id, org_id, kind, bucket, storage_path, file_name, mime_type, size_bytes) values
+  ('d5900000-0000-0000-0000-000000000003', 'd5b00000-0000-0000-0000-00000000000b', 'message_attachment', 'org-private',
+   'd5b00000-0000-0000-0000-00000000000b/message_attachment/d5d00000-0000-0000-0000-000000000001/c-clip.mp4', 'clip.mp4', 'video/mp4', 10),
+  ('d5900000-0000-0000-0000-000000000004', 'd5b00000-0000-0000-0000-00000000000b', 'milestone_update', 'org-private',
+   'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000003/d-clip.mov', 'clip.mov', 'video/quicktime', 10),
+  ('d5900000-0000-0000-0000-000000000005', 'd5b00000-0000-0000-0000-00000000000b', 'milestone_update', 'org-private',
+   'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000003/e-sheet.zip', 'sheet.zip', 'application/zip', 10);
+set local session_replication_role = origin;
+select throws_ok($$ update public.documents set message_id = gen_random_uuid() where id = 'd5900000-0000-0000-0000-000000000003' $$,
+  '22023', 'a message cannot carry this kind of file', 'a message refuses an MP4');
+select throws_ok($$ insert into public.documents (org_id, kind, bucket, storage_path, file_name, mime_type, size_bytes, message_id)
+  values ('d5b00000-0000-0000-0000-00000000000b', 'message_attachment', 'org-private', 'x/message_attachment/y/z.mov', 'z.mov', 'video/quicktime', 10, gen_random_uuid()) $$,
+  '22023', 'a message cannot carry this kind of file', 'a message refuses a MOV');
+select pg_temp.act_as('01');
+set local role authenticated;
+select lives_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(3)).id, 'd5b00000-0000-0000-0000-00000000000b',
+  'A short clip of the fit on the model.', array['d5900000-0000-0000-0000-000000000004'::uuid]) $$, 'a MOV is accepted as dispute evidence');
+select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(3)).id, 'd5b00000-0000-0000-0000-00000000000b',
+  'The measurements are in this archive.', array['d5900000-0000-0000-0000-000000000005'::uuid]) $$,
+  '22023', 'Use non-empty PDF, JPG, PNG, WebP, MP4 or MOV files, up to 20 MB each.', 'evidence outside her list is refused');
+reset role;
+
+-- ===========================================================================
+-- Emails: every dispute notice is under "Payment and approval requests"
+-- ===========================================================================
+select is(
+  (select string_agg(k || '=' || coalesce(public.notification_email_category(k), 'none'), ',' order by k)
+     from unnest(array['dispute_opened', 'dispute_response', 'dispute_solution_proposed', 'dispute_solution_accepted',
+                       'dispute_solution_declined', 'dispute_response_requested', 'dispute_resolution_recorded',
+                       'dispute_resolved']) k),
+  'dispute_opened=payments,dispute_resolution_recorded=payments,dispute_resolved=payments,dispute_response=payments,'
+  || 'dispute_response_requested=payments,dispute_solution_accepted=payments,dispute_solution_declined=payments,'
+  || 'dispute_solution_proposed=payments', 'every dispute email follows the payments switch');
+select is((select count(*)::int from public.notifications n
+            where n.org_id in (:B::uuid, :F::uuid) and n.kind like 'dispute_%'
+              and public.notification_email_category(n.kind) is distinct from 'payments'), 0,
+  'no dispute notice written here goes without an email category');
+
 select * from finish();
 rollback;
