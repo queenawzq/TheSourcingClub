@@ -85,6 +85,12 @@ export function wordsOf(source, jsx) {
   return out.filter((t) => /[A-Za-z一-鿿]/.test(t));
 }
 
+// Decided replacements (each one a decision recorded in the PR), so the check
+// still fails on any other edit: { "<file>": [{ "text": "...", "why": "..." }] }.
+let allowed = {};
+try { allowed = JSON.parse(execFileSync("cat", [new URL("./check-wording.allow.json", import.meta.url).pathname], { encoding: "utf8" })); } catch { /* none */ }
+const isAllowed = (file, text) => (allowed[file] ?? []).some((entry) => entry.text === text);
+
 const count = (list) => list.reduce((m, t) => m.set(t, (m.get(t) ?? 0) + 1), new Map());
 
 const problems = [];
@@ -99,7 +105,7 @@ for (const file of files) {
   const has = count(wordsOf(after, jsx));
   for (const [text, times] of had) {
     const now = has.get(text) ?? 0;
-    if (now < times) problems.push(`${file}: ${JSON.stringify(text.length > 160 ? `${text.slice(0, 157)}…` : text)} (was ${times}, now ${now})`);
+    if (now < times && !isAllowed(file, text)) problems.push(`${file}: ${JSON.stringify(text.length > 160 ? `${text.slice(0, 157)}…` : text)} (was ${times}, now ${now})`);
   }
 }
 
