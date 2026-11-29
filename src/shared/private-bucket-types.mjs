@@ -14,6 +14,8 @@ export const PRIVATE_BUCKET_TYPES = [
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.ms-excel",
   "application/zip",
+  // Dispute evidence may be a video (20261129300000).
+  "video/mp4", "video/quicktime",
 ];
 
 export const PRIVATE_BUCKET_LIMIT_MB = 50;

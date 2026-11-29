@@ -1,0 +1,368 @@
+-- Order disputes (20261129300000): a case per order, only the disputed money held.
+--
+-- Fixtures: slugs pgtap-dsp-*, ids d5xx....; every count is scoped to them.
+--   Brand B (01 owner, 02 member without Approve samples), Factory F (03 owner,
+--   04 member with RFQ flow, 07 member without RFQ flow), Brand X (05, a
+--   stranger), 06 staff.
+--   O1: S1 paid step funded, not approved (P1); S2 deposit funded and approved,
+--       in the balance (P2).
+--   O2: S4 deposit funded and approved, in the balance (P4).
+--   O3: S5 paid step funded, not approved (P5), for the old step "Dispute".
+begin;
+
+create extension if not exists pgtap with schema extensions;
+
+select no_plan();
+
+set local session_replication_role = replica;
+
+insert into auth.users (id, email)
+select ('d5a00000-0000-0000-0000-0000000000' || k)::uuid, 'pgtap-dsp-' || k || '@example.com'
+  from unnest(array['01','02','03','04','05','06','07']) k;
+insert into public.platform_admins (user_id, note) values ('d5a00000-0000-0000-0000-000000000006', 'pgtap-dsp');
+insert into public.orgs (id, type, name, slug) values
+  ('d5b00000-0000-0000-0000-00000000000b', 'brand', 'DSP Brand', 'pgtap-dsp-brand'),
+  ('d5b00000-0000-0000-0000-00000000000f', 'factory', 'DSP Factory', 'pgtap-dsp-factory'),
+  ('d5b00000-0000-0000-0000-00000000000c', 'brand', 'DSP Stranger', 'pgtap-dsp-stranger');
+insert into public.org_members (org_id, user_id, role, permissions) values
+  ('d5b00000-0000-0000-0000-00000000000b', 'd5a00000-0000-0000-0000-000000000001', 'owner', '{}'),
+  ('d5b00000-0000-0000-0000-00000000000b', 'd5a00000-0000-0000-0000-000000000002', 'member', '{rfqFlow}'),
+  ('d5b00000-0000-0000-0000-00000000000f', 'd5a00000-0000-0000-0000-000000000003', 'owner', '{}'),
+  ('d5b00000-0000-0000-0000-00000000000f', 'd5a00000-0000-0000-0000-000000000004', 'member', '{rfqFlow}'),
+  ('d5b00000-0000-0000-0000-00000000000f', 'd5a00000-0000-0000-0000-000000000007', 'member', '{addUpdate}'),
+  ('d5b00000-0000-0000-0000-00000000000c', 'd5a00000-0000-0000-0000-000000000005', 'owner', '{}');
+insert into public.rfqs (id, brand_org_id, title, status, visibility, quantity_total)
+select ('d5c00000-0000-0000-0000-00000000000' || n)::uuid, 'd5b00000-0000-0000-0000-00000000000b', 'DSP request ' || n, 'awarded', 'invited_only', 100
+  from generate_series(1, 3) n;
+insert into public.quotes (id, rfq_id, factory_org_id, status, unit_price_cents, production_quantity, submitted_at)
+select ('d5c10000-0000-0000-0000-00000000000' || n)::uuid, ('d5c00000-0000-0000-0000-00000000000' || n)::uuid,
+       'd5b00000-0000-0000-0000-00000000000f', 'accepted', 100, 1, now() from generate_series(1, 3) n;
+insert into public.production_orders
+  (id, rfq_id, quote_id, brand_org_id, factory_org_id, unit_price_cents, status, schedule_brand_agreed_at, schedule_brand_agreed_by,
+   production_quantity, bulk_subtotal_cents, sample_subtotal_cents, order_total_cents, deposit_pct, balance_pct, order_number)
+select ('d5d00000-0000-0000-0000-00000000000' || n)::uuid, ('d5c00000-0000-0000-0000-00000000000' || n)::uuid,
+       ('d5c10000-0000-0000-0000-00000000000' || n)::uuid, 'd5b00000-0000-0000-0000-00000000000b',
+       'd5b00000-0000-0000-0000-00000000000f', 100000, 'active', now() - interval '60 days',
+       'd5a00000-0000-0000-0000-000000000001', 1, 100000, 0, 100000, 50, 50, 'DSP-ORD-' || n
+  from generate_series(1, 3) n;
+insert into public.order_milestones (id, order_id, kind, title, amount_cents, state, sort, completed_at) values
+  ('d5e00001-0000-0000-0000-000000000001', 'd5d00000-0000-0000-0000-000000000001', 'approval_and_payment', 'DSP bulk production', 10000, 'active', 20, null),
+  ('d5e00002-0000-0000-0000-000000000001', 'd5d00000-0000-0000-0000-000000000001', 'payment_only', 'DSP deposit', 20000, 'complete', 10, now() - interval '9 days'),
+  ('d5e00003-0000-0000-0000-000000000001', 'd5d00000-0000-0000-0000-000000000001', 'approval_only', 'DSP QC photos', null, 'pending', 30, null),
+  ('d5e00004-0000-0000-0000-000000000002', 'd5d00000-0000-0000-0000-000000000002', 'payment_only', 'DSP deposit two', 30000, 'complete', 10, now() - interval '9 days'),
+  ('d5e00005-0000-0000-0000-000000000003', 'd5d00000-0000-0000-0000-000000000003', 'approval_and_payment', 'DSP fit sample', 5000, 'active', 10, null);
+insert into public.order_payments
+  (id, order_id, milestone_id, amount_cents, charged_cents, currency, state, confirmed_at, release_requested_at,
+   stripe_payment_intent_id, stripe_charge_id, funds_available_at) values
+  ('d5f00001-0000-0000-0000-000000000001', 'd5d00000-0000-0000-0000-000000000001', 'd5e00001-0000-0000-0000-000000000001', 10000, 10700, 'USD', 'confirmed',
+   now() - interval '20 days', null, 'pi_pgtap_dsp_1', 'ch_pgtap_dsp_1', now() - interval '15 days'),
+  ('d5f00002-0000-0000-0000-000000000001', 'd5d00000-0000-0000-0000-000000000001', 'd5e00002-0000-0000-0000-000000000001', 20000, 21400, 'USD', 'confirmed',
+   now() - interval '20 days', now() - interval '9 days', 'pi_pgtap_dsp_2', 'ch_pgtap_dsp_2', now() - interval '15 days'),
+  ('d5f00004-0000-0000-0000-000000000002', 'd5d00000-0000-0000-0000-000000000002', 'd5e00004-0000-0000-0000-000000000002', 30000, 32100, 'USD', 'confirmed',
+   now() - interval '20 days', now() - interval '9 days', 'pi_pgtap_dsp_4', 'ch_pgtap_dsp_4', now() - interval '15 days'),
+  ('d5f00005-0000-0000-0000-000000000003', 'd5d00000-0000-0000-0000-000000000003', 'd5e00005-0000-0000-0000-000000000003', 5000, 5350, 'USD', 'confirmed',
+   now() - interval '20 days', null, 'pi_pgtap_dsp_5', 'ch_pgtap_dsp_5', now() - interval '15 days');
+-- A file the brand uploaded as evidence for O1, and one of the stranger's.
+insert into public.documents (id, org_id, kind, bucket, storage_path, file_name, mime_type, size_bytes) values
+  ('d5900000-0000-0000-0000-000000000001', 'd5b00000-0000-0000-0000-00000000000b', 'milestone_update', 'org-private',
+   'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/a-collar.jpg', 'collar.jpg', 'image/jpeg', 10),
+  ('d5900000-0000-0000-0000-000000000002', 'd5b00000-0000-0000-0000-00000000000b', 'milestone_update', 'org-private',
+   'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/b-sample.pdf', 'sample.pdf', 'application/pdf', 10);
+set local session_replication_role = origin;
+
+create function pg_temp.act_as(who text) returns void language sql as $f$
+  select set_config('request.jwt.claims',
+    json_build_object('sub', 'd5a00000-0000-0000-0000-' || lpad(who, 12, '0'), 'role', 'authenticated')::text, true);
+$f$;
+grant execute on function pg_temp.act_as(text) to authenticated;
+create function pg_temp.o(n int) returns uuid language sql immutable as $f$
+  select ('d5d00000-0000-0000-0000-00000000000' || n)::uuid; $f$;
+create function pg_temp.pay(n int) returns public.order_payments language sql as $f$
+  select * from public.order_payments where id = case n
+    when 1 then 'd5f00001-0000-0000-0000-000000000001'::uuid when 2 then 'd5f00002-0000-0000-0000-000000000001'::uuid
+    when 4 then 'd5f00004-0000-0000-0000-000000000002'::uuid else 'd5f00005-0000-0000-0000-000000000003'::uuid end; $f$;
+grant execute on function pg_temp.o(int), pg_temp.pay(int) to authenticated;
+create function pg_temp.case_of(n int) returns public.order_disputes language sql as $f$
+  select * from public.order_disputes where order_id = pg_temp.o(n) order by created_at desc limit 1; $f$;
+create function pg_temp.pending_proposal(n int) returns uuid language sql as $f$
+  select p.id from public.order_dispute_proposals p join public.order_disputes d on d.id = p.dispute_id
+   where d.order_id = pg_temp.o(n) and p.status = 'pending'; $f$;
+grant execute on function pg_temp.case_of(int), pg_temp.pending_proposal(int) to authenticated;
+
+\set B '''d5b00000-0000-0000-0000-00000000000b'''
+\set F '''d5b00000-0000-0000-0000-00000000000f'''
+\set X '''d5b00000-0000-0000-0000-00000000000c'''
+
+-- ===========================================================================
+-- Negatives first
+-- ===========================================================================
+
+-- Signed out: no grant at all.
+set local role anon;
+select throws_ok($$ select count(*) from public.order_disputes $$, '42501', null, 'anon cannot read cases');
+select throws_ok($$ select public.open_order_dispute(pg_temp.o(1), 'd5b00000-0000-0000-0000-00000000000b', null, 'Other', 'x', 'Other') $$,
+  '42501', null, 'anon cannot open a case');
+reset role;
+
+-- A stranger cannot open one on someone else's order, even naming a party.
+select pg_temp.act_as('05');
+set local role authenticated;
+select throws_ok(format($$ select public.open_order_dispute(%L, %L, null, 'Other', 'Not mine', 'Other') $$, pg_temp.o(1), :X::uuid),
+  '42501', null, 'a stranger cannot open a case on another order');
+select throws_ok(format($$ select public.open_order_dispute(%L, %L, null, 'Other', 'Not mine', 'Other') $$, pg_temp.o(1), :B::uuid),
+  '42501', null, 'a stranger cannot act for a company it is not in');
+reset role;
+
+-- The brand cannot act for the factory, and cannot write the tables directly.
+select pg_temp.act_as('01');
+set local role authenticated;
+select throws_ok(format($$ select public.open_order_dispute(%L, %L, null, 'Other', 'As them', 'Other') $$, pg_temp.o(1), :F::uuid),
+  '42501', null, 'a brand member cannot open as the factory');
+select throws_ok(format($$ insert into public.order_disputes (order_id, opened_by_org_id, reason, details, desired)
+                          values (%L, %L, 'Other', 'direct', 'Other') $$, pg_temp.o(1), :B::uuid),
+  '42501', null, 'no direct insert into order_disputes');
+select throws_ok(format($$ insert into public.order_dispute_events (dispute_id, kind) values (gen_random_uuid(), 'opened') $$),
+  '42501', null, 'no direct insert into order_dispute_events');
+select throws_ok($$ select public.open_order_dispute(pg_temp.o(1), 'd5b00000-0000-0000-0000-00000000000b', null, 'Other', '   ', 'Other') $$,
+  '22023', 'Describe what happened.', 'a case needs details');
+select throws_ok($$ select public.open_order_dispute(pg_temp.o(1), 'd5b00000-0000-0000-0000-00000000000b', null, 'Other', 'Too much', 'Other', 999999999) $$,
+  '22023', null, 'the amount in question is capped at the order total');
+select throws_ok($$ select public.admin_dispute_queue() $$, '42501', null, 'a company member cannot read the staff queue');
+reset role;
+
+-- ===========================================================================
+-- Opening: the brand, on step S1 of O1, with evidence
+-- ===========================================================================
+select ok(public.payment_claimable(pg_temp.pay(2)), 'before any case: O1''s approved deposit is withdrawable');
+select ok(public.payment_claimable(pg_temp.pay(4)), 'before any case: O2''s approved deposit is withdrawable');
+
+select pg_temp.act_as('01');
+set local role authenticated;
+select lives_ok($$ select public.open_order_dispute(pg_temp.o(1), 'd5b00000-0000-0000-0000-00000000000b',
+  'd5e00001-0000-0000-0000-000000000001', 'Quality or workmanship', 'Collar stitching is uneven on the bulk batch.',
+  'Partial refund', 5000, array['d5900000-0000-0000-0000-000000000001'::uuid]) $$, 'the brand opens a case on a step');
+select is((pg_temp.case_of(1)).status, 'awaiting_response', 'the case waits for the factory');
+select is((pg_temp.case_of(1)).pending_org_ids, array[:F::uuid], 'the factory is the one to respond');
+select is((pg_temp.case_of(1)).response_due_on, public.dispute_business_days_after(current_date, 2), 'reply by: two business days');
+select matches((pg_temp.case_of(1)).case_number, '^DSP-[0-9]{5}$', 'a DSP case number');
+select throws_ok($$ select public.open_order_dispute(pg_temp.o(1), 'd5b00000-0000-0000-0000-00000000000b', null, 'Other', 'Again', 'Other') $$,
+  '22023', 'A dispute is already open on this order.', 'one open case per order');
+select throws_ok($$ update public.order_disputes set status = 'resolved' where order_id = pg_temp.o(1) $$,
+  '42501', null, 'no direct update of a case');
+select throws_ok($$ update public.documents set dispute_event_id = null where id = 'd5900000-0000-0000-0000-000000000001' $$,
+  '42501', null, 'a file cannot be moved off a case directly');
+select throws_ok($$ update public.documents set dispute_event_id = (select id from public.order_dispute_events limit 1)
+                     where id = 'd5900000-0000-0000-0000-000000000002' $$,
+  '42501', null, 'a file cannot be put on a case directly');
+reset role;
+
+select is((select count(*)::int from public.milestone_updates where milestone_id = 'd5e00001-0000-0000-0000-000000000001' and kind = 'dispute'),
+  1, 'the step keeps its dispute update');
+select is((select count(*)::int from public.documents d join public.order_dispute_events e on e.id = d.dispute_event_id
+            where e.dispute_id = (pg_temp.case_of(1)).id), 1, 'the evidence is on the opening event');
+-- (The order number reads with its project name, as every notification does.)
+select is((select title || ' | ' || body from public.notifications where org_id = :F::uuid and kind = 'dispute_opened'),
+  format('DSP Brand opened a dispute on DSP request 1 (DSP-ORD-1) | Quality or workmanship · Respond by %s',
+         to_char(public.dispute_business_days_after(current_date, 2), 'Mon FMDD')), 'the factory is told, in the short line');
+
+-- Who reads it.
+select pg_temp.act_as('05');
+set local role authenticated;
+select is((select count(*)::int from public.order_disputes where order_id = pg_temp.o(1)), 0, 'a stranger cannot read the case');
+select is((select count(*)::int from public.documents where id = 'd5900000-0000-0000-0000-000000000001'), 0, 'a stranger cannot read the evidence');
+reset role;
+select pg_temp.act_as('07');
+set local role authenticated;
+select is((select count(*)::int from public.order_disputes where order_id = pg_temp.o(1)), 1, 'any factory member reads the case');
+select is((select count(*)::int from public.documents where id = 'd5900000-0000-0000-0000-000000000001'), 1, 'the factory reads the evidence');
+reset role;
+
+-- ===========================================================================
+-- Money: only the disputed step
+-- ===========================================================================
+select ok(public.payment_case_held(pg_temp.pay(1)), 'the disputed step''s money is held');
+select ok(not public.payment_case_held(pg_temp.pay(2)), 'the deposit on the same order is not held');
+select ok(public.payment_claimable(pg_temp.pay(2)), 'the deposit on the same order is still withdrawable');
+select ok(public.payment_claimable(pg_temp.pay(4)), 'another order is untouched');
+
+select pg_temp.act_as('01');
+set local role authenticated;
+select throws_ok($$ select public.approve_milestone('d5e00001-0000-0000-0000-000000000001') $$,
+  '22023', 'This step is on hold while the dispute is open.', 'the disputed step cannot be approved while open');
+reset role;
+
+-- The factory opens a whole-order case on O2: every payment with TSC on O2 is held, nothing else.
+select pg_temp.act_as('04');
+set local role authenticated;
+select lives_ok($$ select public.open_order_dispute(pg_temp.o(2), 'd5b00000-0000-0000-0000-00000000000f', null,
+  'Payment or release issue', 'The brand has not approved for three weeks.', 'Payment review') $$, 'the factory opens a whole-order case');
+reset role;
+select ok(not public.payment_claimable(pg_temp.pay(4)), 'a whole-order case holds that order''s money in the balance');
+select ok(public.payment_claimable(pg_temp.pay(2)), 'and nothing on another order');
+select throws_ok($$ select public.per_step_payout_check(pg_temp.pay(4), 'd5b00000-0000-0000-0000-00000000000f') $$,
+  '22023', 'A dispute is open on this payment.', 'staff cannot pay a held step out');
+select pg_temp.act_as('03');
+set local role authenticated;
+select is((public.factory_balance(:F::uuid) -> 'parts' ->> 'disputed_cents')::bigint, 30000::bigint,
+  'the factory''s balance shows the held amount on hold');
+reset role;
+
+-- ===========================================================================
+-- Solutions on O1
+-- ===========================================================================
+select pg_temp.act_as('01');
+set local role authenticated;
+select throws_ok($$ select public.propose_dispute_solution((pg_temp.case_of(1)).id, 'd5b00000-0000-0000-0000-00000000000b', '', 'x') $$,
+  '22023', 'Select a solution and describe the proposed actions.', 'a proposal needs a solution and actions');
+select lives_ok($$ select public.propose_dispute_solution((pg_temp.case_of(1)).id, 'd5b00000-0000-0000-0000-00000000000b',
+  'Partial refund', 'Refund $40 for the affected shirts.', 4000) $$, 'the brand proposes');
+select is((pg_temp.case_of(1)).status, 'awaiting_solution_response', 'the case waits for an answer');
+select is((pg_temp.case_of(1)).pending_org_ids, array[:F::uuid], 'proposing does not clear the factory''s pending response');
+select throws_ok($$ select public.answer_dispute_solution(pg_temp.pending_proposal(1), 'd5b00000-0000-0000-0000-00000000000b', 'accepted') $$,
+  '42501', 'Only the other party can respond to this proposal.', 'the proposer cannot accept its own proposal');
+select throws_ok($$ select public.propose_dispute_solution((pg_temp.case_of(1)).id, 'd5b00000-0000-0000-0000-00000000000b',
+  'Full refund', 'Again') $$, '22023', 'Wait for the other party to respond to your proposal.', 'only the addressee counters while pending');
+reset role;
+
+select pg_temp.act_as('07');
+set local role authenticated;
+select throws_ok($$ select public.answer_dispute_solution(pg_temp.pending_proposal(1), 'd5b00000-0000-0000-0000-00000000000f', 'accepted') $$,
+  '42501', null, 'a factory member without RFQ flow cannot accept');
+reset role;
+
+select pg_temp.act_as('04');
+set local role authenticated;
+select lives_ok($$ select public.propose_dispute_solution((pg_temp.case_of(1)).id, 'd5b00000-0000-0000-0000-00000000000f',
+  'Rework or replacement', 'We replace the collars before shipping.', null, current_date + 9) $$, 'the factory counters');
+select is((select count(*)::int from public.order_dispute_proposals p where p.dispute_id = (pg_temp.case_of(1)).id and p.status = 'superseded'),
+  1, 'the first proposal is superseded');
+select is((pg_temp.case_of(1)).pending_org_ids, '{}'::uuid[], 'the factory''s counter answers its own pending response');
+reset role;
+
+select pg_temp.act_as('01');
+set local role authenticated;
+select throws_ok($$ select public.answer_dispute_solution(pg_temp.pending_proposal(1), 'd5b00000-0000-0000-0000-00000000000b', 'declined', ' ') $$,
+  '22023', 'Explain why this solution does not work for you.', 'declining needs a reason');
+select lives_ok($$ select public.answer_dispute_solution(pg_temp.pending_proposal(1), 'd5b00000-0000-0000-0000-00000000000b', 'declined',
+  'Rework misses our launch.') $$, 'the brand declines');
+select is((pg_temp.case_of(1)).status, 'ready_for_review', 'declined with nobody pending: ready for TSC review');
+reset role;
+select is((select title from public.notifications where org_id = :F::uuid and kind = 'dispute_solution_declined'),
+  'DSP Brand declined the offer on DSP request 1 (DSP-ORD-1)', 'the factory is told of the decline');
+
+select pg_temp.act_as('04');
+set local role authenticated;
+select lives_ok($$ select public.propose_dispute_solution((pg_temp.case_of(1)).id, 'd5b00000-0000-0000-0000-00000000000f',
+  'Payment release', 'Release after the collars are replaced.') $$, 'the factory proposes a release');
+reset role;
+select pg_temp.act_as('02');
+set local role authenticated;
+select throws_ok($$ select public.answer_dispute_solution(pg_temp.pending_proposal(1), 'd5b00000-0000-0000-0000-00000000000b', 'accepted') $$,
+  '42501', null, 'a brand member without Approve samples cannot accept');
+reset role;
+select pg_temp.act_as('01');
+set local role authenticated;
+select lives_ok($$ select public.answer_dispute_solution(pg_temp.pending_proposal(1), 'd5b00000-0000-0000-0000-00000000000b', 'accepted') $$,
+  'the brand owner accepts');
+select is((pg_temp.case_of(1)).status, 'awaiting_completion', 'agreed: awaiting completion');
+select is((pg_temp.case_of(1)).resolution, 'Payment release', 'the agreement is the resolution');
+select throws_ok($$ select public.propose_dispute_solution((pg_temp.case_of(1)).id, 'd5b00000-0000-0000-0000-00000000000b',
+  'Full refund', 'Changed my mind') $$, '22023', 'This case already has a recorded resolution.', 'no proposals after an agreement');
+-- Agreed: the brand approves as usual; the money stays held until resolved.
+select lives_ok($$ select public.approve_milestone('d5e00001-0000-0000-0000-000000000001') $$,
+  'after an agreement the brand approves the step');
+reset role;
+select ok((pg_temp.pay(1)).release_requested_at is not null, 'the step is approved');
+select ok(not public.payment_claimable(pg_temp.pay(1)), 'its money stays held until the case is resolved');
+
+-- Staff.
+select pg_temp.act_as('01');
+set local role authenticated;
+select throws_ok($$ select public.admin_complete_dispute((pg_temp.case_of(1)).id, 'done') $$, '42501', null, 'a brand cannot resolve a case');
+select throws_ok($$ select public.admin_record_dispute_resolution((pg_temp.case_of(2)).id, 'No action required', 'Twenty characters at least.') $$,
+  '42501', null, 'a brand cannot record a resolution');
+reset role;
+select pg_temp.act_as('06');
+set local role authenticated;
+select is((select count(*)::int from public.admin_dispute_queue() q where q.order_number like 'DSP-ORD-%'), 2, 'staff see both cases in the queue');
+select is((select string_agg(kind, ',' order by at) from public.admin_dispute_payment_actions((pg_temp.case_of(1)).id)),
+  'released', 'payment handling lists the release recorded since the case opened');
+select throws_ok($$ select public.admin_complete_dispute((pg_temp.case_of(1)).id, ' ') $$, '22023', null, 'completion needs a note');
+select lives_ok($$ select public.admin_complete_dispute((pg_temp.case_of(1)).id, 'Collars replaced, photos checked.') $$, 'staff mark it resolved');
+select is((pg_temp.case_of(1)).status, 'resolved', 'resolved');
+select lives_ok($$ select public.admin_complete_dispute((pg_temp.case_of(1)).id, 'again') $$, 'pressing again changes nothing');
+reset role;
+select ok(public.payment_claimable(pg_temp.pay(1)), 'resolved: the step''s money is withdrawable');
+select is((select count(*)::int from public.notifications where org_id in (:B::uuid, :F::uuid) and kind = 'dispute_resolved'
+            and subject_id = pg_temp.o(1)), 2, 'both sides are told it is resolved');
+
+select pg_temp.act_as('03');
+set local role authenticated;
+select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(1)).id, 'd5b00000-0000-0000-0000-00000000000f',
+  'Twenty characters or more here.') $$, '22023', 'This case is resolved.', 'no responses after resolved');
+select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(2)).id, 'd5b00000-0000-0000-0000-00000000000f', 'short') $$,
+  '22023', 'Write at least 20 characters.', 'a response needs 20 characters');
+reset role;
+
+-- ===========================================================================
+-- O2: staff ask, then decide over a pending proposal
+-- ===========================================================================
+select pg_temp.act_as('06');
+set local role authenticated;
+select throws_ok($$ select public.admin_dispute_request_response((pg_temp.case_of(2)).id, 'both', 3, 'short') $$,
+  '22023', 'Describe what you need.', 'a request says what is needed');
+select lives_ok($$ select public.admin_dispute_request_response((pg_temp.case_of(2)).id, 'both', 3, 'Please send the approval photos.') $$,
+  'staff ask both sides');
+select is(cardinality((pg_temp.case_of(2)).pending_org_ids), 2, 'both sides pending');
+select is((pg_temp.case_of(2)).response_due_on, public.dispute_business_days_after(current_date, 3), 'reply by: three business days');
+reset role;
+select pg_temp.act_as('04');
+set local role authenticated;
+select lives_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(2)).id, 'd5b00000-0000-0000-0000-00000000000f',
+  'Photos attached to the order last week.') $$, 'the factory replies');
+select is((pg_temp.case_of(2)).pending_org_ids, array[:B::uuid], 'the brand is still pending');
+select is((pg_temp.case_of(2)).status, 'awaiting_response', 'still awaiting the brand');
+select lives_ok($$ select public.propose_dispute_solution((pg_temp.case_of(2)).id, 'd5b00000-0000-0000-0000-00000000000f',
+  'Payment release', 'Approve the deposit.') $$, 'the factory proposes');
+reset role;
+select pg_temp.act_as('06');
+set local role authenticated;
+select lives_ok($$ select public.admin_record_dispute_resolution((pg_temp.case_of(2)).id, 'No action required',
+  'The deposit was approved before the case; nothing to change.') $$, 'staff record a resolution');
+select is((pg_temp.case_of(2)).status, 'awaiting_completion', 'awaiting completion');
+reset role;
+select is((select status from public.order_dispute_proposals p where p.dispute_id = (pg_temp.case_of(2)).id order by seq desc limit 1),
+  'closed_by_tsc', 'the pending proposal is closed by TSC');
+select pg_temp.act_as('01');
+set local role authenticated;
+select throws_ok(format($$ select public.answer_dispute_solution(%L, 'd5b00000-0000-0000-0000-00000000000b', 'accepted') $$,
+  (select id from public.order_dispute_proposals p where p.dispute_id = (pg_temp.case_of(2)).id order by seq desc limit 1)),
+  '22023', null, 'a closed proposal cannot be accepted');
+reset role;
+select ok(not public.payment_claimable(pg_temp.pay(4)), 'still held until resolved');
+
+-- ===========================================================================
+-- O3: the brand's existing step "Dispute" opens a case
+-- ===========================================================================
+select pg_temp.act_as('01');
+set local role authenticated;
+select lives_ok($$ select public.initiate_milestone_dispute('d5e00005-0000-0000-0000-000000000003', 'The fit sample is the wrong size.') $$,
+  'the step Dispute still works');
+reset role;
+select is((pg_temp.case_of(3)).milestone_id, 'd5e00005-0000-0000-0000-000000000003'::uuid, 'it opened a case on that step');
+select ok(public.payment_case_held(pg_temp.pay(5)), 'and holds that step''s money');
+select pg_temp.act_as('04');
+set local role authenticated;
+select throws_ok($$ select public.initiate_milestone_dispute('d5e00005-0000-0000-0000-000000000003', 'Factory cannot use the brand path.') $$,
+  '42501', null, 'the step Dispute stays the brand''s');
+reset role;
+
+-- A new case may be opened on O1 now that the last one is resolved.
+select pg_temp.act_as('03');
+set local role authenticated;
+select lives_ok($$ select public.open_order_dispute(pg_temp.o(1), 'd5b00000-0000-0000-0000-00000000000f', null,
+  'Delivery delay', 'Shipping documents are late.', 'Revised delivery date') $$, 'a new case after a resolved one');
+reset role;
+
+select * from finish();
+rollback;
