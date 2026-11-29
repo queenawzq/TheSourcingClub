@@ -1,7 +1,7 @@
 -- Stream U (Nov 27): a company that has not finished signup but sent its
 -- registration document is reviewable again, under its own queue tab
 -- "Signup not finished". Staff may ask it for more information or decline it;
--- Approve stays refused by guard_approval_needs_terms until it signs.
+-- (Approve once waited for the terms; 20261129100000 lifted that.)
 --
 -- Safe with the live site during the deploy: admin_verification_queue() keeps
 -- its exact signature and columns and still returns only companies that

@@ -4,7 +4,8 @@
 --
 -- admin_set_org_type(target_org, new_type):
 --   * staff only, the check first, before any select
---   * refused once the company is approved or verified, when new_type is the
+--   * refused once the company was ever approved (a review, a credit grant, a
+--     reopening, an approval notice or email), when new_type is the
 --     current type, and when the company has any request, quote or order
 --     (a request, an invitation to quote, a quote, or a production order)
 --   * in one transaction, under the company's row lock: sets the type; moves
@@ -64,7 +65,12 @@ begin
   end if;
 
   select * into review from public.org_reviews r where r.org_id = target_org;
+  -- Ever approved, not only approved now: a verified company that renames
+  -- itself or changes its number is reopened and then looks unapproved.
   if review.state = 'approved'
+     or exists (select 1 from public.credit_ledger l where l.org_id = target_org and l.reason = 'onboarding_grant')
+     or exists (select 1 from public.verification_reopenings v where v.org_id = target_org)
+     or exists (select 1 from public.notifications n where n.org_id = target_org and n.kind = 'verification_approved')
      or exists (select 1 from public.factory_profiles f where f.org_id = target_org and f.verification_status = 'verified')
      or exists (select 1 from public.brand_profiles b where b.org_id = target_org and b.verification_status = 'verified') then
     raise exception 'the type can''t be changed after approval' using errcode = '22023';
@@ -106,6 +112,10 @@ begin
     get diagnostics gone = row_count;
   end if;
 
+  -- A "profile submitted" email still waiting is for the old type; its key
+  -- (company, recipient) would block the new type's.
+  delete from public.onboarding_submission_email_outbox o where o.org_id = target_org and o.status = 'pending';
+
   update public.orgs set type = new_type where id = target_org;
   delete from public.org_reviews where org_id = target_org;
 
@@ -119,3 +129,49 @@ $$;
 
 revoke all on function public.admin_set_org_type(uuid, public.org_type) from public, anon;
 grant execute on function public.admin_set_org_type(uuid, public.org_type) to authenticated;
+
+-- A request, an invitation to quote, a quote or an order is made by the right
+-- type of company. An insert takes only a key-share lock on the company, so
+-- one racing a switch could land after it: reading the type FOR SHARE waits
+-- for the switch (which holds the row FOR UPDATE) and sees the new type.
+create or replace function public.guard_party_org_type()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  brand_id uuid;
+  factory_id uuid;
+  wrong text;
+begin
+  if tg_table_name in ('rfqs', 'production_orders') then
+    brand_id := (to_jsonb(new) ->> 'brand_org_id')::uuid;
+  end if;
+  if tg_table_name in ('rfq_invitations', 'quotes', 'production_orders') then
+    factory_id := (to_jsonb(new) ->> 'factory_org_id')::uuid;
+  end if;
+  if brand_id is not null then
+    perform 1 from public.orgs o where o.id = brand_id and o.type = 'brand' for share;
+    if not found then wrong := 'brand'; end if;
+  end if;
+  if factory_id is not null and wrong is null then
+    perform 1 from public.orgs o where o.id = factory_id and o.type = 'factory' for share;
+    if not found then wrong := 'factory'; end if;
+  end if;
+  if wrong is not null then
+    raise exception 'the company is not a % (its type may have just changed)', wrong using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.guard_party_org_type() from public, anon, authenticated;
+
+create trigger rfqs_party_org_type before insert on public.rfqs
+  for each row execute function public.guard_party_org_type();
+create trigger rfq_invitations_party_org_type before insert on public.rfq_invitations
+  for each row execute function public.guard_party_org_type();
+create trigger quotes_party_org_type before insert on public.quotes
+  for each row execute function public.guard_party_org_type();
+create trigger production_orders_party_org_type before insert on public.production_orders
+  for each row execute function public.guard_party_org_type();

@@ -257,7 +257,7 @@ const NOTIFIES_COMPANY = new Set(["approved", "needs_information", "declined"]);
  * email: a company that never opens the app would otherwise never learn its
  * review moved, which defeats the one decision that asks them to act.
  */
-export async function decideReview(orgId, decision, note = null, risk = null, tier = null) {
+export async function decideReview(orgId, decision, note = null, risk = null, tier = null, expectedType = null) {
   const review = unwrap(
     await supabase.rpc("admin_review_decision_with_tier", {
       target_org: orgId,
@@ -265,6 +265,7 @@ export async function decideReview(orgId, decision, note = null, risk = null, ti
       note,
       risk,
       tier,
+      expected_type: expectedType,
     }),
     `record the ${decision.replace(/_/g, " ")} decision`,
   );

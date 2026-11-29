@@ -2206,7 +2206,9 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
     const badgeOnly = status === "Approved" && selectedProfile?.id === id && selectedProfile.status === "Approved";
     let result;
     try {
-      result = await actions.decideReview?.(id, status, note, tier);
+      // The type the page shows, so a company switched meanwhile by another staff member is refused.
+      const shown = selectedProfile?.id === id ? (selectedProfile.entityType === "Brand" ? "brand" : "factory") : null;
+      result = await actions.decideReview?.(id, status, note, tier, shown);
     } catch (error) {
       setToast(error.message || "That decision could not be recorded");
       window.setTimeout(() => setToast(""), 4000);

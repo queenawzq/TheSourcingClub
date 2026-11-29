@@ -429,10 +429,10 @@ export function createAdminAdapter({ user, signOut }) {
        * five states. Translating here rather than in the screen keeps the
        * decision buttons unchanged through the next merge.
        */
-      decideReview: (orgId, status, note, tier) => {
+      decideReview: (orgId, status, note, tier, expectedType) => {
         const decision = DECISION_STATE[status];
         if (!decision) throw new Error(`unknown review decision "${status}"`);
-        return decideReview(orgId, decision, note ?? null, null, tier ?? null);
+        return decideReview(orgId, decision, note ?? null, null, tier ?? null, expectedType ?? null);
       },
       suggestReviewRequest,
       // The detail screens' data, read when one opens. The row is a queue
