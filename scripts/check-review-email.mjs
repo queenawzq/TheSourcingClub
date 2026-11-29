@@ -78,16 +78,38 @@ for (const [reader, expected] of [
   [{ countryCode: "TR" }, false], [{ countryCode: "PT", locales: ["en"] }, false], [{}, false],
   [{ countryCode: "GB", locales: ["en", "zh"] }, true], [{ countryCode: null, locales: ["zh-CN"] }, true],
 ]) check(`reads Chinese: ${JSON.stringify(reader)}`, readsChinese(reader) === expected);
+const hasChinese = (text) => /[\u4e00-\u9fff]/.test(text);
 for (const type of ["Brand", "Factory", "Trading company"]) {
-  const message = suggestedApprovalMessage(type, { companyName: "Acme" });
-  check(`${type}'s suggested message has no "TSC", and is English only`, !/\bTSC\b/.test(message) && !/[\u4e00-\u9fff]/.test(message));
-  check(`${type}'s suggested message is Queena's template`, message === (type === "Brand" ? brandApprovedDraft("Acme") : factoryApprovedDraft("Acme")));
-  for (const locale of ["en", "zh"]) {
-    const email = accountApprovedEmail({ ...options, locale, note: message });
-    const first = message.split("\n\n")[1];
-    check(`${type}'s message is in the ${locale} approval email`, email.html.includes(first.replaceAll("'", "&#039;")) && email.text.includes(first));
+  for (const reader of [{ countryCode: "CN" }, { countryCode: "TR" }]) {
+    const message = suggestedApprovalMessage(type, { companyName: "Acme", ...reader });
+    const label = `${type} (${reader.countryCode})`;
+    const english = type === "Brand" ? brandApprovedDraft("Acme") : factoryApprovedDraft("Acme");
+    check(`${label}'s suggested message has no "TSC"`, !/\bTSC\b/.test(message));
+    check(`${label}'s message starts with Queena's English unchanged`, message.startsWith(english));
+    check(`${label}'s message has the earlier Chinese after it only for a vendor in China`, hasChinese(message) === (type !== "Brand" && reader.countryCode === "CN"));
+    for (const locale of ["en", "zh"]) {
+      const email = accountApprovedEmail({ ...options, locale, note: message });
+      const first = message.split("\n\n")[1];
+      check(`${label}'s message is in the ${locale} approval email`, email.html.includes(first.replaceAll("'", "&#039;")) && email.text.includes(first));
+    }
   }
 }
+// Exactly one greeting in each of the three emails whose note is Queena's text (hers; the layout adds none).
+const greetings = (text) => (text.match(/>?\s*(?:Hi|你好)[^<\n]{0,40}[,，]/g) ?? []).length;
+for (const [label, build, note] of [
+  ["Need more information", needsInformationEmail, needMoreInformationDraft("Acme", ["Upload your licence (Verification)."])],
+  ["factory approved", accountApprovedEmail, factoryApprovedDraft("Acme")],
+  ["brand approved", accountApprovedEmail, brandApprovedDraft("Acme")],
+]) {
+  for (const locale of ["en", "zh"]) {
+    const email = build({ ...options, locale, recipientName: "Pat", note });
+    check(`${label} (${locale}): exactly one greeting in the text`, greetings(email.text) === 1 && email.text.includes("Hi Acme team,"), email.text.slice(0, 120));
+    check(`${label} (${locale}): exactly one greeting in the html, hers`, (email.html.match(/Hi Acme team,/g) ?? []).length === 1 && !email.html.includes("Hi Pat,") && !email.html.includes("Pat 你好"));
+  }
+}
+// A note staff edited down to no greeting keeps the layout's own.
+check("an edited note with no greeting keeps the layout's greeting", accountApprovedEmail({ ...options, recipientName: "Pat", note: "Welcome aboard." }).html.includes("Hi Pat,"));
+check("a decline keeps the layout's greeting", declinedEmail({ ...options, recipientName: "Pat", note: "Hi Acme team, we could not." }).html.includes("Hi Pat,"));
 check("the brand's message works in the bell too (no \"this email\")", !/this email/i.test(suggestedApprovalMessage("Brand")));
 check("Test emails sends the factory's suggested message", /"review-approved-message"[\s\S]{0,400}suggestedApprovalMessage\("Factory"/.test(readFileSync(new URL("../api/send-test-email.js", import.meta.url), "utf8")));
 

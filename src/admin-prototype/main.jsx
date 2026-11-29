@@ -1336,7 +1336,7 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
               <button className="primary-btn" type="button" disabled={deciding || approveBlocks.length > 0} title={approveBlocks.join("\n") || undefined} onClick={() => {
                 // Staff's edits stay while they reopen it; another company starts from its own suggestion
                 // (chosen again once the submission, with the country and languages, has loaded).
-                if (approveNoteFor !== profile.id) { setApproveNote(suggestedApprovalMessage(profile.entityType, { companyName: profile.name })); setApproveNoteFor(submission ? profile.id : null); }
+                if (approveNoteFor !== profile.id) { setApproveNote(suggestedApprovalMessage(profile.entityType, { companyName: profile.name, countryCode: submission?.profile?.country_code, locales: (submission?.members ?? []).map((member) => member.locale) })); setApproveNoteFor(submission ? profile.id : null); }
                 setApproveOpen(true);
               }}>
                 {approveLabel}
