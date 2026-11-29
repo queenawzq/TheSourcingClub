@@ -376,6 +376,8 @@ insert into public.documents (id, org_id, kind, bucket, storage_path, file_name,
   ('d5900000-0000-0000-0000-000000000005', 'd5b00000-0000-0000-0000-00000000000b', 'milestone_update', 'org-private',
    'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000003/e-sheet.zip', 'sheet.zip', 'application/zip', 10);
 set local session_replication_role = origin;
+-- As the server (no signed-in user), so the message guard of its own is what refuses.
+select set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
 select throws_ok($$ update public.documents set message_id = gen_random_uuid() where id = 'd5900000-0000-0000-0000-000000000003' $$,
   '22023', 'a message cannot carry this kind of file', 'a message refuses an MP4');
 select throws_ok($$ insert into public.documents (org_id, kind, bucket, storage_path, file_name, mime_type, size_bytes, message_id)

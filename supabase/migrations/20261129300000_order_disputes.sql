@@ -509,6 +509,8 @@ begin
   if not public.is_org_member(o.brand_org_id) then
     raise exception 'only the brand on this order can initiate a dispute' using errcode = '42501';
   end if;
+  -- Disputing a step from the step itself stays Approve samples (20261104100000).
+  perform public.require_org_permission(o.brand_org_id, 'approve');
   if length(btrim(coalesce(reason, ''))) = 0 then
     raise exception 'a dispute needs a reason' using errcode = '22023';
   end if;
