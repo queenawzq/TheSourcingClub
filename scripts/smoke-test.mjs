@@ -2784,9 +2784,6 @@ console.log("\nadmin — AI help for reviewers, and clearing test data");
     { label: "Duplicate company signal", result: "Review", detail: `Shares a legal name or website domain with: Rival Mill ${stamp}.` },
   ];
   const noModelNote = await staffRouteAs("suggest-review-request", staff.client, { body: { orgId: mill.id, companyName: "Assist Mill", gaps } });
-  const refusedNote = await upstreamAnswers(401, () => staffRouteAs("suggest-review-request", staff.client, {
-    body: { orgId: mill.id, companyName: "Assist Mill", gaps }, env: { OPENROUTER_API_KEY: "smoke-not-a-key" },
-  }));
   const unknownNote = await staffRouteAs("suggest-review-request", staff.client, {
     body: { orgId: "00000000-0000-4000-8000-000000000000", companyName: "Nobody", gaps },
   });
@@ -2794,11 +2791,11 @@ console.log("\nadmin — AI help for reviewers, and clearing test data");
   unknownNote.status === 404 && !unknownNote.message && brandNote.status === 403
     ? ok("\"Suggest with AI\" refuses a company that does not exist, and anyone but staff")
     : fail("the request note for an unknown company", { unknownNote, brandNote: brandNote.status });
-  noModelNote.message?.includes("Upload your business registration certificate") && /not set up on this site/.test(noModelNote.notice)
-    && /refused this site's key/.test(refusedNote.notice) && refusedNote.message
-    && ![noModelNote.message, refusedNote.message].some((message) => message.includes(`Rival Mill ${stamp}`))
-    ? ok("\"Suggest with AI\" without a model builds the note from the checks, says why, and names no other company")
-    : fail("the request note without a model", { noModelNote, refusedNote });
+  noModelNote.message?.startsWith("Hi ") && noModelNote.message.includes("Upload your business registration certificate")
+    && noModelNote.message.endsWith("Best regards,\nThe Sourcing Club Admin Team")
+    && !noModelNote.message.includes(`Rival Mill ${stamp}`)
+    ? ok("\"Suggest with AI\" fills Queena's template from the checks, and names no other company")
+    : fail("the request note", { noModelNote });
 
   // Two leftovers made the way the smoke run makes companies: one two hours
   // old (test data), one just made (a run in progress: left alone).

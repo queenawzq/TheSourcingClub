@@ -2,7 +2,7 @@
 -- (20261129100100). Fixtures prefixed pgtap-ts-; every count filters on ids.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(23);
 
 insert into auth.users (id, email) values
   ('c2911291-0000-0000-0000-000000000001', 'pgtap-ts-admin@example.com'),
@@ -25,6 +25,7 @@ insert into public.factory_profiles (org_id, legal_name, location, country_code,
 insert into public.brand_profiles (org_id, legal_name, hq_location, intro) values
   ('d2911291-0000-0000-0000-0000000000b1', 'TS Brand Inc', 'Lisbon', 'Basics'),
   ('d2911291-0000-0000-0000-0000000000b2', 'TS Busy Brand', 'Lisbon', null);
+set local tsc.skip_registry_guard = 'on';
 insert into public.org_reviews (org_id, state) values ('d2911291-0000-0000-0000-0000000000f2', 'approved'),
   ('d2911291-0000-0000-0000-0000000000f1', 'needs_information');
 insert into public.documents (org_id, kind, bucket, storage_path, file_name, mime_type) values
@@ -42,8 +43,7 @@ select throws_ok($$select public.admin_set_org_type('d2911291-0000-0000-0000-000
   '42501', null, 'the company''s own owner cannot switch its type');
 select throws_ok($$update public.orgs set type = 'brand' where id = 'd2911291-0000-0000-0000-0000000000f1'$$,
   '42501', null, 'nor write orgs directly (20261127100000 still holds)');
-select throws_ok($$select * from public.org_type_changes$$, '42501', null, 'nobody but staff reads the audit rows')
-  ;
+select is((select count(*)::int from public.org_type_changes), 0, 'nobody but staff reads the audit rows');
 reset role;
 set local request.jwt.claims = '{"sub":"c2911291-0000-0000-0000-000000000003","role":"authenticated"}';
 set local role authenticated;

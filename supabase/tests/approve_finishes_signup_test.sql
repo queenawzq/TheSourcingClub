@@ -26,8 +26,13 @@ set local role authenticated;
 select throws_ok($$select public.admin_review_decision('d2911290-0000-0000-0000-0000000000b1', 'approved', null, null)$$,
   '42501', null, 'a company member cannot approve');
 reset role;
+set local request.jwt.claims = '{"sub":"c2911290-0000-0000-0000-000000000003","role":"authenticated"}';
+set local role authenticated;
+select throws_ok($$update public.brand_profiles set onboarding_completed_at = now() where org_id = 'd2911290-0000-0000-0000-0000000000b1'$$,
+  '22023', null, 'the company itself still cannot finish signup without signing');
+reset role;
 select is((select onboarding_completed_at is null from public.brand_profiles where org_id = 'd2911290-0000-0000-0000-0000000000b1'), true,
-  'and nothing was finished by the refused attempt');
+  'and nothing was finished by the refused attempts');
 select is((select count(*)::int from pg_trigger where tgname = 'org_reviews_approval_needs_terms'), 0, 'the terms guard is gone');
 select is((select count(*)::int from public.terms_acceptances where org_id::text like 'd2911290-%'), 0, 'neither company has signed');
 

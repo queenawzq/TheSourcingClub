@@ -470,8 +470,8 @@ a company-level verdict and a file-level one cannot contradict each other.
 - **A company that has not finished signup is reviewable** (`20261127200000`)
   once it has sent a registration document: the queue's last tab, "Signup not
   finished" (the Users page's status), never Active. Staff may ask for more or
-  decline; Approve waits for the terms (`guard_approval_needs_terms`), said in
-  the amber notice on the decision card. `admin_verification_queue()` still
+  decline or approve (`20261129100000`: no terms rule; approving also finishes
+  its signup and publishes a factory, and sends no "profile submitted" email). `admin_verification_queue()` still
   returns finished companies only, so the overview's figures leave these out;
   the screen reads `admin_verification_queue_all()`. Signing the terms at the
   end of signup also sends the profile back when staff had asked for more.

@@ -28,6 +28,7 @@ import { WEB_ADDRESS_WORDS, webAddress } from "../shared/web-address.mjs";
 import { AddressDialog } from "./CompanyOverride.jsx";
 import { SiteCombobox } from "./SiteCombobox.jsx";
 import "./verification-score.css";
+import "./ai-review.css";
 
 function useCountUp(value, duration = 700) {
   const [shown, setShown] = useState(value);
@@ -425,7 +426,7 @@ export function VerificationScoreCard({ aiReview = null, aiSummary = null, profi
                 key={group.key}
               >
                 <div className="vr-row-copy">
-                  <span className="vr-row-title">{group.label}</span>
+                  <span className="vr-row-title">{group.label}{aiReview?.count(group.key) > 0 && <span className="ai-row-count">{aiReview.count(group.key)} AI {aiReview.count(group.key) === 1 ? "suggestion" : "suggestions"}</span>}</span>
                   {busy
                     ? <span className="vr-row-verdict vr-row-checking"><Spinner ink />{group.checkingWords ?? "Checking…"}</span>
                     : failed
@@ -1663,5 +1664,45 @@ export function VerificationFacts({ facts }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * AI suggestions inside the section they refer to (Queena, Nov 27). Live: each
+ * grounded finding from the review assist is filed under the section whose
+ * evidence it is about, and drawn at the top of that section's window.
+ */
+const AI_CERTIFICATE = /certif|gots|oeko|bsci|sedex|wrap|iso ?\d/i;
+const AI_REGISTRATION = /registration|licen[cs]e|legal name|registry|registered|incorporat|company number|trading name/i;
+export function aiGroupKey(finding) {
+  const text = `${finding?.topic ?? ""} ${finding?.observation ?? ""}`;
+  if (AI_CERTIFICATE.test(text)) return "certification";
+  if (AI_REGISTRATION.test(text)) return "business_registration";
+  return "company_information";
+}
+
+export function aiReviewFor(findings) {
+  const list = Array.isArray(findings) ? findings : [];
+  const forGroup = (key) => list.filter((finding) => aiGroupKey(finding) === key);
+  return {
+    count: (key) => forGroup(key).length,
+    render: (key) => {
+      const items = forGroup(key);
+      return items.length ? <AISuggestionNotice items={items} /> : null;
+    },
+  };
+}
+
+function AISuggestionNotice({ items }) {
+  return (
+    <div className="ai-notification-section">
+      <div className="factory-onboarding-validation-message ai-suggestion-notification" data-shown="true" role="status">
+        <svg className="ai-review-info-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M8 7.2v3.9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /><circle cx="8" cy="4.9" r="0.95" fill="currentColor" /></svg>
+        <div className="ai-notification-copy">
+          <strong>AI {items.length === 1 ? "suggestion" : "suggestions"}</strong>
+          {items.map((item, index) => <p key={`${item.topic}-${index}`}>{item.observation}{item.ask ? ` ${item.ask}` : ""}</p>)}
+        </div>
+      </div>
+    </div>
   );
 }

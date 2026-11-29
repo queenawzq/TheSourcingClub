@@ -6,7 +6,7 @@ import "../prototype/styles.css";
 import "../factory-prototype/styles.css";
 import "../shared/profile-shell.css";
 import "./styles.css";
-import { VerificationFacts, VerificationScoreCard } from "./VerificationScore.jsx";
+import { VerificationFacts, VerificationScoreCard, aiReviewFor } from "./VerificationScore.jsx";
 import { CompanyDetails, CompanyOverride } from "./CompanyOverride.jsx";
 import { countryIn } from "../shared/company-address.mjs";
 import { verificationMockProfiles } from "./verification-mock.js";
@@ -865,7 +865,7 @@ function EvidenceDetailModal({ profile, check, documents, onDocumentUrl, onClose
  * any whose evidence is not there. It runs when staff ask, never by itself,
  * and the caption says what the model did and did not read.
  */
-function AiSuggestionsPanel({ orgId }) {
+function useAiSuggestions(orgId, enabled) {
   const actions = useActions();
   const [state, setState] = useState({ status: "idle", result: null, message: "" });
   const [input, setInput] = useState(null);
@@ -876,6 +876,7 @@ function AiSuggestionsPanel({ orgId }) {
     setState({ status: "idle", result: null, message: "" });
     setInput(null);
     setInputOpen(false);
+    if (!enabled) return undefined;
     actions.latestReviewAssists?.(orgId)
       .then((saved) => {
         if (live && saved?.check) {
@@ -884,7 +885,7 @@ function AiSuggestionsPanel({ orgId }) {
       })
       .catch(() => {});
     return () => { live = false; };
-  }, [orgId]);
+  }, [orgId, enabled]);
 
   const ask = async () => {
     setState((current) => ({ ...current, status: "asking", message: "" }));
@@ -908,6 +909,11 @@ function AiSuggestionsPanel({ orgId }) {
     setInputOpen(!inputOpen);
   };
 
+  return { state, input, inputOpen, ask, toggleInput };
+}
+
+function AiSuggestionsPanel({ ai }) {
+  const { state, input, inputOpen, ask, toggleInput } = ai;
   const { result } = state;
   const asked = result?.createdAt ? new Date(result.createdAt).toLocaleString("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
 
@@ -921,19 +927,7 @@ function AiSuggestionsPanel({ orgId }) {
         <>
           <p className="admin-assist-meta">Asked {asked}{result.model ? ` · ${result.model}` : ""}{result.dropped ? ` · ${result.dropped} suggestion${result.dropped === 1 ? "" : "s"} left out: their evidence was not in the submission` : ""}</p>
           {result.findings?.length ? (
-            <div className="admin-check-list">
-              {result.findings.map((finding, index) => (
-                <article className="admin-check-row admin-assist-row" key={`${finding.topic}-${index}`}>
-                  <div className="admin-check-copy">
-                    <strong>{finding.topic}</strong>
-                    <p>{finding.observation}</p>
-                    <span>Seen: “{finding.evidence}”</span>
-                    {finding.ask && <p className="admin-assist-ask">Could ask: {finding.ask}</p>}
-                  </div>
-                  <StatusPill tone="info">Suggestion</StatusPill>
-                </article>
-              ))}
-            </div>
+            <p className="admin-assist-meta">{result.findings.length === 1 ? "1 suggestion" : `${result.findings.length} suggestions`}, in the sections they refer to.</p>
           ) : <p className="admin-assist-meta">Nothing stood out to the AI. That is not a check passed: review the evidence as usual.</p>}
           {result.checked?.length ? <p className="admin-assist-meta">Looked at: {result.checked.join(", ")}</p> : null}
         </>
@@ -1023,7 +1017,7 @@ function useLiveVerification(orgId, enabled, changed) {
   return enabled ? { ...state, reload, actions: writes, fileUrl: actions.verificationFileUrl } : null;
 }
 
-export function VerificationDetail({ profile, submission, documents, onDocumentUrl, onBack, onDecision, onSuggestRequest, onDeleteFactory, onDeleteBrand, deciding = false, emailRefresh = 0, registryPanel = null, onRegistryChange = null, aiReview = null, aiSummary = null, aiRequestDraft = "" }) {
+function VerificationDetail({ profile, submission, documents, onDocumentUrl, onBack, onDecision, onSuggestRequest, onDeleteFactory, onDeleteBrand, deciding = false, emailRefresh = 0, registryPanel = null, onRegistryChange = null }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteName, setDeleteName] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -1038,7 +1032,6 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
   // database refuses "Needs information" with no note, because a factory told
   // only "Needs information" has nothing to act on.
   const [requestNote, setRequestNote] = useState("");
-  useEffect(() => { if (aiRequestDraft) setRequestNote(aiRequestDraft); }, [aiRequestDraft]);
   const [requestSuggestionLoading, setRequestSuggestionLoading] = useState(false);
   const [requestSuggestionError, setRequestSuggestionError] = useState("");
   // Live only: why the note came from the checks rather than the model.
@@ -1076,6 +1069,9 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
     return () => { cancelled = true; };
   }, [actions, isVendor, profile?.id, registryChanged]);
   // One reason for the registry block, the pop-up's (fix round, Nov 24): the score's words, once it is read.
+  // Live only: the AI's suggestions sit in the section each is about (the panel below only asks).
+  const ai = useAiSuggestions(profile?.id, Boolean(actions.reviewAssist));
+  const aiReview = useMemo(() => (actions.reviewAssist ? aiReviewFor(ai.state.result?.findings) : null), [actions.reviewAssist, ai.state.result]);
   const approveBlocks = [live?.data ? live.data.approvalBlock : approveBlock].filter(Boolean);
   // The address the company typed, from the Address block (Nov 25: no longer a line in Review details).
   const saveCompanyField = async (change) => {
@@ -1183,7 +1179,7 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
 
         <div className="admin-review-layout">
           <div className="admin-review-main">
-            {profile.verification && <VerificationScoreCard key={profile.id} profile={profile} aiReview={aiReview} aiSummary={aiSummary ? false : null} companyPanel={companyPanel} onVendorKind={onVendorKind} />}
+            {profile.verification && <VerificationScoreCard key={profile.id} profile={profile} companyPanel={companyPanel} onVendorKind={onVendorKind} />}
             {live && (
               <VerificationScoreCard
                 key={profile.id}
@@ -1193,11 +1189,13 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
                 onRetry={live.reload}
                 actions={live.actions}
                 fileUrl={live.fileUrl}
+                aiReview={aiReview}
+                aiSummary={false}
                 companyPanel={companyPanel}
                 onVendorKind={onVendorKind}
               />
             )}
-            {brandScore && <VerificationScoreCard key={profile.id} verification={brandScore} actions={NO_SCORE_ACTIONS} fileUrl={actions.verificationFileUrl} companyPanel={companyPanel} />}
+            {brandScore && <VerificationScoreCard key={profile.id} verification={brandScore} aiReview={aiReview} aiSummary={false} actions={NO_SCORE_ACTIONS} fileUrl={actions.verificationFileUrl} companyPanel={companyPanel} />}
             <Panel title="Profile summary" subtitle={profile.summary} action="View full submission" onAction={() => setFullProfileOpen(true)}>
               <div className="admin-detail-grid">{profile.details.map(([label, value]) => <ProfileDetailPair label={label} value={value} key={label} />)}</div>
               {profile.capabilityGroups?.length ? (
@@ -1260,13 +1258,13 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
             ) : null}
             {/* Live only: the official-registry checks for a vendor. */}
             {registryPanel && !showsScore && profile.entityType !== "Brand" && <Panel title="Official registry" className="admin-registry-panel">{registryPanel(profile, { onChange: () => { setRegistryChanged((n) => n + 1); onRegistryChange?.(); } })}</Panel>}
-            {actions.reviewAssist && <AiSuggestionsPanel orgId={profile.id} />}
+            {actions.reviewAssist && <AiSuggestionsPanel ai={ai} />}
           </div>
           <aside className="admin-review-side">
             {profile.confidence != null && !showsScore && <ConfidenceCard score={profile.confidence} />}
             <section className="factory-profile-card admin-review-meta">
               <h2>Review details</h2>
-              {verification?.facts ? <VerificationFacts facts={aiSummary ? aiSummary() : verification.facts} /> : (<>
+              {verification?.facts ? <VerificationFacts facts={verification.facts} /> : (<>
               {submission && <ProfileDetailPair label="Submitted by" value={submitterName} />}
               {submission && <ProfileDetailPair label="Account email" value={submitterEmail} />}
               {(submission?.completion ?? profile.completion) != null && <ProfileDetailPair label="Profile completeness" value={`${submission?.completion ?? profile.completion}%`} />}
@@ -1338,7 +1336,7 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
               <button className="primary-btn" type="button" disabled={deciding || approveBlocks.length > 0} title={approveBlocks.join("\n") || undefined} onClick={() => {
                 // Staff's edits stay while they reopen it; another company starts from its own suggestion
                 // (chosen again once the submission, with the country and languages, has loaded).
-                if (approveNoteFor !== profile.id) { setApproveNote(suggestedApprovalMessage(profile.entityType, { countryCode: submission?.profile?.country_code, locales: (submission?.members ?? []).map((member) => member.locale) })); setApproveNoteFor(submission ? profile.id : null); }
+                if (approveNoteFor !== profile.id) { setApproveNote(suggestedApprovalMessage(profile.entityType, { companyName: profile.name })); setApproveNoteFor(submission ? profile.id : null); }
                 setApproveOpen(true);
               }}>
                 {approveLabel}

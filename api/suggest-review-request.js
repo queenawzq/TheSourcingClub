@@ -1,15 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServerEnv } from "./_supabase-env.js";
-import { NOT_SET_UP, modelFailure } from "./admin-review-assist.js";
-// Vercel compiles api/*.js as CommonJS; import the ESM parser lazily.
-const loadReviewNote = () => import("../src/shared/review-note.mjs");
-
-// The review help's model and limit (admin-review-assist.js), not
-// OPENROUTER_MODEL: a note of a few short lines needs no more, and Opus left
-// little room under Vercel Hobby's 10 s ceiling.
-const MODEL = process.env.OPENROUTER_REVIEW_MODEL ?? "anthropic/claude-haiku-5.5";
-const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
-const TIMEOUT_MS = 8000;
+// Vercel compiles api/*.js as CommonJS; import the ESM template lazily.
+const loadTemplates = () => import("../src/shared/review-email-templates.mjs");
 
 const jsonBody = (request) =>
   typeof request.body === "string" ? JSON.parse(request.body) : request.body ?? {};
@@ -132,20 +124,6 @@ export function requestItems(gaps, entityType) {
   return { items: [...new Set(items)].slice(0, 6), notAsked };
 }
 
-// What a company under review has no way to do, should the model ask anyway.
-const UNREACHABLE = /team member|invite|colleague|sign-in|e-?mail address|e-?mail domain|\bdomain\b|settings/i;
-
-const DEFAULT_SUMMARY = "We need a few more details to finish reviewing your profile.";
-const DEFAULT_CLOSE = "We look forward to receiving these.";
-
-/** Without the model, the note is the same items, and says why. */
-export const fromChecks = (items, why, leftOut = "") => ({
-  message: `${DEFAULT_SUMMARY}\n\n${items.map((item) => `- ${item}`).join("\n")}\n\n${DEFAULT_CLOSE}`,
-  error: null,
-  source: "template",
-  notice: [`${why} This note was built from the checks instead: edit it before sending.`, leftOut].filter(Boolean).join(" "),
-});
-
 /**
  * The company the note is for, read as the caller. The database refuses
  * anyone who is not staff (42501) before it looks the company up, and says
@@ -207,18 +185,6 @@ export async function shapeSuggestion(message, items) {
   return `${summary}\n\n${items.map((item) => `- ${item}`).join("\n")}\n\n${close}`;
 }
 
-function cleanSuggestion(value) {
-  let message = String(value ?? "").trim()
-    .replace(/^```(?:text|markdown)?\s*/i, "")
-    .replace(/\s*```$/, "")
-    .replace(/\*\*([^*]+)\*\*/g, "$1");
-  const lines = message.split("\n");
-  while (lines.length && !lines[0].trim()) lines.shift();
-  if (lines.length && /^subject\s*:/i.test(lines[0].trim())) lines.shift();
-  while (lines.length && !lines[0].trim()) lines.shift();
-  message = lines.join("\n").trim();
-  return message;
-}
 
 export default async function handler(request, response) {
   if (request.method !== "POST") {
@@ -259,72 +225,8 @@ export default async function handler(request, response) {
     return;
   }
 
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    response.status(200).json(fromChecks(items, NOT_SET_UP, leftOut));
-    return;
-  }
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
-
-  try {
-    const upstream = await fetch(ENDPOINT, {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": "https://the-sourcing-club.vercel.app",
-        "X-Title": "The Sourcing Club",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [{
-          role: "user",
-          content: promptFor({
-            companyName: String(found.company.name ?? "").slice(0, 200),
-            entityType,
-            items,
-          }),
-        }],
-        max_tokens: 350,
-        temperature: 0.3,
-        // Haiku otherwise thinks first and spends all 350 tokens on it, so
-        // the note came back empty (measured 2026-10-25). The tool-call
-        // routes need nothing: a forced tool call does not think.
-        reasoning: { enabled: false },
-      }),
-    });
-    if (!upstream.ok) {
-      console.error("suggest-review-request upstream", upstream.status, (await upstream.text()).slice(0, 400));
-      response.status(200).json(fromChecks(items, modelFailure(upstream.status), leftOut));
-      return;
-    }
-    // Inside the try, as in screen-message.js: an abort while the body is
-    // still arriving is a timeout, not an answer that could not be read.
-    let payload;
-    try {
-      payload = await upstream.json();
-    } catch (error) {
-      if (error.name === "AbortError") throw error;
-      payload = null;
-    }
-    // A note cut off by the token limit must not reach staff looking whole.
-    if (payload?.choices?.[0]?.finish_reason === "length") {
-      response.status(200).json(fromChecks(items, modelFailure("cut_off"), leftOut));
-      return;
-    }
-    const cleaned = cleanSuggestion(payload?.choices?.[0]?.message?.content);
-    if (!cleaned) {
-      response.status(200).json(fromChecks(items, modelFailure("unreadable"), leftOut));
-      return;
-    }
-    const message = await shapeSuggestion(cleaned, items);
-    response.status(200).json({ message, error: null, model: payload.model ?? MODEL, source: "ai", notice: leftOut || null });
-  } catch (error) {
-    console.error("suggest-review-request failed", error.name === "AbortError" ? "the model took too long" : error.message);
-    response.status(200).json(fromChecks(items, modelFailure(error.name === "AbortError" ? "timeout" : "unreachable"), leftOut));
-  } finally {
-    clearTimeout(timeout);
-  }
+  // Queena's template as written: the company's name and the open items are all that is filled in.
+  const { needMoreInformationDraft } = await loadTemplates();
+  const message = needMoreInformationDraft(String(found.company.name ?? "").trim() || "your", items);
+  response.status(200).json({ message, error: null, model: null, source: "template", notice: leftOut || null });
 }

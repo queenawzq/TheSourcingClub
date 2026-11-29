@@ -71,28 +71,25 @@ check("bell text: dashes become bullets", reviewNoteText("Welcome.\n\n- Add phot
 check("bell text: numbered stays numbered", reviewNoteText("1. One\n2. Two") === "1. One\n2. Two");
 check("bell text: a sentence is unchanged", reviewNoteText("Order 30 - 40 units.") === "Order 30 - 40 units.");
 check("bell text: empty is empty", reviewNoteText(null) === "");
+const { needMoreInformationDraft, factoryApprovedDraft, brandApprovedDraft } = await import("../src/shared/review-email-templates.mjs");
 const { suggestedApprovalMessage, readsChinese } = await import("../src/shared/approval-message.mjs");
-const hasChinese = (text) => /[\u4e00-\u9fff]/.test(text);
 for (const [reader, expected] of [
   [{ countryCode: "CN" }, true], [{ countryCode: "hk" }, true], [{ countryCode: "TW" }, true], [{ countryCode: "MO" }, true],
   [{ countryCode: "TR" }, false], [{ countryCode: "PT", locales: ["en"] }, false], [{}, false],
   [{ countryCode: "GB", locales: ["en", "zh"] }, true], [{ countryCode: null, locales: ["zh-CN"] }, true],
 ]) check(`reads Chinese: ${JSON.stringify(reader)}`, readsChinese(reader) === expected);
 for (const type of ["Brand", "Factory", "Trading company"]) {
-  for (const reader of [{ countryCode: "CN" }, { countryCode: "TR" }]) {
-    const message = suggestedApprovalMessage(type, reader);
-    const label = `${type} (${reader.countryCode})`;
-    check(`${label}'s suggested message has no "TSC"`, !/\bTSC\b/.test(message));
-    check(`${label}'s suggested message has Chinese only for a vendor in China`, hasChinese(message) === (type !== "Brand" && reader.countryCode === "CN"));
-    for (const locale of ["en", "zh"]) {
-      const email = accountApprovedEmail({ ...options, locale, note: message });
-      const first = message.split("\n\n")[0];
-      check(`${label}'s message is in the ${locale} approval email`, email.html.includes(first.replaceAll("'", "&#039;")) && email.text.includes(first));
-    }
+  const message = suggestedApprovalMessage(type, { companyName: "Acme" });
+  check(`${type}'s suggested message has no "TSC", and is English only`, !/\bTSC\b/.test(message) && !/[\u4e00-\u9fff]/.test(message));
+  check(`${type}'s suggested message is Queena's template`, message === (type === "Brand" ? brandApprovedDraft("Acme") : factoryApprovedDraft("Acme")));
+  for (const locale of ["en", "zh"]) {
+    const email = accountApprovedEmail({ ...options, locale, note: message });
+    const first = message.split("\n\n")[1];
+    check(`${type}'s message is in the ${locale} approval email`, email.html.includes(first.replaceAll("'", "&#039;")) && email.text.includes(first));
   }
 }
 check("the brand's message works in the bell too (no \"this email\")", !/this email/i.test(suggestedApprovalMessage("Brand")));
-check("Test emails sends the factory's suggested message, with Chinese in the 中文 sample", /"review-approved-message"[\s\S]{0,400}suggestedApprovalMessage\("Factory", \{ countryCode: locale === "zh" \? "CN" : null \}\)/.test(readFileSync(new URL("../api/send-test-email.js", import.meta.url), "utf8")));
+check("Test emails sends the factory's suggested message", /"review-approved-message"[\s\S]{0,400}suggestedApprovalMessage\("Factory"/.test(readFileSync(new URL("../api/send-test-email.js", import.meta.url), "utf8")));
 
 // Test emails: its sample is parsed from the file, so importing it needs no keys.
 const testEmails = readFileSync(new URL("../api/send-test-email.js", import.meta.url), "utf8");
@@ -105,11 +102,10 @@ check("Test emails sends the sample for a request", /needs_information", locale,
 
 const suggest = await import("../api/suggest-review-request.js");
 const ITEMS = ["Upload your licence (Verification)."];
-const answer = await suggest.shapeSuggestion("Hello,\n\nNearly there.\n\n1. A list it was told not to write\n\nWe look forward to it.\n\nWarm regards,\nThe Sourcing Club", ITEMS);
-check("the list is ours; the greeting, its list and the sign-off go", answer === "Nearly there.\n\n- Upload your licence (Verification).\n\nWe look forward to it.", answer);
-check("a missing summary and close are filled", (await suggest.shapeSuggestion("- Licence", ITEMS)) === "We need a few more details to finish reviewing your profile.\n\n- Upload your licence (Verification).\n\nWe look forward to receiving these.");
-const summaryKept = await suggest.shapeSuggestion("Hi team, your licence could not be read.\n\nThanks for this.", ITEMS);
-check("a summary that starts with Hi stays", summaryKept.startsWith("Hi team, your licence could not be read."), summaryKept);
+const draft = needMoreInformationDraft("Acme", ITEMS);
+check("the request draft is Queena's template, with the name and the list", draft.startsWith("Hi Acme team,\n\nWe're excited to share that The Sourcing Club is ready to launch!") && draft.includes("make these updates in your profile:\n\n- Upload your licence (Verification).\n\nOnce you've saved the required updates") && draft.endsWith("Best regards,\nThe Sourcing Club Admin Team"), draft);
+check("the factory approved draft is her template", factoryApprovedDraft("Acme").includes("Your factory profile has been approved, and you can now access your dashboard.") && factoryApprovedDraft("Acme").startsWith("Hi Acme team,"));
+check("the brand approved draft is her template", brandApprovedDraft("Acme").includes("Your brand profile has been approved!") && brandApprovedDraft("Acme").startsWith("Hi Acme team,"));
 
 // F15: a company under review sees only its onboarding steps, so nothing else may be asked.
 const asked = (label, result, detail, type = "Factory") => suggest.requestItem({ label, result, detail }, type);
@@ -175,12 +171,9 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
   const rejected = suggest.requestItems(brandRequestGaps([["Business registration", "Rejected", 0, "The most recent registration was rejected."]]), "Brand");
   check("a rejected registration is still asked for again", /new business registration certificate.*Trust/.test(rejected.items[0] ?? ""), rejected.items);
   check("the score card's optional registration row asks nothing", asked("Registration document", "Not uploaded (optional for brands)", "Business registration", "Brand") === null);
-  const note = suggest.fromChecks(brand.items, "AI suggestions aren't set up on this site.");
-  check("without an OpenRouter key the note lists the brand's asks and says why", /- Fill in your/.test(note.message) && /- Sign the terms/.test(note.message) && !/registration/i.test(note.message) && /built from the checks/.test(note.notice), note);
+  const note = needMoreInformationDraft("Willow", brand.items);
+  check("the brand's draft lists its asks in Queena's template", /- Fill in your/.test(note) && /- Sign the terms/.test(note) && !/registration/i.test(note.split("profile:")[1] ?? ""), note);
 }
-
-const invented = await suggest.shapeSuggestion("We also need a team member email address on the acme.com domain.\n\nWe look forward to it.", ITEMS);
-check("a sentence asking for what the company cannot do goes", !/team member/.test(invented), invented);
 
 if (failures) {
   console.error(`\ncheck:review-email: ${failures} failed`);

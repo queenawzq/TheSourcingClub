@@ -8,11 +8,41 @@
 --    The "profile submitted" email that completing queues is not sent: the
 --    company is told it is approved instead.
 --
+-- Finishing signup normally needs the terms (guard_onboarding_needs_terms,
+-- 20261126300000); the guard is copied here to step aside only while
+-- admin_review_decision sets the transaction-local flag tsc.staff_approval.
+-- A client cannot set it (PostgREST runs no SET) and the function clears it.
+--
 -- admin_review_decision is a copy of 20261124210000 with step 2 added.
 -- Same signature and grants.
 
 drop trigger if exists org_reviews_approval_needs_terms on public.org_reviews;
 drop function if exists public.guard_approval_needs_terms();
+
+create or replace function public.guard_onboarding_needs_terms()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.onboarding_completed_at is null
+     or (tg_op = 'UPDATE' and old.onboarding_completed_at is not null) then
+    return new;
+  end if;
+  if coalesce(nullif(current_setting('role', true), ''), 'none') <> 'authenticated' then
+    return new;
+  end if;
+  if coalesce(current_setting('tsc.staff_approval', true), '') = 'on' then
+    return new;
+  end if;
+  if not public.org_signed_current_terms(new.org_id) then
+    raise exception 'Sign the terms to finish signing up' using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.guard_onboarding_needs_terms() from public, anon, authenticated;
 
 create or replace function public.admin_review_decision(
   target_org uuid,
@@ -112,6 +142,7 @@ begin
   -- queues a "profile submitted" email for the owners; remove only what this
   -- transaction queued, so the company hears "approved" and nothing else.
   if decision = 'approved' then
+    perform set_config('tsc.staff_approval', 'on', true);
     update public.factory_profiles
        set onboarding_completed_at = coalesce(onboarding_completed_at, now()),
            published_at = coalesce(published_at, now())
@@ -119,8 +150,9 @@ begin
     update public.brand_profiles
        set onboarding_completed_at = now()
      where org_id = target_org and onboarding_completed_at is null;
-    delete from public.onboarding_submission_email_outbox
-     where org_id = target_org and status = 'pending' and created_at = now();
+    perform set_config('tsc.staff_approval', '', true);
+    delete from public.onboarding_submission_email_outbox o
+     where o.org_id = target_org and o.status = 'pending' and o.created_at = now();
   end if;
 
   -- What the company sees. No note is sent on 'in_review' or
