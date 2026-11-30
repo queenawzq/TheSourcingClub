@@ -293,6 +293,13 @@ select is((pg_temp.case_of(1)).status, 'resolved', 'resolved');
 select lives_ok($$ select public.admin_complete_dispute((pg_temp.case_of(1)).id, 'again') $$, 'pressing again changes nothing');
 reset role;
 select ok(public.payment_claimable(pg_temp.pay(1)), 'resolved: the step''s money is withdrawable');
+-- A partial refund Stripe reports (it stamps refund_amount_at only) is listed too.
+update public.order_payments set refunded_cents = 1000, refund_amount_at = now() where id = (pg_temp.pay(1)).id;
+select pg_temp.act_as('06');
+set local role authenticated;
+select is((select string_agg(kind, ',' order by kind) from public.admin_dispute_payment_actions((pg_temp.case_of(1)).id)),
+  'refund_recorded,released', 'payment handling lists a partial refund recorded since the case opened');
+reset role;
 select is((select count(*)::int from public.notifications where org_id in (:B::uuid, :F::uuid) and kind = 'dispute_resolved'
             and subject_id = pg_temp.o(1)), 2, 'both sides are told it is resolved');
 

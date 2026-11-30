@@ -1018,10 +1018,14 @@ begin
     select x.kind, x.step_title, x.amount_cents, x.currency, x.at from (
       -- What Stripe reports refunded on the step's charge.
       select 'refund_recorded'::text as kind, m.title as step_title,
-             (p.refunded_cents)::bigint as amount_cents, p.currency::text as currency, p.refunded_at as at
+             (p.refunded_cents)::bigint as amount_cents, p.currency::text as currency,
+             coalesce(p.refund_amount_at, p.refunded_at) as at
         from public.order_payments p
         left join public.order_milestones m on m.id = p.milestone_id
-       where p.order_id = d.order_id and p.refunded_at >= d.created_at and coalesce(p.refunded_cents, 0) > 0
+       -- refund_amount_at: when the refunded total was last recorded (a partial
+       -- refund sets only that one); refunded_at: the older full-refund path.
+       where p.order_id = d.order_id and coalesce(p.refund_amount_at, p.refunded_at) >= d.created_at
+         and coalesce(p.refunded_cents, 0) > 0
       union all
       -- Approved: released to the factory's balance.
       select 'released', m.title, public.payment_factory_cents(p), p.currency::text, p.release_requested_at
