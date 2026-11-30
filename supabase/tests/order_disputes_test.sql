@@ -68,6 +68,10 @@ insert into public.documents (id, org_id, kind, bucket, storage_path, file_name,
    'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/a-collar.jpg', 'collar.jpg', 'image/jpeg', 10),
   ('d5900000-0000-0000-0000-000000000002', 'd5b00000-0000-0000-0000-00000000000b', 'milestone_update', 'org-private',
    'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/b-sample.pdf', 'sample.pdf', 'application/pdf', 10);
+-- What storage recorded for each upload (dispute_attach reads it, not the row).
+insert into storage.objects (bucket_id, name, metadata) values
+  ('org-private', 'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/a-collar.jpg', '{"mimetype":"image/jpeg","size":10}'),
+  ('org-private', 'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/b-sample.pdf', '{"mimetype":"application/pdf","size":10}');
 set local session_replication_role = origin;
 
 create function pg_temp.act_as(who text) returns void language sql as $f$
@@ -206,6 +210,19 @@ set local role authenticated;
 select is((public.factory_balance(:F::uuid) -> 'parts' ->> 'disputed_cents')::bigint, 30000::bigint,
   'the factory''s balance shows the held amount on hold');
 reset role;
+-- A withdrawal the factory asked for before the case opened waits too.
+set local session_replication_role = replica;
+insert into public.factory_withdrawals (id, org_id, provider, amount_cents, paid_to) values
+  ('d5c00000-0000-0000-0000-0000000000a1', 'd5b00000-0000-0000-0000-00000000000f', 'paypal', 1000, 'dsp@example.com'),
+  ('d5c00000-0000-0000-0000-0000000000a2', 'd5b00000-0000-0000-0000-00000000000f', 'paypal', 1000, 'dsp@example.com');
+insert into public.payment_takes (payment_id, org_id, road, amount_cents, factory_withdrawal_id) values
+  ((pg_temp.pay(4)).id, 'd5b00000-0000-0000-0000-00000000000f', 'pool', 1000, 'd5c00000-0000-0000-0000-0000000000a1'),
+  ((pg_temp.pay(2)).id, 'd5b00000-0000-0000-0000-00000000000f', 'pool', 1000, 'd5c00000-0000-0000-0000-0000000000a2');
+set local session_replication_role = origin;
+select throws_ok($$ select public.check_withdrawal_can_go(w) from public.factory_withdrawals w where id = 'd5c00000-0000-0000-0000-0000000000a1' $$,
+  '22023', 'A dispute is open on this payment.', 'staff cannot pay a waiting withdrawal of held money');
+select lives_ok($$ select public.check_withdrawal_can_go(w) from public.factory_withdrawals w where id = 'd5c00000-0000-0000-0000-0000000000a2' $$,
+  'a waiting withdrawal on another order can go');
 
 -- ===========================================================================
 -- Solutions on O1
@@ -381,7 +398,20 @@ insert into public.documents (id, org_id, kind, bucket, storage_path, file_name,
   ('d5900000-0000-0000-0000-000000000004', 'd5b00000-0000-0000-0000-00000000000b', 'milestone_update', 'org-private',
    'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000003/d-clip.mov', 'clip.mov', 'video/quicktime', 10),
   ('d5900000-0000-0000-0000-000000000005', 'd5b00000-0000-0000-0000-00000000000b', 'milestone_update', 'org-private',
-   'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000003/e-sheet.zip', 'sheet.zip', 'application/zip', 10);
+   'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000003/e-sheet.zip', 'sheet.zip', 'application/zip', 10),
+  -- Says JPG, but storage holds a ZIP; and one never uploaded.
+  ('d5900000-0000-0000-0000-000000000006', 'd5b00000-0000-0000-0000-00000000000b', 'milestone_update', 'org-private',
+   'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000003/f-photo.jpg', 'photo.jpg', 'image/jpeg', 10),
+  ('d5900000-0000-0000-0000-000000000007', 'd5b00000-0000-0000-0000-00000000000b', 'milestone_update', 'org-private',
+   'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000003/g-missing.pdf', 'missing.pdf', 'application/pdf', 10),
+  -- A message file whose row says PDF, while storage holds an MP4.
+  ('d5900000-0000-0000-0000-000000000008', 'd5b00000-0000-0000-0000-00000000000b', 'message_attachment', 'org-private',
+   'd5b00000-0000-0000-0000-00000000000b/message_attachment/d5d00000-0000-0000-0000-000000000001/h-clip.pdf', 'clip.pdf', 'application/pdf', 10);
+insert into storage.objects (bucket_id, name, metadata) values
+  ('org-private', 'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000003/d-clip.mov', '{"mimetype":"video/quicktime","size":10}'),
+  ('org-private', 'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000003/e-sheet.zip', '{"mimetype":"application/zip","size":10}'),
+  ('org-private', 'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000003/f-photo.jpg', '{"mimetype":"application/zip","size":10}'),
+  ('org-private', 'd5b00000-0000-0000-0000-00000000000b/message_attachment/d5d00000-0000-0000-0000-000000000001/h-clip.pdf', '{"mimetype":"video/mp4","size":10}');
 set local session_replication_role = origin;
 -- As the server (no signed-in user), so the message guard of its own is what refuses.
 select set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
@@ -390,6 +420,8 @@ select throws_ok($$ update public.documents set message_id = gen_random_uuid() w
 select throws_ok($$ insert into public.documents (org_id, kind, bucket, storage_path, file_name, mime_type, size_bytes, message_id)
   values ('d5b00000-0000-0000-0000-00000000000b', 'message_attachment', 'org-private', 'x/message_attachment/y/z.mov', 'z.mov', 'video/quicktime', 10, gen_random_uuid()) $$,
   '22023', 'a message cannot carry this kind of file', 'a message refuses a MOV');
+select throws_ok($$ update public.documents set message_id = gen_random_uuid() where id = 'd5900000-0000-0000-0000-000000000008' $$,
+  '22023', 'a message cannot carry this kind of file', 'a message refuses a video whose row says PDF');
 select pg_temp.act_as('01');
 set local role authenticated;
 select lives_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(3)).id, 'd5b00000-0000-0000-0000-00000000000b',
@@ -397,6 +429,12 @@ select lives_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(3)).i
 select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(3)).id, 'd5b00000-0000-0000-0000-00000000000b',
   'The measurements are in this archive.', array['d5900000-0000-0000-0000-000000000005'::uuid]) $$,
   '22023', 'Use non-empty PDF, JPG, PNG, WebP, MP4 or MOV files, up to 20 MB each.', 'evidence outside her list is refused');
+select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(3)).id, 'd5b00000-0000-0000-0000-00000000000b',
+  'This photo shows the uneven collar.', array['d5900000-0000-0000-0000-000000000006'::uuid]) $$,
+  '22023', 'Use non-empty PDF, JPG, PNG, WebP, MP4 or MOV files, up to 20 MB each.', 'evidence is judged by what storage holds, not the row');
+select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(3)).id, 'd5b00000-0000-0000-0000-00000000000b',
+  'The spec sheet is attached here.', array['d5900000-0000-0000-0000-000000000007'::uuid]) $$,
+  '22023', 'that file has not finished uploading', 'a file storage does not hold is refused');
 reset role;
 
 -- ===========================================================================

@@ -293,6 +293,8 @@ declare
   d uuid;
   n int := 0;
   o_id uuid;
+  real_type text;
+  real_size bigint;
 begin
   select order_id into o_id from public.order_disputes where id = ev.dispute_id;
   foreach d in array coalesce(document_ids, '{}') loop
@@ -311,9 +313,18 @@ begin
        or split_part(doc.storage_path, '/', 3) <> o_id::text then
       raise exception 'that file was not uploaded as evidence for this order' using errcode = '22023';
     end if;
-    -- Her list: PDF, JPG, PNG, WebP, MP4, MOV, 20 MB each.
-    if coalesce(doc.mime_type, '') not in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime')
-       or coalesce(doc.size_bytes, 0) <= 0 or doc.size_bytes > 20 * 1024 * 1024 then
+    -- Her list: PDF, JPG, PNG, WebP, MP4, MOV, 20 MB each. Read from what
+    -- storage itself recorded for the upload, never the documents row alone
+    -- (its type and size are the browser's words).
+    select coalesce(s.metadata ->> 'mimetype', ''), coalesce((s.metadata ->> 'size')::bigint, 0)
+      into real_type, real_size
+      from storage.objects s where s.bucket_id = doc.bucket and s.name = doc.storage_path;
+    if not found then
+      raise exception 'that file has not finished uploading' using errcode = '22023', hint = 'dispute_files';
+    end if;
+    if real_type not in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime')
+       or coalesce(doc.mime_type, '') <> real_type
+       or real_size <= 0 or real_size > 20 * 1024 * 1024 then
       raise exception 'Use non-empty PDF, JPG, PNG, WebP, MP4 or MOV files, up to 20 MB each.'
         using errcode = '22023', hint = 'dispute_files';
     end if;
@@ -1624,6 +1635,35 @@ AS $function$
 $function$;
 
 
+-- A withdrawal the factory asked for before a case opened on its step (or on
+-- the whole order) is still money with TSC: staff cannot pay it until the
+-- case is resolved. The latest definition (20261121400000) with the case added.
+CREATE OR REPLACE FUNCTION public.check_withdrawal_can_go(w factory_withdrawals)
+ RETURNS void
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  why text := public.withdrawal_blocker(w);
+begin
+  if why = 'withdrawal_owes_tsc' then
+    -- The amount travels in detail, for staff's sentence.
+    -- What its earnings do not cover: the To recover row's amount (20261121380000).
+    raise exception 'the factory owes TSC %', public.format_money(public.factory_debt_uncovered_cents(w.org_id), 'USD')
+      using errcode = '22023', hint = 'withdrawal_owes_tsc', detail = public.format_money(public.factory_debt_uncovered_cents(w.org_id), 'USD');
+  elsif why = 'withdrawal_over_balance' then
+    raise exception 'the factory''s balance no longer covers this' using errcode = '22023', hint = 'withdrawal_over_balance';
+  end if;
+  if exists (select 1 from public.payment_takes k
+               join public.order_payments p on p.id = k.payment_id
+              where k.factory_withdrawal_id = w.id and k.status = 'held'
+                and public.payment_case_held(p)) then
+    raise exception 'A dispute is open on this payment.' using errcode = '22023', hint = 'withdrawal_dispute_open';
+  end if;
+end;
+$function$;
+
 -- A message never carries a video: the bucket admits them for dispute
 -- evidence only (Youssef, Nov 29). Messages stay exactly as they were.
 create or replace function public.documents_message_type_guard()
@@ -1633,9 +1673,15 @@ security definer
 set search_path = public, pg_temp
 as $$
 begin
-  if new.message_id is not null and coalesce(new.mime_type, '') like 'video/%'
+  -- The row's type is the browser's word, so what storage recorded for the
+  -- upload counts too.
+  if new.message_id is not null
      and (tg_op = 'INSERT' or new.message_id is distinct from old.message_id
-          or new.mime_type is distinct from old.mime_type) then
+          or new.mime_type is distinct from old.mime_type)
+     and (coalesce(new.mime_type, '') like 'video/%'
+          or exists (select 1 from storage.objects s
+                      where s.bucket_id = new.bucket and s.name = new.storage_path
+                        and coalesce(s.metadata ->> 'mimetype', '') like 'video/%')) then
     raise exception 'a message cannot carry this kind of file' using errcode = '22023';
   end if;
   return new;
