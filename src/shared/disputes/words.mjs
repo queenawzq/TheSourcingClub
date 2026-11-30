@@ -102,7 +102,7 @@ export function eventDetail(event, { names, proposals, currency = "USD" }) {
 
 /** Status line under a proposal that is no longer pending (G18; new strings). */
 export function proposalStatusLine(proposal, names) {
-  if (proposal.status === "declined") return `Declined by ${names[proposal.responded_by_org_id] ?? ""}.`;
+  if (proposal.status === "declined") return `Declined by ${names[proposal.respondedByOrgId ?? proposal.responded_by_org_id] ?? ""}.`;
   if (proposal.status === "closed_by_tsc") return "Closed by The Sourcing Club.";
   return "";
 }

@@ -611,9 +611,9 @@ export default function LiveOrderDetail({ org, orderId, isFactory, isOwner = fal
         held && ["active", "submitted"].includes(milestone.state) ? ON_HOLD : statusLine(milestone, { ...viewer, posted }),
         milestone.due_on ? `due ${day(milestone.due_on)}` : null,
       ].filter(Boolean).join(" · "),
-      // While a case holds the step: "Dispute in progress" in red under its action
-      // (the approved mock), and no due badge.
-      ...(held ? { dueStatus: "", dueTone: "", disputeNote: DISPUTE_IN_PROGRESS } : dueBadge(milestone)),
+      // While a case holds the step: "Dispute in progress", the step's red status
+      // (Youssef, Nov 29); its normal due badge once resolved.
+      ...(held ? { dueStatus: DISPUTE_IN_PROGRESS, dueTone: "danger" + " dp-step-dispute" } : dueBadge(milestone)),
       amount: milestone.amount_cents ? money(charged?.steps.get(milestone.id) ?? milestone.amount_cents) : "",
       // Approving releases the step amount to the factory; the fee stays with TSC.
       // Less the factory's part of a refund made before approval: what approving adds.

@@ -299,7 +299,7 @@ export function SolutionPanel({ dispute, viewerOrgId, onAction, readOnly = false
   if (!active) return null;
   const names = Object.fromEntries(proposals.flatMap((p) => [[p.byOrgId, p.byName], [p.toOrgId, p.toName], [p.respondedByOrgId, p.respondedByName]]));
   // words.mjs reads the database's own column name for who answered.
-  const statusLine = proposalStatusLine({ status: active.status, responded_by_org_id: active.respondedByOrgId }, names);
+  const statusLine = proposalStatusLine(active, names);
   return (
     <section className="dp-solutions" aria-label="Proposed solutions">
       <header><h3>{active.status === "accepted" ? "Agreed solution" : "Proposed solution"}</h3></header>

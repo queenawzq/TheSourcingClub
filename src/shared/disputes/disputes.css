@@ -181,5 +181,8 @@
 .dp-icon-button{border:0;background:none;padding:7px;border-radius:50%;display:grid;place-items:center;cursor:pointer}
 .dp-icon-button:hover{background:#eff4fb}
 .dp-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:300;background:#0c1527;color:white;border-radius:8px;box-shadow:0 8px 30px #0b153322;padding:14px 20px;font-size:13px;max-width:90vw}
-.dp-dispute-note{grid-column:1/-1;justify-self:end;text-align:right;white-space:nowrap;color:#b42318;font-size:12px;font-weight:600;line-height:17px}
+/* The held step's red "Dispute in progress" (its due badge): wider than a due date. */
+.project-status.shared-card-status.dp-step-dispute{width:auto;min-width:0;max-width:none;white-space:nowrap}
+.factory-milestone-actions:has(> .dp-step-dispute){grid-template-columns:64px max-content 112px}
+#root .milestone-row-actions:has(> .dp-step-dispute){grid-template-columns:minmax(64px,max-content) max-content 32px 160px}
 .dp-admin-main{width:100%;min-width:0;padding:var(--page-top-standard) var(--page-padding-inline) 70px}

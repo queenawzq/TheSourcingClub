@@ -10551,7 +10551,6 @@ function FactoryMilestoneItem({ milestone, index, onAddUpdate, live = false, sho
             onClick={() => onAddUpdate(milestone)}
           >Add update</button>
         )}
-        {milestone.disputeNote && <span className="dp-dispute-note">{milestone.disputeNote}</span>}
       </div>
       {/* Below the step and its actions, across the row, so the note is not
           squeezed into the title's column. */}
