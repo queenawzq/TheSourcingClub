@@ -174,11 +174,21 @@ select pg_temp.act_as('05');
 set local role authenticated;
 select is((select count(*)::int from public.order_disputes where order_id = pg_temp.o(1)), 0, 'a stranger cannot read the case');
 select is((select count(*)::int from public.documents where id = 'd5900000-0000-0000-0000-000000000001'), 0, 'a stranger cannot read the evidence');
+select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name = 'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/a-collar.jpg'), 0, 'a stranger cannot read the evidence file, even knowing its path');
+select is((select count(*)::int from public.order_dispute_events where dispute_id = (select id from public.order_disputes where order_id = pg_temp.o(1) limit 1)), 0, 'a stranger reads none of the case history');
 reset role;
 select pg_temp.act_as('07');
 set local role authenticated;
 select is((select count(*)::int from public.order_disputes where order_id = pg_temp.o(1)), 1, 'any factory member reads the case');
 select is((select count(*)::int from public.documents where id = 'd5900000-0000-0000-0000-000000000001'), 1, 'the factory reads the evidence');
+select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name = 'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/a-collar.jpg'), 1, 'the factory reads the evidence file');
+select is((select count(*)::int from public.order_dispute_events e join public.documents d on d.dispute_event_id = e.id
+            where d.id = 'd5900000-0000-0000-0000-000000000001'), 1, 'the factory reads the evidence through its case event (the screen''s embed)');
+reset role;
+select pg_temp.act_as('02');
+set local role authenticated;
+select is((select count(*)::int from public.documents where id = 'd5900000-0000-0000-0000-000000000001'), 1, 'any brand member reads the evidence its company sent');
+select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name = 'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/a-collar.jpg'), 1, 'and its file');
 reset role;
 
 -- ===========================================================================
@@ -265,7 +275,7 @@ select lives_ok($$ select public.answer_dispute_solution(pg_temp.pending_proposa
 select is((pg_temp.case_of(1)).status, 'ready_for_review', 'declined with nobody pending: ready for TSC review');
 reset role;
 select is((select title from public.notifications where org_id = :F::uuid and kind = 'dispute_solution_declined'),
-  'DSP Brand declined the offer on DSP request 1 (DSP-ORD-1)', 'the factory is told of the decline');
+  'DSP Brand declined the solution on DSP request 1 (DSP-ORD-1)', 'the factory is told of the decline');
 
 select pg_temp.act_as('04');
 set local role authenticated;
@@ -283,6 +293,16 @@ select lives_ok($$ select public.answer_dispute_solution(pg_temp.pending_proposa
   'the brand owner accepts');
 select is((pg_temp.case_of(1)).status, 'awaiting_completion', 'agreed: awaiting completion');
 select is((pg_temp.case_of(1)).resolution, 'Payment release', 'the agreement is the resolution');
+reset role;
+select is((select title from public.notifications where org_id = :B::uuid and kind = 'dispute_solution_proposed'
+            and subject_id = pg_temp.o(1) order by created_at desc, title limit 1),
+  'DSP Factory proposed a solution on DSP request 1 (DSP-ORD-1)', 'the brand is told the factory proposed a solution');
+select is((select string_agg(title || ' | ' || body, ',') from public.notifications where org_id in (:B::uuid, :F::uuid)
+            and kind = 'dispute_solution_accepted' and subject_id = pg_temp.o(1)),
+  'DSP Brand accepted the solution on DSP request 1 (DSP-ORD-1) | Payment release,DSP Brand accepted the solution on DSP request 1 (DSP-ORD-1) | Payment release',
+  'both sides are told who accepted, with the outcome');
+select pg_temp.act_as('01');
+set local role authenticated;
 select throws_ok($$ select public.propose_dispute_solution((pg_temp.case_of(1)).id, 'd5b00000-0000-0000-0000-00000000000b',
   'Full refund', 'Changed my mind') $$, '22023', 'This case already has a recorded resolution.', 'no proposals after an agreement');
 -- Agreed: the brand approves as usual; the money stays held until resolved.
@@ -355,6 +375,9 @@ select lives_ok($$ select public.admin_record_dispute_resolution((pg_temp.case_o
   'The deposit was approved before the case; nothing to change.') $$, 'staff record a resolution');
 select is((pg_temp.case_of(2)).status, 'awaiting_completion', 'awaiting completion');
 reset role;
+select is((select count(*)::int from public.notifications where org_id in (:B::uuid, :F::uuid) and kind = 'dispute_resolution_recorded'
+            and subject_id = pg_temp.o(2) and title like 'Our team recorded a resolution on %DSP-ORD-2%' and body = 'No action required'),
+  2, 'both sides are told our team recorded a resolution, with the outcome');
 select is((select status from public.order_dispute_proposals p where p.dispute_id = (pg_temp.case_of(2)).id order by seq desc limit 1),
   'closed_by_tsc', 'the pending proposal is closed by TSC');
 select pg_temp.act_as('01');

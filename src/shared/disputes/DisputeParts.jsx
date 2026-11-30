@@ -436,6 +436,20 @@ export function CaseDialog({ dispute, orderNumber, viewerOrgId, acceptBlocked = 
               <div><dt>Affected production stage</dt><dd>{dispute.stepTitle}</dd></div>
               {Number(dispute.amountCents) > 0 && <div><dt>Amount in dispute</dt><dd>{moneyText(dispute.amountCents, dispute.currency)}</dd></div>}
             </dl>
+            {dispute.files?.length > 0 && (
+              <section className="dp-case-evidence" aria-label="Supporting evidence">
+                <h3>Supporting evidence</h3>
+                {dispute.files.map((f) => (
+                  <div className="dp-file" key={f.id}>
+                    <Icon />
+                    <div>
+                      <button className="text-link" type="button" onClick={f.onOpen}><strong>{f.name}</strong></button>
+                      <small>{fileSize(f.size)} · Submitted by {f.byName || dispute.openedByName}</small>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
             {dispute.resolution && !dispute.agreementProposalId && (
               <div className="dp-resolution">
                 <strong>{dispute.resolution}</strong>

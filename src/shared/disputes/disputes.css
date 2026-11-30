@@ -139,11 +139,15 @@
 .dp-modal .dp-completion-check input { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 2px 0 0; flex: 0 0 auto; accent-color: var(--primary); }
 /* The disputes queue uses the same admin table and tabs as verification/RFQs.
    Long case copy wraps within cells; the standard table wrapper scrolls. */
-.dp-disputes-table td:nth-child(2) { min-width: 200px; max-width: 260px; white-space: normal; }
-.dp-disputes-table td:nth-child(3) { min-width: 140px; max-width: 180px; white-space: normal; }
+/* Fits its card down to a ~840px window (the admin tables' 860px minimum
+   clipped Status and Actions there); narrower, the wrap scrolls as before. */
+.admin-table.dp-disputes-table { min-width: 0; width: 100%; }
+.admin-table.dp-disputes-table th, .admin-table.dp-disputes-table td { white-space: normal; }
+.admin-table.dp-disputes-table td:first-child, .dp-disputes-table td:last-child .compact-btn { white-space: nowrap; }
+.dp-disputes-table td:nth-child(2) { min-width: 150px; max-width: 260px; }
+.dp-disputes-table td:nth-child(3) { min-width: 100px; max-width: 180px; }
 .dp-disputes-table td p { margin: 4px 0; }
 .dp-disputes-table td small { color: var(--text-muted); font-size: 11px; }
-.dp-disputes-table td:nth-last-child(2) { min-width: 140px; }
 .dp-disputes-table .shared-card-status { max-width: 180px; height: auto; min-height: 24px; white-space: normal; }
 /* Party-to-party solutions use the existing TSC card, field, button and status styles. */
 .dp-solutions{border-top:1px solid var(--border);padding-top:16px;margin:16px 0}
@@ -186,3 +190,6 @@
 .factory-milestone-actions:has(> .dp-step-dispute){grid-template-columns:64px max-content 112px}
 #root .milestone-row-actions:has(> .dp-step-dispute){grid-template-columns:minmax(64px,max-content) max-content 32px 160px}
 .dp-admin-main{width:100%;min-width:0;padding:var(--page-top-standard) var(--page-padding-inline) 70px}
+/* The parties' evidence list in the case pop-up (staff's Evidence rows). */
+.dp-case-evidence { margin-top: 16px; }
+.dp-case-evidence h3 { margin: 0; color: var(--text-muted); font-size: 12px; font-weight: 500; line-height: 18px; }

@@ -242,6 +242,11 @@ const TITLES = [
   ["call_started", /^(.+) started a call about (.+)$/, (who, about) => `${who} 发起了关于${inner(about)}的通话`],
   // Order disputes (20261129300000)
   ["dispute_opened", /^(.+) opened a dispute on (.+)$/, (who, order) => `${lead(who)}就${inner(order)}发起了争议`],
+  // 20261129300100's titles; the older ones below stay for notices already stored.
+  ["dispute_solution_proposed", /^(.+) proposed a solution on (.+)$/, (who, order) => `${lead(who)}就${inner(order)}提出了方案`],
+  ["dispute_solution_declined", /^(.+) declined the solution on (.+)$/, (who, order) => `${lead(who)}拒绝了${inner(order)}的方案`],
+  ["dispute_solution_accepted", /^(.+) accepted the solution on (.+)$/, (who, order) => `${lead(who)}接受了${inner(order)}的方案`],
+  ["dispute_resolution_recorded", /^Our team recorded a resolution on (.+)$/, (order) => `我们的团队已记录${inner(order)}的解决结果`],
   ["dispute_solution_proposed", /^(.+) made an offer on (.+)$/, (who, order) => `${lead(who)}就${inner(order)}提出了方案`],
   ["dispute_response", /^(.+) replied on (.+)$/, (who, order) => `${lead(who)}就${inner(order)}作出了回复`],
   ["dispute_solution_declined", /^(.+) declined the offer on (.+)$/, (who, order) => `${lead(who)}拒绝了${inner(order)}的方案`],
