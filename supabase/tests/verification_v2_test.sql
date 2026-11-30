@@ -19,6 +19,11 @@ insert into public.orgs (id, type, name, slug) values
   ('d8700000-0000-0000-0000-0000000000f2', 'factory', 'Örme Tekstil', 'pgtap87-tr'),
   ('d8700000-0000-0000-0000-0000000000f3', 'factory', 'Copy Knit', 'pgtap87-copy'),
   ('d8700000-0000-0000-0000-0000000000b1', 'brand', 'P87 Brand', 'pgtap87-brand');
+
+-- These brands act as signed-in people, so TSC has approved them (20261130400000).
+insert into public.brand_profiles (org_id, verification_status) values
+  ('d8700000-0000-0000-0000-0000000000b1', 'verified')
+on conflict (org_id) do update set verification_status = 'verified';
 insert into public.org_members (org_id, user_id, role) values
   ('d8700000-0000-0000-0000-0000000000f1', 'c8700000-0000-0000-0000-000000000002', 'owner'),
   ('d8700000-0000-0000-0000-0000000000f2', 'c8700000-0000-0000-0000-000000000004', 'owner'),

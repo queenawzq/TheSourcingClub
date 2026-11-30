@@ -28,6 +28,12 @@ insert into public.orgs (id, type, name, slug) values
   ('b4120000-0000-0000-0000-0000000000f1', 'factory', 'PB4 Factory',  'pgtapb4-factory'),
   ('b4120000-0000-0000-0000-00000000000c', 'brand',   'PB4 Outsider', 'pgtapb4-outsider');
 
+-- These brands act as signed-in people, so TSC has approved them (20261130400000).
+insert into public.brand_profiles (org_id, verification_status) values
+  ('b4120000-0000-0000-0000-00000000000b', 'verified'),
+  ('b4120000-0000-0000-0000-00000000000c', 'verified')
+on conflict (org_id) do update set verification_status = 'verified';
+
 insert into public.org_members (org_id, user_id, role, permissions) values
   ('b4120000-0000-0000-0000-00000000000b', 'b4110000-0000-0000-0000-000000000001', 'owner', null),
   -- No Settings access: may approve and run requests, not change Settings.

@@ -28,6 +28,12 @@ insert into public.orgs (id, type, name, slug) values
   ('c1c02000-0000-0000-0000-0000000000f2', 'factory', 'PIC Factory Two', 'pgtapic-factory-two'),
   ('c1c02000-0000-0000-0000-00000000000c', 'brand',   'PIC Outsider',    'pgtapic-outsider');
 
+-- These brands act as signed-in people, so TSC has approved them (20261130400000).
+insert into public.brand_profiles (org_id, verification_status) values
+  ('c1c02000-0000-0000-0000-00000000000b', 'verified'),
+  ('c1c02000-0000-0000-0000-00000000000c', 'verified')
+on conflict (org_id) do update set verification_status = 'verified';
+
 insert into public.org_members (org_id, user_id, role) values
   ('c1c02000-0000-0000-0000-00000000000b', 'c1c01000-0000-0000-0000-000000000001', 'owner'),
   ('c1c02000-0000-0000-0000-0000000000f1', 'c1c01000-0000-0000-0000-000000000003', 'owner'),
