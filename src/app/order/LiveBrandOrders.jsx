@@ -14,10 +14,12 @@ import React, { useMemo, useState } from "react";
 import { ProjectsScreen } from "../../prototype/main.jsx";
 import { DataProvider } from "../../lib/data/DataProvider.jsx";
 import { duplicateRfqFromOrder } from "../../lib/domain/rfq.js";
+import { openDisputesByOrder } from "../../lib/domain/disputes.js";
 import { can, permissionHint } from "../../lib/domain/org.js";
 import { useRouter } from "../../lib/router.jsx";
 import { createLiveAdapter } from "../live-adapter.js";
 import useOrderCancel from "./useOrderCancel.jsx";
+import { orderListDisputes } from "./order-disputes.jsx";
 import useOrderTabs from "./useOrderTabs.js";
 
 export default function LiveBrandOrders({ org, user, goTo, onViewOrder }) {
@@ -30,11 +32,22 @@ export default function LiveBrandOrders({ org, user, goTo, onViewOrder }) {
   const [reorderError, setReorderError] = useState(null);
   // "Confirm steps" with several orders waiting opens the list narrowed to them.
   const needsSteps = new URLSearchParams(window.location.search).get("needs") === "steps";
+  // The newest dispute on each listed order, read with the orders.
+  const [cases, setCases] = useState({});
   const adapter = useMemo(() => {
     const live = createLiveAdapter({ org, isFactory: false, user });
-    if (!needsSteps) return live;
-    return { ...live, orders: async () => (await live.orders()).filter((card) => card.state === "pending_schedule") };
+    const base = !needsSteps ? live
+      : { ...live, orders: async () => (await live.orders()).filter((card) => card.state === "pending_schedule") };
+    return {
+      ...base,
+      orders: async () => {
+        const cards = await base.orders();
+        openDisputesByOrder(cards.map((card) => card.id)).then(setCases, () => {});
+        return cards;
+      },
+    };
   }, [org, user, needsSteps]);
+  const disputeSlots = orderListDisputes({ cases, isFactory: false, navigate });
 
   async function reorder(project) {
     if (reordering || !project?.id) return;
@@ -61,7 +74,7 @@ export default function LiveBrandOrders({ org, user, goTo, onViewOrder }) {
         </p>
       )}
       <DataProvider adapter={adapter}>
-        <ProjectsScreen goTo={goTo} onViewOrder={onViewOrder} onReorder={reorder} reorderLocked={can(org, "rfqFlow") ? "" : permissionHint(org, "rfqFlow")} live tabStore={tabStore} cancelStore={cancelStore} />
+        <ProjectsScreen goTo={goTo} onViewOrder={onViewOrder} onReorder={reorder} reorderLocked={can(org, "rfqFlow") ? "" : permissionHint(org, "rfqFlow")} live tabStore={tabStore} cancelStore={cancelStore} {...disputeSlots} />
       </DataProvider>
       {cancelStore.dialog}
     </main>

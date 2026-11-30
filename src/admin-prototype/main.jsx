@@ -14,7 +14,7 @@ import { brandRequestGaps, brandVerification } from "../shared/brand-verificatio
 import { suggestedApprovalMessage } from "../shared/approval-message.mjs";
 import ReviewNote from "../shared/ReviewNote.jsx";
 
-import { adminWorkspaceNav as adminNav } from "../app/admin/AdminWorkspaceShell.jsx";
+import { adminWorkspaceNav as adminNav, withStaffPages } from "../app/admin/AdminWorkspaceShell.jsx";
 
 export const initialProfiles = [
   // Nov 12 review design (mock): one score card, details in each row's modal.
@@ -2461,7 +2461,7 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
         active={active}
         ariaLabel="Admin workspace"
         collapsed={collapsed}
-        navItems={[...adminNav, ...extraNav.filter((item) => !adminNav.some((own) => own.label === item.label))]}
+        navItems={withStaffPages(adminNav, extraNav)}
         onSignOut={onSignOut}
         onNav={navigate}
         onProfile={() => navigate("Settings")}

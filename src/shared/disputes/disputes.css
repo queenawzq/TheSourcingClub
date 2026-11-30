@@ -1,0 +1,185 @@
+/* Order disputes: the rules of Queena's dispute-design-preview.css (origin/codex/dispute-solution-flow) that the live screens use. Her preview shell, preview bar and its own mock order page are left out. */
+.dp-page-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:12px 0 28px}
+.dp-eyebrow{color:var(--primary);font-weight:700;font-size:11px;letter-spacing:.07em;text-transform:uppercase}
+.dp-page-heading h1{font-size:38px;line-height:1.15;margin:7px 0 9px;letter-spacing:-1px}
+.dp-page-heading p{margin:0;color:var(--text-muted);font-size:14px}
+.dp-card{background:#fff;border:1px solid var(--border);border-radius:8px;padding:24px}
+.dp-order-actions{display:flex;align-items:center;gap:10px}
+.dp-badge{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:5px;background:#f7f9fc;padding:4px 8px;font-size:11px;font-weight:600;width:max-content;line-height:1.4}
+.dp-badge.blue{color:var(--primary);border-color:#abc1ff;background:#eff5ff}
+.dp-badge.amber{color:#9f5c00;background:#fff8ed;border-color:#efd1a1}
+.dp-badge.green{color:#00745b;background:#edf9f4;border-color:#abd8c8}
+.dp-icon{width:19px;height:19px;object-fit:contain;flex-shrink:0}
+.dp-order-case{display:flex;gap:12px;align-items:center;margin-top:24px;border-top:1px solid var(--border);padding-top:18px}
+.dp-order-case strong{font-size:13px}
+.dp-order-case button{margin-left:auto}
+.dp-modal-backdrop{position:fixed;inset:0;background:#08112466;z-index:200;display:flex;align-items:center;justify-content:center;padding:24px;backdrop-filter:blur(3px)}
+.dp-modal{background:white;border:1px solid var(--border);border-radius:12px;box-shadow:0 24px 90px #0a163433;width:660px;max-width:100%;max-height:calc(100dvh - 48px);display:flex;flex-direction:column;overflow:hidden;outline:none}
+.dp-modal>header{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px 26px;border-bottom:1px solid var(--border);flex-shrink:0}
+.dp-modal h2{font-size:25px;letter-spacing:-.5px;line-height:1.2;margin:5px 0 0}
+.dp-modal form{display:flex;flex-direction:column;min-height:0}
+.dp-modal-body{padding:22px 26px;overflow:auto;min-height:0;display:grid;gap:20px}
+.dp-modal-body h3{font-size:17px;margin:0}
+.dp-modal-intro,.dp-modal-body>p{font-size:13px;color:var(--text-muted);line-height:1.65;margin:0}
+.dp-order-context{display:flex;align-items:center;gap:11px;background:#f6f8fc;border:1px solid #dce4f1;border-radius:6px;padding:12px}
+.dp-order-context strong{font-size:13px}
+.dp-order-context small{display:block;color:var(--text-muted);font-size:11px;margin-top:4px}
+.dp-modal label{display:grid;gap:7px;font-size:12px;font-weight:600;color:#344e76;align-content:start}
+.dp-modal label input,.dp-modal label select,.dp-modal label textarea{width:100%;min-width:0;border:1px solid #cfdbee;border-radius:6px;background:#fff;color:var(--text);padding:10px 12px;font:inherit;font-size:13px;font-weight:400;line-height:1.5}
+.dp-modal label select{appearance:none;background:#fff url('/assets/prototype-icons/dropdown.svg') no-repeat right 10px center/15px;padding-right:32px}
+.dp-modal label textarea{resize:vertical;min-height:98px}
+.dp-modal :is(input,textarea,select):focus{outline:2px solid rgba(26,77,242,.33);outline-offset:1px}
+.dp-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.dp-field-help{font-size:11px;font-weight:400;color:#7083a2;line-height:1.5}
+.dp-field-title{display:flex;gap:10px;align-items:center;color:#344e76;font-size:12px;font-weight:600;margin-bottom:8px}
+.dp-field-title small{font-weight:400;color:#7a8ca8}
+.dp-modal .dp-upload{border:1px dashed #aebfdc;border-radius:7px;padding:18px;justify-items:center;text-align:center;background:#fafcff;cursor:pointer;position:relative}
+.dp-upload small{color:#6d80a0;line-height:1.6;font-size:11px;font-weight:400}
+.dp-upload input{position:absolute;width:1px!important;height:1px;opacity:0;padding:0!important}
+.dp-upload:focus-within{outline:2px solid var(--primary)}
+.dp-file{display:flex;align-items:center;gap:12px;border:1px solid var(--border);border-radius:6px;padding:11px 12px;margin-top:8px}
+.dp-file>div{min-width:0;flex:1}
+.dp-file strong{font-size:12px;overflow-wrap:anywhere}
+.dp-file small{display:block;font-size:11px;color:#6d80a0;margin-top:4px}
+.dp-note{padding:15px;background:#f5f8fc;border:1px solid var(--border);border-radius:6px;font-size:12px;color:var(--text-muted);line-height:1.65}
+.dp-note strong{color:#263c61}
+.dp-note p{margin:5px 0 0}
+.dp-note.dp-mini{display:flex;gap:10px;padding:12px}
+.dp-mini p{margin:0}
+.dp-modal footer{display:flex;justify-content:flex-end;gap:10px;padding:17px 26px;border-top:1px solid var(--border);background:white;flex-shrink:0}
+.dp-error{color:#b52a21!important;font-size:12px!important}
+.dp-success{text-align:center;justify-items:center;padding-block:30px}
+.dp-success-icon{display:grid;place-items:center;width:48px;height:48px;background:#eff4ff;border-radius:50%;border:1px solid #d5e0ff}
+.dp-success-icon img{width:25px;height:25px}
+.dp-next-steps{display:grid;gap:12px;text-align:left;width:100%;padding-top:4px}
+.dp-next-steps p{font-size:13px;color:var(--text-muted);display:flex;gap:10px;align-items:center;margin:0}
+.dp-next-steps b{background:#eff4ff;border-radius:50%;width:23px;height:23px;display:grid;place-items:center;color:var(--primary);flex-shrink:0;font-size:11px}
+.dp-case-banner{display:flex;align-items:center;gap:16px;font-size:12px;color:var(--text-muted);border:1px solid var(--border);background:#fff;border-radius:7px;padding:14px 18px;margin-bottom:24px}
+.dp-assignee{margin-left:auto}
+.dp-case-layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:24px}
+.dp-case-layout>section{min-width:0}
+.dp-case-content h2{font-size:22px;margin:10px 0 18px}
+.dp-case-content>p{font-size:13px;color:var(--text-muted);margin-bottom:20px}
+.dp-body{font-size:14px;line-height:1.8;color:#344e76;white-space:pre-wrap}
+.dp-fact-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:24px 0}
+.dp-fact-grid>div{display:grid;gap:5px}
+.dp-fact-grid strong{font-size:13px}
+.dp-review-side{display:grid;gap:16px;align-content:start}
+.dp-review-side .dp-card{padding:20px}
+.dp-review-side h2{font-size:17px;margin:0 0 8px}
+.dp-review-side h3{font-size:14px;margin:0 0 10px}
+.dp-review-side p,.dp-review-side li{font-size:12px;color:var(--text-muted);line-height:1.7}
+.dp-review-side p{margin:0 0 14px}
+.dp-review-side button{width:100%;margin-top:9px}
+.dp-review-side ul{margin:0;padding-left:16px}
+.dp-review-side li+li{margin-top:8px}
+.dp-timeline{list-style:none;padding:0;margin:20px 0 0}
+.dp-timeline li{position:relative;display:flex;gap:14px;padding:0 0 25px;font-size:12px}
+.dp-timeline li:before{content:'';position:absolute;left:4px;top:12px;bottom:0;width:1px;background:#d3deef}
+.dp-timeline li:last-child:before{display:none}
+.dp-dot{width:9px;height:9px;border-radius:50%;background:var(--primary);margin-top:3px;flex-shrink:0}
+.dp-timeline small{display:block;font-size:11px;color:#7a8ca8;margin:5px 0}
+.dp-timeline p{margin:0;color:var(--text-muted);line-height:1.6}
+.dp-resolution{background:#eff9f4;border:1px solid #c5e2d3;border-radius:6px;padding:16px;color:#24664d;font-size:13px;line-height:1.7}
+.dp-resolution p{margin:7px 0 0}
+@media(max-width:1180px){.dp-case-layout{grid-template-columns:1fr}.dp-review-side{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){.dp-page-heading h1{font-size:30px}.dp-card{padding:18px}.dp-order-actions{flex-wrap:wrap}.dp-modal-backdrop{padding:10px}.dp-modal{max-height:calc(100dvh - 20px)}.dp-modal-body{padding:18px}.dp-modal>header,.dp-modal footer{padding:18px}.dp-form-grid{grid-template-columns:1fr}.dp-review-side{grid-template-columns:1fr}.dp-case-banner{align-items:start;flex-wrap:wrap}.dp-assignee{margin:0}.dp-modal h2{font-size:22px}.dp-modal footer{flex-wrap:wrap}.dp-fact-grid{grid-template-columns:1fr}}
+.dp-modal .dp-label-text{display:block;color:#344e76}
+.dp-label-text .onboarding-required-mark{color:inherit;font:inherit}
+.dp-order-case > .dp-icon { width: 28px; height: 28px; }
+/* Use the established TSC form label, control and required-marker treatment. */
+.dp-modal label { gap: 8px; color: #4f6078; font-size: 13px; font-weight: 600; }
+.dp-modal .dp-label-text { color: #4f6078; font-size: 13px; font-weight: 600; line-height: 20px; }
+.dp-modal .dp-label-text .onboarding-required-mark { display: inline; color: inherit; font: inherit; }
+.dp-modal label input, .dp-modal label select, .dp-modal label textarea { border-color: #d7e0ea; border-radius: 8px; font-size: 14px; padding: 10px 14px; min-height: 46px; color: #0b1020; }
+.dp-modal label select { padding-right: 34px; }
+.dp-modal :is(input,textarea,select):focus { outline: none; border-color: #8db7ff; box-shadow: 0 0 0 3px rgba(26,77,242,.12); }
+.dp-modal .dp-upload input { min-height: 0; }
+.dp-order-case { margin-top: 8px; padding-top: 16px; border-color: var(--border); }
+.dp-order-case p { margin: 4px 0 0; color: var(--text-muted); font-size: 12px; }
+.project-overflow-menu > button.dp-dispute-action { color: #b93824; border-top: 1px solid var(--border); border-radius: 0; margin-top: 4px; padding-block: 10px; align-items: center; }
+.project-overflow-menu > button.dp-dispute-action:hover { background: #fff3ef; }
+.project-detail-main > .dp-order-case, .factory-project-detail-main > .dp-order-case { margin: 0; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--surface); }
+/* Keep TSC's existing dialog frame, typography, close button and controls. */
+.approve-fund-modal.dp-modal { display: flex; flex-direction: column; padding: 0; gap: 0; width: min(620px, calc(100vw - 32px)); border-radius: 8px; border-color: var(--border); background: var(--surface); box-shadow: 0 24px 60px rgba(15,23,43,.18); }
+.dp-modal-backdrop { background: rgba(11,16,32,.45); backdrop-filter: none; }
+.approve-fund-modal.dp-modal > header { display: block; padding: 24px 58px 20px 24px; position: relative; border-color: var(--border); }
+.approve-fund-modal.dp-modal h2 { margin: 6px 0 0; color: var(--text); font-size: 20px; font-weight: 700; line-height: 30px; letter-spacing: 0; }
+.dp-modal-body { padding: 20px 24px; gap: 18px; }
+.dp-modal footer { padding: 16px 24px; border-color: var(--border); }
+.dp-modal .dp-upload { min-height: 90px; padding: 16px; border: 1px solid var(--border-strong); border-radius: 8px; background: #f8fafc; color: #45556c; font-size: 13px; font-weight: 500; line-height: 18px; gap: 4px; }
+.dp-modal .dp-upload small { color: var(--text-muted); font-size: 12px; }
+.dp-modal .dp-eyebrow { color: var(--primary); font-size: 12px; font-weight: 800; }
+/* Match the existing production-step dialog close icon, not the larger terms dialog. */
+.dp-modal > header .dp-dialog-close { position: absolute; top: 24px; right: 24px; width: 24px; height: 24px; cursor: pointer; }
+.dp-modal > header .dp-dialog-close img { display: block; width: 24px; height: 24px; }
+/* Extend the onboarding field-error treatment to dispute selects and textareas. */
+.dp-modal .has-onboarding-error > :is(input,select,textarea) { border-color: #155dfc; box-shadow: 0 0 0 1px #155dfc; }
+/* Reuse the onboarding success asset; keep next steps as a plain numbered list. */
+.dp-success > .brand-onboarding-success-icon { margin-bottom: 0; }
+.dp-success .dp-next-steps { display: grid; gap: 10px; margin: 0; padding: 4px 0 0 20px; color: var(--text-muted); font-size: 13px; line-height: 1.7; }
+/* Separate the submitted account from the requested remedy and affected stage. */
+.dp-case-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 24px; margin: 0; }
+.dp-case-summary > div { min-width: 0; display: grid; align-content: start; gap: 5px; }
+.dp-case-summary > div:first-child, .dp-case-summary > .dp-case-description { grid-column: 1 / -1; }
+.dp-case-summary dt { color: var(--text-muted); font-size: 12px; font-weight: 500; line-height: 18px; }
+.dp-case-summary dd { margin: 0; color: var(--text); font-size: 14px; font-weight: 500; line-height: 21px; overflow-wrap: anywhere; white-space: pre-wrap; }
+@media(max-width:600px) {.dp-case-summary { grid-template-columns: 1fr; gap: 16px; }}
+/* Compact case reading view; keep form spacing unchanged. */
+.dp-modal .dp-case-body { gap: 14px; padding-block: 18px; }
+.dp-case-body .dp-case-summary { gap: 12px 24px; }
+.dp-case-body .dp-case-summary > div { gap: 3px; }
+.dp-case-body .dp-timeline { margin: 0; }
+.dp-case-body .dp-timeline li { padding-bottom: 14px; }
+.dp-case-body .dp-timeline li:last-child { padding-bottom: 0; }
+.dp-case-body .dp-timeline small { margin-block: 3px; }
+.dp-response-due { margin: 0 0 18px; color: var(--text-muted); font-size: 12px; line-height: 18px; }
+.dp-case-body > .dp-response-due { margin: 0; }
+.dp-modal label.dp-completion-check { display: flex; align-items: flex-start; gap: 10px; }
+.dp-modal .dp-completion-check input { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 2px 0 0; flex: 0 0 auto; accent-color: var(--primary); }
+/* The disputes queue uses the same admin table and tabs as verification/RFQs.
+   Long case copy wraps within cells; the standard table wrapper scrolls. */
+.dp-disputes-table td:nth-child(2) { min-width: 200px; max-width: 260px; white-space: normal; }
+.dp-disputes-table td:nth-child(3) { min-width: 140px; max-width: 180px; white-space: normal; }
+.dp-disputes-table td p { margin: 4px 0; }
+.dp-disputes-table td small { color: var(--text-muted); font-size: 11px; }
+.dp-disputes-table td:nth-last-child(2) { min-width: 140px; }
+.dp-disputes-table .shared-card-status { max-width: 180px; height: auto; min-height: 24px; white-space: normal; }
+/* Party-to-party solutions use the existing TSC card, field, button and status styles. */
+.dp-solutions{border-top:1px solid var(--border);padding-top:16px;margin:16px 0}
+.dp-solutions > header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.dp-solutions h3{margin:0;font-size:17px;line-height:22px}
+.dp-solution{border:1px solid var(--border);border-radius:8px;padding:16px;margin-top:12px;background:var(--surface,#fff)}
+.dp-solution-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:var(--text-muted);font-size:12px;margin-bottom:10px}
+.dp-solution h4,.dp-solution-form h4{margin:0 0 6px;color:var(--text);font-size:14px;line-height:20px;font-weight:700}
+.dp-solution-description{margin:0!important;color:var(--text)!important;white-space:pre-wrap;font-size:13px!important;line-height:20px!important;font-weight:500}
+.dp-solution-terms{display:flex;flex-wrap:wrap;gap:12px 28px;margin:12px 0 0;font-size:12px}
+.dp-solution-terms dt{color:var(--text-muted);margin-bottom:3px}
+.dp-solution-terms dd{margin:0;font-weight:600}
+.dp-solution-info,.dp-solution-empty,.dp-solution-reply{font-size:12px!important;line-height:18px!important;color:var(--text-muted)!important;margin:10px 0 0!important}
+.dp-solution-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:14px}
+.dp-solution-form .dp-note{display:block}
+.dp-solution-form .dp-completion-check{display:flex;flex-direction:row;align-items:flex-start}
+.dp-solution-form .dp-completion-check input{min-height:0;width:16px;height:16px;padding:0;flex:0 0 16px;box-shadow:none;margin-top:2px}
+.dp-solution-form label > .onboarding-required-mark{display:contents}
+@media(max-width:600px){.dp-solution-actions > .primary-btn,.dp-solution-actions > .secondary-btn{flex:1 1 auto}.dp-solutions > header{align-items:flex-start}}
+.dp-case-body > .dp-solutions{border-top:0;padding-top:0;margin:12px 0 20px}
+.dp-modal-title-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px}
+.dp-modal-title-row > .dp-badge{font-size:11px;text-transform:none;letter-spacing:0;white-space:nowrap}
+.dp-case-body > .admin-verification-tabs{margin:0 0 16px}
+.dp-case-body [aria-label="Dispute timeline"] > h3{margin-top:0}
+/* Keep the timeline heading close to its tab, with a clear gap before events. */
+.dp-case-body:has(> [aria-label="Dispute timeline"]) > .admin-verification-tabs{margin-bottom:0}
+.dp-case-body [aria-label="Dispute timeline"] > h3{margin:0 0 12px}
+/* Stable case-dialog height across overview and timeline; scroll content only. */
+.dp-modal:has(> .dp-case-body){height:min(560px,calc(100dvh - 48px));display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.dp-modal > .dp-case-body{min-height:0;overflow-y:auto;align-content:start;scrollbar-gutter:stable}
+@media(max-width:760px){.dp-modal:has(> .dp-case-body){height:min(560px,calc(100dvh - 20px))}}
+/* The proposal now sits inside the overview tab, so it needs no extra section divider. */
+.dp-case-body > .admin-verification-tabs{margin-bottom:0}
+.dp-case-body [aria-label="Dispute overview"] > .dp-solutions:first-child{border-top:0;padding-top:0;margin:0 0 16px}
+.dp-icon-button{border:0;background:none;padding:7px;border-radius:50%;display:grid;place-items:center;cursor:pointer}
+.dp-icon-button:hover{background:#eff4fb}
+.dp-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:300;background:#0c1527;color:white;border-radius:8px;box-shadow:0 8px 30px #0b153322;padding:14px 20px;font-size:13px;max-width:90vw}
+.dp-dispute-note{grid-column:1/-1;justify-self:end;text-align:right;white-space:nowrap;color:#b42318;font-size:12px;font-weight:600;line-height:17px}
+.dp-admin-main{width:100%;min-width:0;padding:var(--page-top-standard) var(--page-padding-inline) 70px}

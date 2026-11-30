@@ -1,5 +1,26 @@
 {
   "src/app/order/LiveOrderDetail.jsx": [
-    { "text": "Dispute opened", "why": "Queena, Nov 27 call: the disputed step reads \"Dispute in progress\" (red, the step's dueStatus) while a case is open, and its normal words once resolved." }
+    {
+      "text": "Dispute opened",
+      "why": "Queena, Nov 27 call: the disputed step reads \"Dispute in progress\" (red, the step's dueStatus) while a case is open, and its normal words once resolved."
+    },
+    {
+      "text": "dispute",
+      "why": "The step's dispute is no longer read from a posted update of kind dispute: a case is open on the order (order_disputes), and that is what holds the step and what stops a second Dispute."
+    },
+    {
+      "text": "danger",
+      "why": "The held step's red \"Dispute in progress\" is now its own note under the action (disputeNote, the approved mock), not the due badge's tone; the due badge is empty while a case holds the step."
+    }
+  ],
+  "src/admin-prototype/main.jsx": [
+    {
+      "text": "admin-table",
+      "why": "Queena's own hunk (DataTable takes a className): the class is still there, joined to it."
+    },
+    {
+      "text": "rfqs-tabs admin-verification-tabs",
+      "why": "Queena's own hunk (AdminQueueTabs): the same classes, joined to its className."
+    }
   ]
 }
