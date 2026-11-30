@@ -621,6 +621,16 @@ the form behind it only saves.
   a quote already "submitted" and skip the charge and every check. Sent,
   revised and accepted come only from `submit_quote`, `revise_quote` and the
   award.
+- **A company TSC has not approved starts no business** (`20261130400000`,
+  audit TSC-25). The screens were the only gate. Now a signed-in person acting
+  for a company that is not `verified` (by its current type's profile,
+  `org_is_approved()`) cannot create, publish or open to all a request, invite,
+  open a new request conversation, message or start a call where no order
+  exists (`thread_has_contract`), or award. What is under way carries on: an
+  order's conversation, steps and payments are not checked, so a company sent
+  back for more information keeps its orders. One trigger,
+  `guard_company_approved()`, on the six tables those write; the server key is
+  not checked. A test or script acting as a company approves it first.
 - **`saved_rfqs` is the vendor's own list** — the brand whose request it is
   cannot see that it was saved, and neither can another vendor.
 - **`rfq_views` records the brand looking at its own request**, one row per

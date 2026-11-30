@@ -43,6 +43,11 @@ insert into public.org_members (org_id, user_id, role) values
 insert into public.brand_profiles (org_id, hq_location) values
   ('f9a20000-0000-0000-0000-00000000000b', 'London, UK');
 
+-- These brands act as signed-in people, so TSC has approved them (20261130400000).
+insert into public.brand_profiles (org_id, verification_status) values
+  ('f9a20000-0000-0000-0000-00000000000b', 'verified')
+on conflict (org_id) do update set verification_status = 'verified';
+
 insert into public.factory_profiles (org_id, country_code, moq, published_at, verification_status, onboarding_completed_at) values
   ('f9a20000-0000-0000-0000-0000000000f1', 'CN', 100, now(), 'pending', now()),
   ('f9a20000-0000-0000-0000-0000000000f2', 'CN', 100, now(), 'verified', now());
@@ -54,6 +59,13 @@ insert into public.message_threads (id, rfq_id, brand_org_id, factory_org_id) va
   ('f9a40000-0000-0000-0000-000000000001', 'f9a30000-0000-0000-0000-000000000001',
    'f9a20000-0000-0000-0000-00000000000b', 'f9a20000-0000-0000-0000-0000000000f1');
 
+-- A company TSC has not approved writes nothing before an order
+-- (20261130400000). This factory is reviewed further down, so it is approved
+-- only while it writes, without triggers: nothing is granted or told.
+set local session_replication_role = replica;
+update public.factory_profiles set verification_status = 'verified' where org_id = 'f9a20000-0000-0000-0000-0000000000f1';
+set local session_replication_role = origin;
+
 -- The factory writes twice: once in Chinese (translated to English), then
 -- once with a phone number, which is held.
 set local request.jwt.claims = '{"sub":"f9a10000-0000-0000-0000-000000000002","role":"authenticated"}';
@@ -64,6 +76,9 @@ insert into public.messages (id, thread_id, sender_org_id, sender_user_id, body)
   ('f9a50000-0000-0000-0000-000000000002', 'f9a40000-0000-0000-0000-000000000001',
    'f9a20000-0000-0000-0000-0000000000f1', 'f9a10000-0000-0000-0000-000000000002', 'Call me on +44 7700 900123');
 reset role;
+set local session_replication_role = replica;
+update public.factory_profiles set verification_status = 'pending' where org_id = 'f9a20000-0000-0000-0000-0000000000f1';
+set local session_replication_role = origin;
 
 -- What api/screen-message.js does: the translation first, then the verdict.
 update public.messages

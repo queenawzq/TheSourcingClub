@@ -26,6 +26,11 @@ insert into public.orgs (id, type, name, slug) values
   ('d9000000-0000-0000-0000-0000000000f1', 'factory', 'P9 Factory A', 'pgtap9-factory-a'),
   ('d9000000-0000-0000-0000-0000000000f2', 'factory', 'P9 Factory B', 'pgtap9-factory-b');
 
+-- These brands act as signed-in people, so TSC has approved them (20261130400000).
+insert into public.brand_profiles (org_id, verification_status) values
+  ('d9000000-0000-0000-0000-00000000000b', 'verified')
+on conflict (org_id) do update set verification_status = 'verified';
+
 insert into public.org_members (org_id, user_id, role) values
   ('d9000000-0000-0000-0000-00000000000b', 'c9000000-0000-0000-0000-000000000001', 'owner'),
   ('d9000000-0000-0000-0000-0000000000f1', 'c9000000-0000-0000-0000-000000000002', 'owner'),

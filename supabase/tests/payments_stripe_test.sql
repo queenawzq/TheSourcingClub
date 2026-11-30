@@ -58,6 +58,12 @@ insert into public.brand_profiles (org_id, hq_location) values
   ('18b00000-0000-0000-0000-00000000000b', 'London, UK'),
   ('18b00000-0000-0000-0000-00000000000c', 'Berlin, DE');
 
+-- These brands act as signed-in people, so TSC has approved them (20261130400000).
+insert into public.brand_profiles (org_id, verification_status) values
+  ('18b00000-0000-0000-0000-00000000000b', 'verified'),
+  ('18b00000-0000-0000-0000-00000000000c', 'verified')
+on conflict (org_id) do update set verification_status = 'verified';
+
 insert into public.factory_profiles (org_id, country_code, moq, published_at, verification_status) values
   ('18b00000-0000-0000-0000-0000000000f1', 'PT', 100, now(), 'verified');
 
