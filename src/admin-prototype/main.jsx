@@ -8,6 +8,7 @@ import "../shared/profile-shell.css";
 import "./styles.css";
 import { VerificationFacts, VerificationScoreCard, aiReviewFor } from "./VerificationScore.jsx";
 import { CompanyDetails, CompanyOverride } from "./CompanyOverride.jsx";
+import { requestedReviewProfile, reviewLinkGoesToQueue } from "./review-link.mjs";
 import { countryIn } from "../shared/company-address.mjs";
 import { verificationMockProfiles } from "./verification-mock.js";
 import { brandRequestGaps, brandVerification } from "../shared/brand-verification.mjs";
@@ -2022,7 +2023,7 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
   const query = new URLSearchParams(window.location.search);
   const requested = query.get("screen") || "overview";
   // A link that names a company opens that company or none, never the first row of the queue.
-  const requestedProfile = query.get("profile") ? profiles.find((profile) => profile.id === query.get("profile")) ?? null : profiles[0];
+  const requestedProfile = requestedReviewProfile(query.get("profile"), profiles);
   const requestedRfq = rfqList.find((rfq) => rfq[0] === query.get("rfq")) || rfqList[0];
   const requestedQuote = quoteList.find((quote) => quote[0] === query.get("quote")) || quoteList.find((quote) => quote[3] === requestedRfq?.[0]) || quoteList[0];
   const screenLabel = { overview: "Overview", rfqs: "RFQs", quotes: "Quotes", users: "Users", brands: "Verification", vendors: "Verification", verification: "Verification", review: "Review", "rfq-detail": "RFQ detail", "quote-detail": "Quote detail", settings: "Settings" }[requested] || "Overview";
@@ -2055,7 +2056,7 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
   }, [profiles, selectedProfile]);
   // A review link for a company that is in no queue tab (deleted, or never sent anything) goes to the queue, not to another company.
   useEffect(() => {
-    if (screen === "Review" && !selectedProfile && !queueLoading && queue) setScreen("Verification");
+    if (reviewLinkGoesToQueue({ screen, selected: selectedProfile, profileParam: new URLSearchParams(window.location.search).get("profile"), profiles, queueRead: !queueLoading && Boolean(queue) })) setScreen("Verification");
   }, [screen, selectedProfile, queueLoading, queue]);
   // The selected company is a copy of its queue row. When the queue is
   // re-read (after a decision), the copy is replaced by the fresh row, or the
