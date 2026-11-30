@@ -278,6 +278,7 @@ Migrations are numbered and immutable once pushed. **Merging to `main` applies t
 - **Capacity maths exists in two places by design** — `capacity_monthly_units()` in migration 003 and `src/lib/domain/capacity.js`. They must stay identical, or a factory sees one number while the brand ranking it sees another. The prototypes have four copies, one of which hardcodes 18 min/piece for every category and so overstates a sweater factory by ~2.3x.
 - **Taxonomy is the identity, labels are not.** Terms carry `label_en` and `label_zh`, so vocabulary never goes near machine translation. Match on slug, never on displayed text.
 - **Every amount is minor units plus a currency code.** Only USD is offered, but RMB is coming and adding currency to a populated payments table later is invasive.
+- **A notification's words are the server's** (`20261130300000`, audit TSC-17). Signed-in users may update only `read_at` on `notifications`. The bell and every email show `data.message_text` in place of the body, so while `data` was writable any member could put any sentence under a genuine title, in the bell and in TSC's emails not yet sent. A new column on `notifications` needs adding to that grant to be user-writable.
 - **Two storage buckets, and the split is effectively irreversible.** Logos and product shots go in `org-public`; business registrations and certificates go in `org-private` and are reachable only by signed URL. A private document that lands in the public bucket may be cached or indexed long after the mistake is noticed.
 
 ### Brand onboarding

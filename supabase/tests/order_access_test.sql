@@ -293,9 +293,9 @@ select throws_ok(
 select throws_ok(
   $$update public.notifications set title = 'anything'
       where org_id = 'd3000000-0000-0000-0000-00000000000b'$$,
-  '22023',
+  '42501',
   null,
-  'a recipient CANNOT rewrite its own notification, only mark it read'
+  'a recipient CANNOT rewrite its own notification, only mark it read (20261130300000: no grant)'
 );
 
 -- service_role bypasses RLS and holds a blanket write grant from migration 008.
