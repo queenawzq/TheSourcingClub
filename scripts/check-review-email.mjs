@@ -202,7 +202,7 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
   ];
   const brand = suggest.requestItems(brandRequestGaps(willow), "Brand");
   check("a brand is asked to fill in its missing details", brand.items.some((item) => /Fill in your business email, website, year founded/.test(item)), brand.items);
-  check("a brand is asked to sign the terms", brand.items.some((item) => /Sign the terms/.test(item)), brand.items);
+  check("a brand is no longer asked to sign the terms", !brand.items.some((item) => /terms/i.test(item)) && !brand.notAsked.includes("Terms accepted"), brand);
   check("a brand is asked for images of its products", brand.items.some((item) => /images or a video showing your own products/.test(item)), brand.items);
   check("a brand is never asked for its optional registration", !brand.items.some((item) => /registration/i.test(item)) && !brand.notAsked.length, brand);
   const done = suggest.requestItems(brandRequestGaps([["Business registration", "Missing", 0, ""], ["Company details", "Clear", 100, "Every profile field asked for is filled in."], ["Terms accepted", "Clear", 100, "Signed"], ["Brand evidence", "Clear", 100, "4 files"]]), "Brand");
@@ -211,7 +211,24 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
   check("a rejected registration is still asked for again", /new business registration certificate.*Trust/.test(rejected.items[0] ?? ""), rejected.items);
   check("the score card's optional registration row asks nothing", asked("Registration document", "Not uploaded (optional for brands)", "Business registration", "Brand") === null);
   const note = needMoreInformationDraft("Willow", brand.items);
-  check("the brand's draft lists its asks in Queena's template", /- Fill in your/.test(note) && /- Sign the terms/.test(note) && !/registration/i.test(note.split("profile:")[1] ?? ""), note);
+  check("the brand's draft lists its asks in Queena's template", /- Fill in your/.test(note) && !/Sign the terms/.test(note) && !/registration/i.test(note.split("profile:")[1] ?? ""), note);
+}
+
+// A Chinese draft is Chinese all through: its items too (the profile's own field names stay as they are).
+{
+  const gapsZh = [
+    { label: "Business registration", result: "Missing", detail: "" },
+    { label: "Company details", result: "Review", detail: "Not filled in: website, MOQ." },
+    { label: "Certification evidence", result: "Review", detail: "2 claimed, 0 with a document" },
+    { label: "Production evidence", result: "Missing", detail: "" },
+  ];
+  for (const type of ["Factory", "Brand", "Trading company"]) {
+    const zh = suggest.requestItems(gapsZh, type, "zh").items;
+    const en = suggest.requestItems(gapsZh, type, "en").items;
+    check(`${type}: every item has a Chinese version, and no English words`, zh.length === en.length && zh.length > 0 && zh.every((item) => /[\u4e00-\u9fff]/.test(item) && !/[A-Za-z]{3,}/.test(item)), zh);
+    const draft = needMoreInformationDraft("Acme", zh, "zh");
+    check(`${type}: the Chinese request draft has no English prose`, !/[A-Za-z]{4,}/.test(draft.replace(/The Sourcing Club/g, "").replace(/Acme/g, "")), draft);
+  }
 }
 
 if (failures) {

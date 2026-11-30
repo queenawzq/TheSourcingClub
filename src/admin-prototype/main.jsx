@@ -1056,6 +1056,8 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   // Live only, staff only, and only until the company is approved (the database refuses it after).
   const onAccountType = actions.setOrgType && profile?.status !== "Approved" ? async (type) => {
     await actions.setOrgType(profile.id, type);
+    // Shown at once, as the other Edit details fields are, until the queue is read again.
+    setCompanyEdits((current) => ({ ...current, accountType: type }));
     setRegistryChanged((n) => n + 1);
     onRegistryChange?.();
   } : null;
@@ -1065,7 +1067,7 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
       <CompanyDetails
         values={companyValues}
         address={isVendor && addressCheck ? addressCheck.edit : null}
-        accountType={onAccountType ? (isVendor ? "factory" : "brand") : null}
+        accountType={onAccountType ? (companyEdits.accountType ?? (isVendor ? "factory" : "brand")) : null}
         onAccountType={onAccountType}
         onSave={saveCompanyField}
         onAddressSaved={windowActions?.addressSaved ?? null}
@@ -2019,7 +2021,8 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
 
   const query = new URLSearchParams(window.location.search);
   const requested = query.get("screen") || "overview";
-  const requestedProfile = profiles.find((profile) => profile.id === query.get("profile")) || profiles[0];
+  // A link that names a company opens that company or none, never the first row of the queue.
+  const requestedProfile = query.get("profile") ? profiles.find((profile) => profile.id === query.get("profile")) ?? null : profiles[0];
   const requestedRfq = rfqList.find((rfq) => rfq[0] === query.get("rfq")) || rfqList[0];
   const requestedQuote = quoteList.find((quote) => quote[0] === query.get("quote")) || quoteList.find((quote) => quote[3] === requestedRfq?.[0]) || quoteList[0];
   const screenLabel = { overview: "Overview", rfqs: "RFQs", quotes: "Quotes", users: "Users", brands: "Verification", vendors: "Verification", verification: "Verification", review: "Review", "rfq-detail": "RFQ detail", "quote-detail": "Quote detail", settings: "Settings" }[requested] || "Overview";
@@ -2048,8 +2051,12 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
   // the link, not the first row: the URL still names the company (or request,
   // or quote) the link was for until something is selected.
   useEffect(() => {
-    if (!selectedProfile && profiles.length) setSelectedProfile(requestedProfile);
+    if (!selectedProfile && requestedProfile) setSelectedProfile(requestedProfile);
   }, [profiles, selectedProfile]);
+  // A review link for a company that is in no queue tab (deleted, or never sent anything) goes to the queue, not to another company.
+  useEffect(() => {
+    if (screen === "Review" && !selectedProfile && !queueLoading && queue) setScreen("Verification");
+  }, [screen, selectedProfile, queueLoading, queue]);
   // The selected company is a copy of its queue row. When the queue is
   // re-read (after a decision), the copy is replaced by the fresh row, or the
   // summary keeps the note, status and decision date it opened with.
@@ -2269,7 +2276,7 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
       {screen === "Overview" && <Overview profiles={profiles} rfqRows={rfqList} quoteRows={quoteList} metrics={metrics} onReview={openReview} onNavigate={navigate} onOpenRfq={openRfq} showNotifications={showNotifications} />}
       {["RFQs", "Quotes", "Verification"].includes(screen) && <QueuePage matchingPanel={matchingPanel} kind={screen} profiles={profiles} rfqRows={rfqList} quoteRows={quoteList} onReview={openReview} onOpenRfq={openRfq} onOpenQuote={openQuote} />}
       {screen === "Users" && <UsersPage users={users} onToggleStatus={toggleUserStatus} />}
-      {screen === "Review" && <VerificationDetail profile={selectedProfile} submission={reviewSubmission} documents={reviewDocuments} onDocumentUrl={actions.documentUrl} onBack={() => navigate(reviewBack)} onDecision={decide} onSuggestRequest={actions.suggestReviewRequest} onDeleteFactory={deleteFactoryProfile} onDeleteBrand={deleteBrandProfile} deciding={deciding} emailRefresh={emailRefresh} registryPanel={registryPanel} onRegistryChange={registryPanel || actions.verificationScore ? reloadQueue : null} />}
+      {screen === "Review" && selectedProfile && <VerificationDetail profile={selectedProfile} submission={reviewSubmission} documents={reviewDocuments} onDocumentUrl={actions.documentUrl} onBack={() => navigate(reviewBack)} onDecision={decide} onSuggestRequest={actions.suggestReviewRequest} onDeleteFactory={deleteFactoryProfile} onDeleteBrand={deleteBrandProfile} deciding={deciding} emailRefresh={emailRefresh} registryPanel={registryPanel} onRegistryChange={registryPanel || actions.verificationScore ? reloadQueue : null} />}
       {screen === "RFQ detail" && <AdminRfqDetail rfq={selectedRfq} backLabel={rfqBack} onBack={() => navigate(rfqBack)} onOpenQuote={openQuote} quoteRows={quoteList} detail={shownDetail} />}
       {screen === "Quote detail" && <AdminQuoteDetail quote={selectedQuote} rfq={selectedRfq} onBack={() => navigate(quoteBack)} detail={shownDetail} backLabel={quoteBack} />}
       {screen === "Settings" && <SettingsPage user={viewer.user} account={currentAdmin} onSignOut={actions.signOut} testEmailsIntro={testEmailsIntro} testEmailsUnavailable={testEmailsUnavailable} validateThresholds={validateThresholds} />}

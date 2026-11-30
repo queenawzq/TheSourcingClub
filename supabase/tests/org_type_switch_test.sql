@@ -2,7 +2,7 @@
 -- (20261129100100). Fixtures prefixed pgtap-ts-; every count filters on ids.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(43);
 
 insert into auth.users (id, email) values
   ('c2911291-0000-0000-0000-000000000001', 'pgtap-ts-admin@example.com'),
@@ -18,6 +18,7 @@ insert into public.orgs (id, type, name, slug, is_demo) values
   ('d2911291-0000-0000-0000-0000000000f6', 'factory', 'TS Reopened Mill', 'pgtap-ts-reopened', false),
   ('d2911291-0000-0000-0000-0000000000f7', 'factory', 'TS Quoting Mill', 'pgtap-ts-quoting', false),
   ('d2911291-0000-0000-0000-0000000000f8', 'factory', 'TS Decided Mill', 'pgtap-ts-decided', false),
+  ('d2911291-0000-0000-0000-0000000000b3', 'brand', 'TS Plain Brand', 'pgtap-ts-plainbrand', false),
   ('d2911291-0000-0000-0000-0000000000b1', 'brand', 'TS Brand', 'pgtap-ts-brand', false),
   ('d2911291-0000-0000-0000-0000000000b2', 'brand', 'TS Busy Brand', 'pgtap-ts-busybrand', false);
 insert into public.org_members (org_id, user_id, role) values
@@ -36,6 +37,7 @@ insert into public.credit_ledger (org_id, delta, reason) values ('d2911291-0000-
 insert into public.org_review_changes (org_id, kind, details) values ('d2911291-0000-0000-0000-0000000000f8', 'decision', '{"state":"approved"}');
 insert into public.verification_reopenings (org_id, field, old_value, new_value) values ('d2911291-0000-0000-0000-0000000000f6', 'legal_name', 'a', 'b');
 insert into public.brand_profiles (org_id, legal_name, hq_location, intro) values
+  ('d2911291-0000-0000-0000-0000000000b3', 'TS Plain Brand Inc', 'Lisbon', null),
   ('d2911291-0000-0000-0000-0000000000b1', 'TS Brand Inc', 'Lisbon', 'Basics'),
   ('d2911291-0000-0000-0000-0000000000b2', 'TS Busy Brand', 'Lisbon', null);
 set local tsc.skip_registry_guard = 'on';
@@ -142,6 +144,14 @@ set local role authenticated;
 select lives_ok($$select public.admin_set_org_type('d2911291-0000-0000-0000-0000000000f1', 'factory')$$, 'and back to factory');
 reset role;
 select is((select count(*)::int from public.brand_profiles where org_id = 'd2911291-0000-0000-0000-0000000000f1'), 0, 'the brand profile is gone');
+
+-- A switched company is in the queue (under "Signup not finished") with no registration document
+set local request.jwt.claims = '{"sub":"c2911291-0000-0000-0000-000000000001","role":"authenticated"}';
+set local role authenticated;
+select is((select count(*)::int from public.admin_verification_queue_all() q where q.org_id = 'd2911291-0000-0000-0000-0000000000b3'), 0, 'a brand with no document and no finished signup is in no tab');
+select lives_ok($$select public.admin_set_org_type('d2911291-0000-0000-0000-0000000000b3', 'factory')$$, 'staff switch it to factory');
+select is((select q.org_type::text || '/' || q.signup_finished::text from public.admin_verification_queue_all() q where q.org_id = 'd2911291-0000-0000-0000-0000000000b3'), 'factory/false', 'and it is listed, as a factory whose signup is not finished');
+reset role;
 
 select * from finish();
 rollback;

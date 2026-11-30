@@ -17,6 +17,14 @@ const SECTIONS = {
   trading: { details: "Company details", context: "Company context", verify: "Verification", evidence: "Company context" },
   brand: { details: "Brand basics", context: "Brand context", verify: "Trust", evidence: "Brand context" },
 };
+// The same section names for a Chinese draft (a translation, for Queena to check).
+const SECTIONS_ZH = {
+  factory: { details: "工厂详情", context: "工厂背景", verify: "验证", evidence: "工厂实地考察或工厂背景" },
+  trading: { details: "公司详情", context: "公司背景", verify: "验证", evidence: "公司背景" },
+  brand: { details: "品牌基本信息", context: "品牌背景", verify: "信任", evidence: "品牌背景" },
+};
+// The profile fields a "Not filled in" check can name, for a Chinese draft; any other name stays as it is.
+const FIELDS_ZH = { website: "网站", "legal name": "法定名称", MOQ: "起订量", intro: "简介", location: "所在地", "year founded": "成立年份", "team size": "团队规模" };
 const kindOf = (entityType) => (/brand/i.test(entityType) ? "brand" : /trading/i.test(entityType) ? "trading" : "factory");
 
 const missingFields = (gap) =>
@@ -27,48 +35,52 @@ const missingFields = (gap) =>
  * its onboarding steps until staff decide (src/app/main.jsx): no Settings, so no
  * team and no invitations, and it cannot change a sign-in address. So each check
  * becomes the one thing it can do there, named by the section it does it in, or
- * null when it can do nothing, and the model is asked only for these.
+ * null when it can do nothing. A company that reads Chinese gets the same item
+ * in Chinese (`language` "zh"), so its draft is in one language.
  */
-export function requestItem(gap, entityType, alsoMissing = []) {
-  const place = SECTIONS[kindOf(entityType)];
+export function requestItem(gap, entityType, alsoMissing = [], language = "en") {
+  const zh = language === "zh";
+  const t = (en, cn) => (zh ? cn : en);
+  const place = (zh ? SECTIONS_ZH : SECTIONS)[kindOf(entityType)];
   const { label, result, detail } = gap;
   // Nov 12 review page: its weak sub-checks arrive as { label: check, result: verdict, detail: group }.
-  const scoreItem = scoreCheckItem(gap, place);
+  const scoreItem = scoreCheckItem(gap, place, t);
   if (scoreItem !== undefined) return scoreItem;
   switch (label) {
     case "Business registration":
-      if (result === "Missing") return `Upload your business registration certificate (${place.verify}).`;
-      if (result === "Rejected") return `Upload a new business registration certificate: the last one was not accepted (${place.verify}).`;
-      if (/empty|0 bytes/i.test(detail)) return `Upload your business registration certificate again: the file we received is empty (${place.verify}).`;
+      if (result === "Missing") return t(`Upload your business registration certificate (${place.verify}).`, `请上传你的商业登记证书（${place.verify}）。`);
+      if (result === "Rejected") return t(`Upload a new business registration certificate: the last one was not accepted (${place.verify}).`, `请上传新的商业登记证书：上次提交的未被接受（${place.verify}）。`);
+      if (/empty|0 bytes/i.test(detail)) return t(`Upload your business registration certificate again: the file we received is empty (${place.verify}).`, `请重新上传你的商业登记证书：我们收到的文件是空的（${place.verify}）。`);
       return null; // On file, waiting for staff.
     case "Company details": {
       const missing = missingFields(gap);
       // These fields span sections, and the review card marks each "Not added yet".
       return missing.length
-        ? `Fill in your ${missing.join(", ")}: your profile marks ${missing.length > 1 ? "each one" : "it"} "Not added yet".`
+        ? t(`Fill in your ${missing.join(", ")}: your profile marks ${missing.length > 1 ? "each one" : "it"} "Not added yet".`,
+          `请填写你的${missing.map((field) => FIELDS_ZH[field] ?? field).join("、")}：你的资料中将${missing.length > 1 ? "每一项" : "该项"}标为“尚未添加”。`)
         : null;
     }
-    case "Terms accepted":
-      return result === "Missing" ? "Sign the terms, the last step before you send your profile back." : null;
+    // "Terms accepted" is not asked any more: approval does not wait for the terms.
     case "Contact domain":
       // Only the missing website is theirs to fix: member addresses are not.
-      return /no website/i.test(detail) ? `Add your company website (${place.details}).` : null;
+      return /no website/i.test(detail) ? t(`Add your company website (${place.details}).`, `请添加你公司的网站（${place.details}）。`) : null;
     case "Duplicate company signal": {
       // Asking someone to check a field they are also told to fill in reads as a mistake.
-      const toCheck = [["legal name", "legal company name"], ["website", "website"]]
+      const toCheck = [["legal name", "legal company name", "公司法定名称"], ["website", "website", "网站"]]
         .filter(([field]) => !alsoMissing.includes(field))
-        .map(([, words]) => words);
+        .map(([, words, cn]) => t(words, cn));
       return toCheck.length
-        ? `Check that your ${toCheck.join(" and ")} ${toCheck.length > 1 ? "are" : "is"} correct (${place.details}).`
+        ? t(`Check that your ${toCheck.join(" and ")} ${toCheck.length > 1 ? "are" : "is"} correct (${place.details}).`, `请确认你的${toCheck.join("和")}是否正确（${place.details}）。`)
         : null;
     }
     case "Certification evidence": {
       const [, claimed, backed] = String(detail ?? "").match(/(\d+) claimed, (\d+) with a document/) ?? [];
-      return Number(claimed) > Number(backed) ? `Upload the certificate for each certification you listed (${place.verify}).` : null;
+      return Number(claimed) > Number(backed) ? t(`Upload the certificate for each certification you listed (${place.verify}).`, `请为你列出的每项认证上传证书（${place.verify}）。`) : null;
     }
     case "Production evidence":
     case "Brand evidence":
-      return `Add images or a video showing your own ${label === "Brand evidence" ? "products" : "facility and products"} (${place.evidence}).`;
+      return t(`Add images or a video showing your own ${label === "Brand evidence" ? "products" : "facility and products"} (${place.evidence}).`,
+        `请添加展示你自己${label === "Brand evidence" ? "产品" : "工厂和产品"}的图片或视频（${place.evidence}）。`);
     default:
       return null;
   }
@@ -79,27 +91,27 @@ export function requestItem(gap, entityType, alsoMissing = []) {
  * can do about it from its onboarding steps, null when it can do nothing (the
  * registry is staff's to check), or undefined when the gap is not one of these.
  */
-function scoreCheckItem({ label, result, detail }, place) {
+function scoreCheckItem({ label, result, detail }, place, t) {
   const verdict = String(result ?? "");
   if (detail === "Business registration") {
     if (label === "Official registry") return null;
     // A brand's registration is optional (Nov 13): never asked for as if required.
     if (/optional/i.test(verdict)) return null;
     if (/not uploaded|can't be read|unreadable|sample|copy|cut short|not read/i.test(verdict)) {
-      return `Upload a clear scan or photo of your original business registration certificate (${place.verify}).`;
+      return t(`Upload a clear scan or photo of your original business registration certificate (${place.verify}).`, `请上传你的商业登记证书原件的清晰扫描件或照片（${place.verify}）。`);
     }
     return null;
   }
   if (detail === "Company information") {
-    if (label === "Photos") return `Add photos of your own facility and products, taken by you (${place.evidence}).`;
+    if (label === "Photos") return t(`Add photos of your own facility and products, taken by you (${place.evidence}).`, `请添加由你自己拍摄的工厂和产品照片（${place.evidence}）。`);
     if (label === "Address" && /district only|not checked|not found|home|office/i.test(verdict)) {
-      return `Add your factory's full street address, with building number and postcode (${place.details}).`;
+      return t(`Add your factory's full street address, with building number and postcode (${place.details}).`, `请填写你工厂的完整街道地址，包括门牌号和邮政编码（${place.details}）。`);
     }
     return null;
   }
   if (detail === "Certification evidence") {
-    if (/expired/i.test(verdict)) return `Upload the current certificate for ${label}: the one we have has expired (${place.verify}).`;
-    if (/not found|not on/i.test(verdict)) return `Upload the certificate for ${label} as issued, with its number (${place.verify}).`;
+    if (/expired/i.test(verdict)) return t(`Upload the current certificate for ${label}: the one we have has expired (${place.verify}).`, `请上传${label}的最新证书：我们现有的已过期（${place.verify}）。`);
+    if (/not found|not on/i.test(verdict)) return t(`Upload the certificate for ${label} as issued, with its number (${place.verify}).`, `请上传${label}的原始签发证书，并注明证书编号（${place.verify}）。`);
     return null;
   }
   return undefined;
@@ -111,13 +123,15 @@ function scoreCheckItem({ label, result, detail }, place) {
  * the two read as two requests for one thing. Company details names it, so
  * Contact domain adds nothing, and is not "not asked" either: it is asked.
  */
-export function requestItems(gaps, entityType) {
+export function requestItems(gaps, entityType, language = "en") {
   const missing = missingFields(gaps.find((gap) => gap.label === "Company details"));
   const items = [];
   const notAsked = [];
   for (const gap of gaps) {
     if (gap.label === "Contact domain" && missing.includes("website")) continue;
-    const item = requestItem(gap, entityType, missing);
+    // The terms are no longer asked for, and nothing is said about them either.
+    if (gap.label === "Terms accepted") continue;
+    const item = requestItem(gap, entityType, missing, language);
     if (item) items.push(item);
     else if (gap.label !== "Duplicate company signal") notAsked.push(gap.label);
   }
@@ -216,7 +230,13 @@ export default async function handler(request, response) {
     : [];
 
   const entityType = String(body.entityType ?? "").slice(0, 80);
-  const { items, notAsked } = requestItems(gaps, entityType);
+  const { readsChinese } = await import("../src/shared/approval-message.mjs");
+  const reader = {
+    countryCode: String(body.reader?.countryCode ?? "").slice(0, 2),
+    locales: Array.isArray(body.reader?.locales) ? body.reader.locales.slice(0, 10).map((locale) => String(locale ?? "").slice(0, 10)) : [],
+  };
+  const language = readsChinese(reader) ? "zh" : "en";
+  const { items, notAsked } = requestItems(gaps, entityType, language);
   const leftOut = notAsked.length
     ? `Not asked: ${notAsked.join(", ")}. A company under review cannot change these from its profile.`
     : "";
@@ -227,11 +247,6 @@ export default async function handler(request, response) {
 
   // Queena's template as written: the company's name and the open items are all that is filled in.
   const { needMoreInformationDraft } = await loadTemplates();
-  const { readsChinese } = await import("../src/shared/approval-message.mjs");
-  const reader = {
-    countryCode: String(body.reader?.countryCode ?? "").slice(0, 2),
-    locales: Array.isArray(body.reader?.locales) ? body.reader.locales.slice(0, 10).map((locale) => String(locale ?? "").slice(0, 10)) : [],
-  };
-  const message = needMoreInformationDraft(String(found.company.name ?? "").trim() || "your", items, readsChinese(reader) ? "zh" : "en");
+  const message = needMoreInformationDraft(String(found.company.name ?? "").trim() || "your", items, language);
   response.status(200).json({ message, error: null, model: null, source: "template", notice: leftOut || null });
 }
