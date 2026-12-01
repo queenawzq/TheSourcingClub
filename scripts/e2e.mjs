@@ -1069,8 +1069,8 @@ async function main() {
     }
     check(/^Information request recorded and emailed to 1 person\.$/.test(askToast), `the toast says the request was emailed, and to how many ("${askToast}")`);
     await page.waitForTimeout(3000);
-    const emailCard = await page.locator(".admin-review-email-card").innerText().catch(() => "");
-    check(emailCard.includes(`e2e-factory-${stamp}@example.com`) && /Sent/.test(emailCard), `the review page says who was emailed (${emailCard.replace(/\s+/g, " ").slice(0, 120)})`);
+    // The review page no longer lists who was emailed: the toast above says it, and Mailpit below shows it.
+    check((await page.locator(".admin-review-email-card").count()) === 0, "the review page has no email history card");
     const askedMail = await (async () => {
       const found = await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:e2e-factory-${stamp}@example.com subject:"more information"`)}`).then((r) => r.json()).catch(() => ({}));
       const id = found.messages?.[0]?.ID;
@@ -1078,8 +1078,8 @@ async function main() {
     })();
     check(Boolean(askedMail?.Text?.replace(/\r\n/g, "\n").includes(askFor)), "and the email carries the request exactly as staff wrote it");
     const afterAsk = await page.locator("body").innerText();
-    // The summary no longer repeats the last note (the email card and the
-    // email itself above say it went). Its grid is still drawn, so the pair's
+    // The summary no longer repeats the last note (the toast and the email
+    // itself above say it went). Its grid is still drawn, so the pair's
     // absence is not an empty page.
     const lastNoteShown = await detailValue("Last note");
     const decidedShown = await detailValue("Decided");
@@ -3944,34 +3944,44 @@ async function main() {
       check(atlasOpened, "staff open Atlas Knit Studio's review");
       await waitForHeading(page, "Atlas Knit Studio", 25000).catch(() => {});
 
-      // Suggestions, asked for by hand.
-      await waitFor(page, ".admin-assist-panel", 25000);
-      // The last saved answer loads with the page, so the button may read "Ask again".
-      const askLabel = await page.evaluate(() => [...document.querySelectorAll(".admin-assist-panel button")].map((node) => node.textContent.trim()).find((text) => /^Ask (AI for suggestions|again)$/.test(text)) ?? "");
-      check(Boolean(askLabel), `the review page offers AI suggestions, on request only ("${askLabel}")`);
-      // By its place, not its label: the saved answer can arrive between the
-      // read above and this click and turn "Ask AI for suggestions" into
-      // "Ask again" (any run after the first on the same database).
-      await page.locator(".admin-assist-actions .secondary-btn").first().click();
-      await page.waitForTimeout(500);
-      const askDeadline = Date.now() + 45000;
-      while (Date.now() < askDeadline && await page.evaluate(() => [...document.querySelectorAll(".admin-assist-panel button")].some((node) => node.textContent.includes("Asking")))) {
-        await page.waitForTimeout(400);
+      // Suggestions run by themselves when the page opens: no panel and no button. One run per
+      // submission; with a key the result is stored and drawn at the top of its section's window.
+      check((await page.locator(".admin-assist-panel").count()) === 0, "the review page has no separate AI suggestions panel");
+      const runDeadline = Date.now() + 60000;
+      let run = null;
+      while (Date.now() < runDeadline) {
+        ({ data: run } = await db.from("org_review_ai_runs").select("status").eq("org_id", atlas.id).order("submission_key", { ascending: false }).limit(1).maybeSingle());
+        if (run && run.status !== "running") break;
+        await page.waitForTimeout(1000);
       }
-      const panelText = await page.locator(".admin-assist-panel").innerText();
-      const findings = await page.locator(".admin-assist-row").count();
       const { count: assistsAfter } = await db.from("org_review_assists").select("*", { count: "exact", head: true }).eq("org_id", atlas.id);
       const freshAnswer = assistsAfter === (assistsBefore ?? 0) + 1;
-      const aiAnswered = freshAnswer && findings > 0 && /Seen: /.test(panelText);
-      const notSetUp = /not set up on this site/i.test(panelText);
-      console.log(`  AI suggestions: ${aiAnswered ? `${findings} from the model` : notSetUp ? "not set up (no key)" : "neither"}`);
-      if (aiMode === "on") check(aiAnswered, `with a key, the AI lists what to look at, each with what it saw (${findings}), kept for the record`);
-      else if (aiMode === "off") check(notSetUp && !freshAnswer, "without a key, the page says suggestions are not set up, and nothing new is recorded");
-      else check(aiAnswered || notSetUp, "the AI lists suggestions, or the page says it is not set up");
-      // Each row is labelled "Suggestion" and nothing else: no score, no pass or fail.
-      const rowLabels = await page.evaluate(() => [...document.querySelectorAll(".admin-assist-row")].map((row) => row.lastElementChild?.textContent.trim()));
-      check(rowLabels.every((label) => label === "Suggestion"), `each suggestion is labelled "Suggestion", with no score or verdict (${[...new Set(rowLabels)].join(", ") || "none shown"})`);
-      await record(page, "AI suggestions", aiAnswered ? "what to look at, with the evidence seen and a question to ask" : "no key on this site: nothing stands in");
+      const aiAnswered = run?.status === "done" && freshAnswer;
+      console.log(`  AI review: ${run?.status ?? "no run"}${aiAnswered ? ", stored" : ""}`);
+      if (aiMode === "on") check(aiAnswered, "with a key, the review runs by itself once and its result is kept");
+      else if (aiMode === "off") check(run?.status !== "done" && !freshAnswer, "without a key, nothing is stored and nothing is shown");
+      else check(Boolean(run) && run.status !== "running", `the automatic review finished (${run?.status ?? "no run"})`);
+      if (aiAnswered) {
+        await page.reload();
+        await waitForHeading(page, "Atlas Knit Studio", 25000).catch(() => {});
+        let notices = 0;
+        let lines = [];
+        for (const label of ["Business registration", "Company information", "Certification evidence"]) {
+          const row = page.locator(".vr-row", { hasText: label }).first();
+          if (!(await row.count())) continue;
+          await row.click();
+          await page.waitForTimeout(600);
+          const shown = await page.evaluate(() => [...document.querySelectorAll(".ai-suggestion-notification p")].map((node) => node.textContent.trim()));
+          notices += shown.length ? 1 : 0;
+          lines = lines.concat(shown);
+          await page.keyboard.press("Escape");
+          await page.waitForTimeout(300);
+        }
+        check(notices > 0 && lines.length > 0, `the suggestions sit in the section windows they are about (${lines.length} in ${notices})`);
+        check(lines.every((line) => line.length <= 120 && !/\n/.test(line)), "each suggestion is one short line");
+        check(!lines.some((line) => /\d+ ?%|score|approve|decline/i.test(line)), "with no score and no verdict");
+        await record(page, "AI suggestions", "one line each, at the top of the section's window");
+      }
 
       // A suggested note, edited, then sent the usual way. The dialog is the
       // design's: "Suggest with AI" fills the message from the incomplete
@@ -3991,13 +4001,11 @@ async function main() {
         suggested = await suggestion();
       }
       console.log(`  Suggestion: ${suggested.error || suggested.notice || `${suggested.text.trim().length} characters`}`);
-      // A draft from the model may still say which open checks it left out: those
-      // a company under review cannot act on (suggest-review-request.js).
-      const aiDraft = suggested.text.trim().length > 40 && (!suggested.notice || /^Not asked:/.test(suggested.notice));
-      const fromChecks = suggested.text.trim().length > 40 && /not set up on this site/i.test(suggested.notice);
-      if (aiMode === "on") check(aiDraft, `with a key, the AI suggests the message (${suggested.text.trim().length} characters)`);
-      else if (aiMode === "off") check(fromChecks, `without a key, the note is built from the checks and the dialog says why ("${suggested.notice || suggested.error}")`);
-      else check(aiDraft || fromChecks, `the message is suggested, or built from the checks ("${suggested.notice || suggested.error || "suggested"}")`);
+      // The draft is the request template filled from the open checks, with or without a key; the
+      // dialog may still say which checks it left out (a company under review cannot act on them).
+      const templateDraft = /team,|团队你好，|^Hi there,|^你好，/.test(suggested.text.trim()) && /- /.test(suggested.text)
+        && (!suggested.notice || /^Not asked:/.test(suggested.notice));
+      check(templateDraft, `the message is the request template with the open items (${suggested.text.trim().length} characters${suggested.notice ? `; ${suggested.notice}` : ""})`);
       await record(page, "A suggested request", "staff read and edit it; nothing is sent yet");
       const drafted = suggested.text.trim()
         || "Please upload a current certificate for your certification scope, with its validity dates, so we can complete the review.";
