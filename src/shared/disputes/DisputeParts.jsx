@@ -48,6 +48,32 @@ const MONEY_OUTCOMES = new Set(["Partial refund", "Full refund", "Payment releas
 export const movesMoney = (outcome) => MONEY_OUTCOMES.has(outcome);
 const dollars = (cents) => (Number(cents) / 100);
 
+// Where focus goes back when a dialog closes. A dialog opened from the order's
+// ⋯ menu was opened by a menu item that is gone by then, so it is the menu's
+// own ⋯ button; a dialog opened from another dialog (Open → Submitted,
+// Case → Respond) goes back to what opened the first one.
+let dialogOpener = null;
+function openerOf(el) {
+  if (!el || el === document.body || el.closest?.(".dp-modal-backdrop")) return null;
+  return el.closest?.(".project-overflow")?.querySelector(":scope > .rfq-more") ?? el;
+}
+// The control a person last clicked, recorded before the click's own handler
+// runs: a menu item closes its menu, so by the time a dialog mounts, focus has
+// already fallen to <body>.
+let lastClicked = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (e) => {
+    const el = openerOf(e.target?.closest?.("button, a[href], [role='menuitem']") ?? null);
+    if (el) lastClicked = el;
+  }, true);
+}
+function focusBack(prev) {
+  const target = [prev, dialogOpener].find((el) => el?.isConnected && !el.closest?.(".dp-modal-backdrop"))
+    // The order page re-rendered its header after the action: its ⋯ button.
+    ?? (dialogOpener?.matches?.(".rfq-more") ? document.querySelector(".project-detail-header .rfq-more, .factory-detail-header .rfq-more") : null);
+  target?.focus?.();
+}
+
 /**
  * The dialog frame (her `Modal`): the shared approve/fund dialog layer, dispute classes on top.
  * Portalled to the body, as CancelOrderDialog is: the order page's <main> keeps a transform
@@ -56,7 +82,8 @@ const dollars = (cents) => (Number(cents) / 100);
 export function Modal({ title, orderNumber, onClose, children, wide = false, status = null }) {
   const ref = useRef();
   useEffect(() => {
-    const prev = document.activeElement;
+    const prev = openerOf(document.activeElement) ?? (lastClicked?.isConnected ? lastClicked : null);
+    if (prev) dialogOpener = prev;
     const old = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     ref.current.focus();
@@ -86,7 +113,7 @@ export function Modal({ title, orderNumber, onClose, children, wide = false, sta
       watch.disconnect();
       document.body.style.overflow = old;
       document.removeEventListener("keydown", key);
-      prev?.focus?.();
+      focusBack(prev);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -246,7 +273,7 @@ export function OpenDisputeDialog({ order, steps, defaultStepId = "", onSubmit, 
               <span className="dp-label-text">Affected stage <Required /></span>
               <select name="stage" value={stepId} onChange={(e) => setStepId(e.target.value)}>
                 <option value="">{optionText("Whole order")}</option>
-                {steps.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+                {steps.map((s) => <option key={s.id} value={s.id}>{s.label ?? s.title}</option>)}
               </select>
             </label>
           </div>
@@ -350,7 +377,7 @@ export function SolutionPanel({ dispute, viewerOrgId, onAction, readOnly = false
         <Terms proposal={active} currency={dispute.currency} />
         {active.responseNote && <p className="dp-solution-reply"><strong>{active.respondedByName}:</strong> {active.responseNote}</p>}
         {statusLine && <p className="dp-solution-info">{statusLine}</p>}
-        {active.status === "accepted" && <p className="dp-solution-info">Accepted by {active.respondedByName}. {dispute.status === "resolved" ? "The Sourcing Club confirmed completion." : "The case remains open until the agreed actions are complete."}</p>}
+        {active.status === "accepted" && <p className="dp-solution-info">Accepted by {active.respondedByName}{readsChinese() ? "。" : ". "}{dispute.status === "resolved" ? "The Sourcing Club confirmed completion." : "The case remains open until the agreed actions are complete."}</p>}
         {active.status === "pending" && !dispute.resolution && (readOnly
           ? <p className="dp-solution-info">Waiting for {active.toName} to respond.</p>
           : active.toOrgId === viewerOrgId
@@ -468,7 +495,7 @@ export function CaseDialog({ dispute, orderNumber, viewerOrgId, acceptBlocked = 
       <div className="dp-modal-body dp-case-body">
         <Tabs label="Dispute sections" tabs={[{ key: "overview", label: "Dispute overview" }, { key: "timeline", label: "Timeline" }]} active={tab} onChange={setTab} />
         {tab === "overview" ? (
-          <div role="region" aria-label="Dispute overview">
+          <div role="region" aria-label="Dispute overview" className="dp-case-overview">
             <ResponseDue dispute={dispute} />
             <SolutionPanel dispute={dispute} viewerOrgId={viewerOrgId} acceptBlocked={acceptBlocked} onAction={onSolution} />
             <dl className="dp-case-summary">
@@ -501,7 +528,7 @@ export function CaseDialog({ dispute, orderNumber, viewerOrgId, acceptBlocked = 
             )}
           </div>
         ) : (
-          <div role="region" aria-label="Dispute timeline"><h3>Case timeline</h3><Timeline events={dispute.events} /></div>
+          <div role="region" aria-label="Dispute timeline" className="dp-case-timeline"><h3>Case timeline</h3><Timeline events={dispute.events} /></div>
         )}
       </div>
       <footer>

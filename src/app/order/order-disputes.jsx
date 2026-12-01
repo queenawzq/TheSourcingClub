@@ -36,6 +36,8 @@ import {
   movesMoney,
 } from "../../shared/disputes/DisputeParts.jsx";
 import { oldStepDispute } from "../../shared/disputes/legacy.mjs";
+import { contentTranslations } from "../content-translation.js";
+import { chineseText } from "../live-zh.js";
 
 /** The two card/menu items, as her menu draws them. */
 function DisputeMenuItems({ close, contactLabel, onContact, canOpen, hasCase, onOpen, onView }) {
@@ -106,7 +108,16 @@ export function useOrderDisputes({ orderId, order, org, isFactory, counterName, 
 
   const totalCents = order?.total_cents ?? 0;
   const orderNumber = order?.order_number ?? "";
-  const steps = (milestones ?? []).filter((m) => m.state !== "cancelled").map((m) => ({ id: m.id, title: m.title }));
+  // A factory reading 中文 sees each step's name as the rest of the page
+  // shows it (FactoryLanguageLayer leaves a <select>'s options alone); the
+  // option's value stays the step's id.
+  const readsChinese = typeof document !== "undefined" && /^zh/i.test(document.documentElement.lang ?? "");
+  const stepLabel = (title) => {
+    if (!readsChinese) return title;
+    const content = contentTranslations();
+    return chineseText(title, { content: (text) => (content.showOriginal ? null : content.translations.get(text) ?? null) }) ?? title;
+  };
+  const steps = (milestones ?? []).filter((m) => m.state !== "cancelled").map((m) => ({ id: m.id, title: m.title, label: stepLabel(m.title) }));
   const defaultStep = steps.some((s) => s.id === order?.current_milestone_id) ? order.current_milestone_id : "";
 
   /** Accept needs the permission the answer asks for. */
