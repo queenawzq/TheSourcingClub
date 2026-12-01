@@ -35,6 +35,10 @@ export function constraintName(error) {
 
 /** Words for a refused value, or null when the error is not a check constraint. */
 export function constraintInWords(error, language = "en") {
+  // A tab still showing the company's old type after staff changed it (20261201161000).
+  if (error?.hint === "org_type_changed") {
+    return language === "zh" ? "该公司的账户类型已更改。请刷新页面。" : "This company's account type was changed. Refresh the page.";
+  }
   // A function's own refusal with this code (the last owner) has its own words.
   const name = String(error?.code ?? "") === "23514" ? constraintName(error) : null;
   if (!name) return null;

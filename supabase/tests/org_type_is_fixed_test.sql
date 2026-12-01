@@ -85,13 +85,17 @@ select is(
 set local request.jwt.claims = '{"sub":"c9170000-0000-0000-0000-000000000003","role":"authenticated"}';
 set local role authenticated;
 
-select lives_ok(
+select throws_ok(
   $$ insert into public.factory_profiles (org_id, legal_name)
      values ('d9170000-0000-0000-0000-0000000000b1', 'OrgType Brand Ltd') $$,
-  'a brand''s member can write a factory profile for it (the guard below is what matters)'
+  '42501', null,
+  'a brand''s member CANNOT write a factory profile for it (20261201161000)'
 );
 
 reset role;
+-- A factory profile on a brand from before that guard (written here as the server would): still checked like a factory.
+insert into public.factory_profiles (org_id, legal_name)
+values ('d9170000-0000-0000-0000-0000000000b1', 'OrgType Brand Ltd');
 set local request.jwt.claims = '{"sub":"c9170000-0000-0000-0000-000000000001","role":"authenticated"}';
 set local role authenticated;
 
