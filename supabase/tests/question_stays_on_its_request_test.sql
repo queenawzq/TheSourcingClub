@@ -1,6 +1,6 @@
 -- ============================================================================
 -- A question stays on its request, and an answered sensitive question stays
--- sensitive (20261201100000, audit TSC-22). Prefix `pgtap-qstay-`, every
+-- sensitive (20261201950000, audit TSC-22). Prefix `pgtap-qstay-`, every
 -- count scoped to these fixtures.
 --
 -- The attack: a restricted member of Brand X (no Quote flow) who holds Quote

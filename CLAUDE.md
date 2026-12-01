@@ -616,7 +616,7 @@ the form behind it only saves.
   writable `rfq_id` let a vendor invite itself to another brand's private
   request and tech pack.
 - **A question stays on its request, and an answered sensitive question stays
-  sensitive** (`20261201100000`, audit TSC-22). `quote_answers_read` lets a
+  sensitive** (`20261201950000`, audit TSC-22). `quote_answers_read` lets a
   competing factory read an answer once its question is not sensitive and
   visible to it, so moving a question onto an open request and unmarking it
   published every factory's confidential answer. No question moves to another

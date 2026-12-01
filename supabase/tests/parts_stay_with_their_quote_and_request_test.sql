@@ -1,6 +1,6 @@
 -- ============================================================================
 -- A draft quote's parts and a request's tags stay with their company
--- (20261201100000, same mistake as audit TSC-22). Prefix `pgtap-pstay-`,
+-- (20261201950000, same mistake as audit TSC-22). Prefix `pgtap-pstay-`,
 -- every count scoped to these fixtures.
 --
 -- The attack: someone restricted in one company (no RFQ flow / Quote flow)
