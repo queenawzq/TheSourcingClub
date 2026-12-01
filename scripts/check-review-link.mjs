@@ -39,5 +39,18 @@ check("the review page is drawn only for a selected company", /screen === "Revie
   check("setOrgType uses them", /orgTypeRefusal\(result\.error\.message\)/.test(admin));
 }
 
+// After a switch, onboarding starts its new type's flow from the start, not at the old flow's step.
+{
+  const store = new Map();
+  globalThis.window = { localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) } };
+  const { readSaved } = await import("../src/app/onboarding/onboarding-step.js");
+  store.set("tscOnboardingStep:org-1", JSON.stringify({ step: 8, furthest: 8, kind: "factory" }));
+  check("a step saved in the factory flow is not resumed in the brand flow", readSaved("org-1", 10, "brand") === null);
+  check("and is resumed in the factory flow", readSaved("org-1", 11, "factory")?.step === 8);
+  store.set("tscOnboardingStep:org-2", JSON.stringify({ step: 3, furthest: 4 }));
+  check("a step saved before the type was recorded still resumes", readSaved("org-2", 10, "brand")?.step === 3);
+  delete globalThis.window;
+}
+
 if (failures) { console.error(`\ncheck:review-link: ${failures} failed`); process.exit(1); }
 console.log("check:review-link: ok");

@@ -296,7 +296,7 @@ console.log("brands (Nov 13)");
     // Staff may approve without signed terms: unsigned terms never lower the status or read as an issue.
     const unsigned = brandVerification({ checks: [["Business registration", "Missing", 0, ""], ["Company details", "Clear", 100, "Every profile field asked for is filled in."], ["Terms accepted", "Missing", 0, ""], ["Brand evidence", "Clear", 100, "4 files"]], timeZone: "UTC" });
     const ci = unsigned.groups[1];
-    check(P.scoreGroup(ci) === 100 && ci.verdict === "Details complete" && ci.checks.find((x) => x.key === "terms").weight === 0 && unsigned.facts.find((f) => f.key === "terms").value === "Not signed", `an unsigned brand with complete details: terms shown, not counted (${ci.verdict}, ${P.scoreGroup(ci)})`);
+    check(P.scoreGroup(ci) === 100 && ci.verdict === "Details complete" && ci.checks.find((x) => x.key === "terms").weight === 0 && ci.checks.find((x) => x.key === "terms").info === true && ci.checks.find((x) => x.key === "terms").score == null && unsigned.facts.find((f) => f.key === "terms").value === "Not signed" && !("ok" in unsigned.facts.find((f) => f.key === "terms")), `an unsigned brand with complete details: terms shown, not counted (${ci.verdict}, ${P.scoreGroup(ci)})`);
   }
   const c = of("nothing");
   check(P.standingFor(P.scoreOverall(c.groups), c.groups).word === "Issue identified" && c.groups[1].verdict === "Details missing: Legal name, Website" && c.facts.find((f) => f.key === "details").value === "Not filled in: Legal name, Website", `a brand with nothing is Issue identified (${c.groups[1].verdict})`);

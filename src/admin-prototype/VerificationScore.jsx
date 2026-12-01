@@ -917,7 +917,7 @@ function SubCheck({ check, groupKey, legalName, canReason: canReasonGiven, actio
           <span>{line}</span>
         </div>
         <div className="vr-sub-score">
-          <StandingPill score={check.unchecked ? null : check.score} />
+          {check.info ? null : <StandingPill score={check.unchecked ? null : check.score} />}
         </div>
         {hasBody ? <Chevron /> : <span aria-hidden="true" />}
       </div>

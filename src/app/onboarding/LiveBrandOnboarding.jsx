@@ -78,7 +78,7 @@ const REVIEW_STEP = 7;
 export default function LiveBrandOnboarding({ org, user, onComplete, onSignOut, initialStep = 0, review = null, signupUnfinished = false }) {
   // A brand still onboarding resumes at its saved step after a refresh, and
   // its dots reach every step it has been to (onboarding-step.js).
-  const [step, setStep, furthestStep] = useOnboardingStep(org.id, initialStep, { lastStep: LAST_STEP, resume: initialStep === 0 });
+  const [step, setStep, furthestStep] = useOnboardingStep(org.id, initialStep, { lastStep: LAST_STEP, resume: initialStep === 0, kind: "brand" });
   // True from "Update my profile" until the profile is sent back to staff.
   const [resubmitting, setResubmitting] = useState(false);
   const [reviewEditStep, setReviewEditStep] = useState(null);

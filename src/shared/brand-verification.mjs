@@ -71,8 +71,9 @@ function detailsCheck(row) {
 }
 
 function termsCheck(row, timeZone) {
-  const base = { key: "terms", label: "Terms", weight: 0 };
-  if (!row || row.result !== "Clear") return { ...base, score: BRAND_SCORES.terms.missing, verdict: "Not signed" };
+  // Information, never an issue: staff may approve without signed terms, so the row has no status pill.
+  const base = { key: "terms", label: "Terms", weight: 0, info: true };
+  if (!row || row.result !== "Clear") return { ...base, score: null, verdict: "Not signed" };
   const signed = /Signed "([^"]*)" on (\d{1,2} \w{3} \d{4})/.exec(row.detail);
   const words = [signed?.[1], day(signed?.[2], timeZone)].filter(Boolean).join(", ");
   return { ...base, score: BRAND_SCORES.terms.signed, verdict: words ? `Signed by ${words}` : "Signed", signedWords: words };
@@ -181,7 +182,7 @@ export function brandVerification({ checks, documents = [], submittedBy = null, 
   };
 
   const facts = [
-    terms.score ? { key: "terms", label: "Terms signed", value: terms.signedWords || "Signed", ok: true } : { key: "terms", label: "Terms signed", value: "Not signed", ok: false },
+    terms.score ? { key: "terms", label: "Terms signed", value: terms.signedWords || "Signed", ok: true } : { key: "terms", label: "Terms signed", value: "Not signed" },
     registration.missing
       ? { key: "registration", label: "Registration uploaded", value: "Not uploaded (optional)" }
       : { key: "registration", label: "Registration uploaded", value: registrationFiles[0]?.name ?? "Uploaded", ok: registration.score > 0 },

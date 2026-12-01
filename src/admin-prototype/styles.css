@@ -216,6 +216,14 @@
   grid-template-columns: 44px minmax(0, 1fr) 160px;
 }
 
+/* A row with no tags gives its name the tag column's room. */
+.admin-verification-row > .admin-entity-identity:not(:has(.admin-factory-tags .tag)) {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+.admin-verification-row > .admin-entity-identity:not(:has(.admin-factory-tags .tag)) > .admin-factory-tags {
+  display: none;
+}
+
 .admin-entity-identity > .admin-factory-tags {
   display: flex;
   flex-wrap: wrap;

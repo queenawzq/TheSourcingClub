@@ -1200,7 +1200,7 @@ function factsFrom({ input, reading, files, timeZone, country, licenceLabel }) {
     ? `${terms.signature} (account: ${terms.signedBy})` : terms?.signature || terms?.signedBy || "";
   facts.push(terms
     ? { key: "terms", label: "Terms signed", value: [signer, dayWords(terms.acceptedAt, timeZone)].filter(Boolean).join(", "), ok: true }
-    : { key: "terms", label: "Terms signed", value: "Not signed", ok: false });
+    : { key: "terms", label: "Terms signed", value: "Not signed" });
   facts.push(files.length
     ? { key: "registration", label: "Registration uploaded", value: files[0].name, ok: true }
     : { key: "registration", label: "Registration uploaded", value: "Not uploaded", ok: false });

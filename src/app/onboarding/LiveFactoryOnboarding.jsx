@@ -170,7 +170,7 @@ export default function LiveFactoryOnboarding({ org, user, onComplete, onSignOut
   const [step, setStep, furthestStep, forgetStepsAhead] = useOnboardingStep(
     org.id,
     askedForMore && initialStep >= initial.LAST_STEP ? initial.REVIEW_STEP : Math.min(initialStep, initial.LAST_STEP),
-    { lastStep: initial.LAST_STEP, resume: initialStep === 0 },
+    { lastStep: initial.LAST_STEP, resume: initialStep === 0, kind: "factory" },
   );
   // True while answering staff's request, until the profile is sent back.
   const [resubmitting, setResubmitting] = useState(askedForMore && initialStep >= initial.LAST_STEP);
