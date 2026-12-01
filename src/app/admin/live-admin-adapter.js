@@ -22,7 +22,7 @@
  * invisible to it, and the detail screens need the id to read the request:
  * the shortened ref on screen is not unique enough to look anything up by.
  */
-import { adminLevelInputs, adminRegistryStates, registryApprovalBlock, termsApprovalBlock } from "../../lib/domain/registration.js";
+import { adminLevelInputs, adminRegistryStates, registryApprovalBlock } from "../../lib/domain/registration.js";
 import { LEVEL_WORDS, computeLevels } from "../../shared/verification-levels.mjs";
 import { loadVerificationScore, scoreAvailable, updateVendorProfile, verificationActions, verificationFileUrl } from "./live-verification.js";
 import { reviewChanges } from "../../lib/domain/verification-score.js";
@@ -30,22 +30,18 @@ import { scoreOverall } from "../../admin-prototype/verification-scoring.js";
 import { brandVerification } from "../../shared/brand-verification.mjs";
 import { registrySourceLabel } from "../../shared/registration-number.mjs";
 import {
-  adjustCredits,
   listPayoutProviders,
   setPayoutProvider,
   claimReview,
-  companyCredits,
+  setOrgType,
   decideReview,
-  resendReviewEmails,
-  reviewEmailStatus,
   latestReviewAssists,
   orgDocuments,
   orgSubmission,
   overviewMetrics,
   purgeTestData,
   quoteQueue,
-  reviewAssist,
-  reviewAssistInput,
+  autoReview,
   rfqDetail,
   rfqQueue,
   runDailyJobs,
@@ -227,7 +223,11 @@ export async function withLevel(profile) {
 }
 
 export function toReviewProfile(row) {
-  const [status, tone] = REVIEW_LABEL[row.state] ?? ["Ready for review", "info"];
+  // Not finished signup: one status, the Users page's, until staff decline it
+  // (decided: it is under Declined like any other declined company).
+  const [status, tone] = row.signupFinished === false && row.state !== "declined"
+    ? ["Signup not finished", "warning"]
+    : REVIEW_LABEL[row.state] ?? ["Ready for review", "info"];
   const savedProductionTypes = row.productionTypes ?? [];
   const description = [row.name, row.intro].filter(Boolean).join(" ");
   const inferredProductionTypes = row.type === "factory" && !savedProductionTypes.length
@@ -250,6 +250,8 @@ export function toReviewProfile(row) {
       : row.vendorKind === "trading_company" ? "Trading company" : "Factory",
     location: row.location ?? "Location not given",
     submitted: ago(row.submittedAt),
+    submittedAt: row.submittedAt ?? null,
+    signupFinished: row.signupFinished !== false,
     status,
     tone,
     evidence: `${row.evidenceReceived} of ${row.evidenceExpected} received`,
@@ -427,14 +429,12 @@ export function createAdminAdapter({ user, signOut }) {
        * five states. Translating here rather than in the screen keeps the
        * decision buttons unchanged through the next merge.
        */
-      decideReview: (orgId, status, note, tier) => {
+      decideReview: (orgId, status, note, tier, expectedType) => {
         const decision = DECISION_STATE[status];
         if (!decision) throw new Error(`unknown review decision "${status}"`);
-        return decideReview(orgId, decision, note ?? null, null, tier ?? null);
+        return decideReview(orgId, decision, note ?? null, null, tier ?? null, expectedType ?? null);
       },
       suggestReviewRequest,
-      resendReviewEmails,
-      reviewEmailStatus,
       // The detail screens' data, read when one opens. The row is a queue
       // tuple; its named `rfqId` (a quote) or `id` (a request) says which.
       rfqDetail: (row) => rfqDetail(row.rfqId ?? row.id).then(toRfqDetail),
@@ -472,9 +472,8 @@ export function createAdminAdapter({ user, signOut }) {
        * none of these, so its screens draw none of it. Suggestions are text a
        * person reads, never a score; a draft only fills the note.
        */
-      reviewAssist,
+      autoReview,
       latestReviewAssists,
-      reviewAssistInput,
 
       /**
        * Why a vendor cannot be approved yet, or null: approving needs a
@@ -482,9 +481,6 @@ export function createAdminAdapter({ user, signOut }) {
        * database refuses it otherwise). Live only.
        */
       approvalBlock: registryApprovalBlock,
-
-      /** Why a brand or vendor cannot be approved yet: it has not signed the current terms. Live only. */
-      termsBlock: termsApprovalBlock,
 
       /**
        * The verification score card (Nov 12 design): the score in the shape
@@ -501,14 +497,9 @@ export function createAdminAdapter({ user, signOut }) {
        * website (Nov 26), and read who changed what.
        */
       updateCompanyProfile: updateVendorProfile,
+      setOrgType,
       reviewChanges,
 
-      /**
-       * A factory's credits on the review page, and the staff adjustment.
-       * Live only: the admin design draws no credits.
-       */
-      companyCredits,
-      adjustCredits,
 
       /**
        * PayPal and Wise per region, switched by staff in Settings. Live

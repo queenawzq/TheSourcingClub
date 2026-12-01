@@ -16,10 +16,12 @@ const KEY = "tscOnboardingStep:";
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
-function readSaved(orgId, lastStep) {
+export function readSaved(orgId, lastStep, kind) {
   try {
     const saved = JSON.parse(window.localStorage.getItem(KEY + orgId) ?? "null");
     if (!saved || !Number.isInteger(saved.step) || !Number.isInteger(saved.furthest)) return null;
+    // A step saved in the other type's flow (staff switched the company) means nothing in this one.
+    if (kind && saved.kind && saved.kind !== kind) return null;
     // Never resume onto the finish card: finishing is what publishes.
     const step = clamp(saved.step, 0, lastStep - 1);
     return { step, furthest: clamp(saved.furthest, step, lastStep - 1) };
@@ -39,13 +41,14 @@ export function forgetOnboardingStep(orgId) {
 /**
  * @param {string} orgId
  * @param {number} initialStep where this mount starts when nothing is saved
- * @param {{ lastStep: number, resume: boolean }} options `resume` is true for
- *   a company still onboarding, false for one sent back by staff.
+ * @param {{ lastStep: number, resume: boolean, kind?: string }} options `resume` is true for
+ *   a company still onboarding, false for one sent back by staff; `kind` is
+ *   the flow ("brand" or "factory"), saved with the step.
  * @returns {[number, (next: number | ((current: number) => number)) => void, number, () => void]}
  */
-export function useOnboardingStep(orgId, initialStep, { lastStep, resume }) {
+export function useOnboardingStep(orgId, initialStep, { lastStep, resume, kind = null }) {
   const [state, setState] = useState(() => {
-    const saved = resume ? readSaved(orgId, lastStep) : null;
+    const saved = resume ? readSaved(orgId, lastStep, kind) : null;
     return saved ?? { step: initialStep, furthest: initialStep };
   });
 
@@ -63,11 +66,11 @@ export function useOnboardingStep(orgId, initialStep, { lastStep, resume }) {
       return;
     }
     try {
-      window.localStorage.setItem(KEY + orgId, JSON.stringify(state));
+      window.localStorage.setItem(KEY + orgId, JSON.stringify(kind ? { ...state, kind } : state));
     } catch {
       // Storage blocked: the dots still work, a refresh starts again.
     }
-  }, [orgId, resume, lastStep, state]);
+  }, [orgId, resume, lastStep, state, kind]);
 
   /** The steps ahead no longer apply (the company type changed): only the current one counts as reached. */
   const forgetAhead = useCallback(() => {

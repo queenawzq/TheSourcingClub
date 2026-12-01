@@ -34,23 +34,18 @@ const ALLOWED_ABSENT = {
     "the mock has no storage; DocumentLink renders plain text without it",
   // AI help is live only: the design has none, and the prototype must render
   // exactly as drawn, so without these the review page draws no AI pieces.
-  "admin:reviewAssist:mock": "live only; the review page draws no AI help without it",
-  "admin:latestReviewAssists:mock": "live only; only called from the AI panel, which needs reviewAssist",
-  "admin:reviewAssistInput:mock": "live only; only called from the AI panel, which needs reviewAssist",
+  "admin:autoReview:mock": "live only; the review page runs no AI review without it",
+  "admin:latestReviewAssists:mock": "live only; only called with autoReview, to read what it stored",
   // Credits are not in the admin design (rule B: built live only, flagged).
-  "admin:companyCredits:mock": "live only; the review page draws no credits card without it",
   // The registry guard is live only: the prototype approves with no registry.
-  "admin:termsBlock:mock": "live only; the database refuses Approve without signed terms",
+  "admin:setOrgType:mock": "live only; the prototype has no database to switch a company's type in",
   "admin:approvalBlock:mock": "live only; without it Approve is never greyed for a missing registry check",
-  "admin:reviewEmailStatus:mock": "live only; the prototype has no email outbox, so the review page draws no email card without it",
-  "admin:resendReviewEmails:mock": "live only; only called from the email card, which needs reviewEmailStatus",
   "admin:verificationScore:mock": "live only; the prototype's profiles carry their own verification, so its card never reads one",
   "admin:verificationActions:mock": "live only; the prototype's card keeps its edits in its own state",
   "admin:verificationFileUrl:mock": "live only; the prototype's evidence is drawn, not stored",
   // Staff correcting a vendor's type and address (Nov 24): no design draws it.
   "admin:updateCompanyProfile:mock": "live only; Review details draws no Change type / Edit address without it",
   "admin:reviewChanges:mock": "live only; only called from Change type / Edit address, which needs updateCompanyProfile",
-  "admin:adjustCredits:mock": "live only; only called from the credits card, which needs companyCredits",
   // Clearing test data deletes real rows; the prototype has none to clear.
   "admin:testData:mock": "live test builds only; Settings draws no test-data card without it",
   // Payment providers are switched on the live database; the prototype has none.

@@ -27,6 +27,8 @@
     "check:levels": "node scripts/check-verification-levels.mjs",
     "check:quiet": "node scripts/check-quiet.mjs",
     "check:review-email": "node scripts/check-review-email.mjs",
+    "check:review-link": "node scripts/check-review-link.mjs",
+    "check:review-ai-run": "node scripts/check-review-ai-run.mjs",
     "check:dashboard": "node scripts/check-dashboard.mjs",
     "check:translation-label": "node scripts/check-translation-label.mjs",
     "check:schedule-draft": "node scripts/check-schedule-draft.mjs",

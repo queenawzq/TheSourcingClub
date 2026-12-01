@@ -6,8 +6,9 @@ import "../prototype/styles.css";
 import "../factory-prototype/styles.css";
 import "../shared/profile-shell.css";
 import "./styles.css";
-import { VerificationFacts, VerificationScoreCard } from "./VerificationScore.jsx";
+import { VerificationFacts, VerificationScoreCard, aiReviewFor } from "./VerificationScore.jsx";
 import { CompanyDetails, CompanyOverride } from "./CompanyOverride.jsx";
+import { requestedReviewProfile, reviewLinkGoesToQueue } from "./review-link.mjs";
 import { countryIn } from "../shared/company-address.mjs";
 import { verificationMockProfiles } from "./verification-mock.js";
 import { brandRequestGaps, brandVerification } from "../shared/brand-verification.mjs";
@@ -19,6 +20,31 @@ import { adminWorkspaceNav as adminNav } from "../app/admin/AdminWorkspaceShell.
 export const initialProfiles = [
   // Nov 12 review design (mock): one score card, details in each row's modal.
   ...verificationMockProfiles,
+  {
+    // Sent its registration, never finished signup: the "Signup not finished" tab.
+    id: "vendor-cavado",
+    initials: "FC",
+    name: "Fiação do Cávado",
+    entityType: "Factory",
+    location: "Barcelos, Portugal",
+    submitted: "2 days ago",
+    status: "Signup not finished",
+    tone: "warning",
+    signupFinished: false,
+    confidence: 58,
+    confidenceLabel: "Score",
+    completion: 70,
+    evidence: "1 of 1 received",
+    owner: "Unassigned",
+    risk: "Low",
+    summary: "Yarn spinning and knit fabric mill supplying cotton and linen blends.",
+    details: [["Year founded", "1998"], ["Team size", "85"], ["Website", "fiacaocavado.pt"], ["Typical MOQ", "500 kg / colour"]],
+    capabilities: ["Knits", "Yarn", "Cotton"],
+    checks: [
+      ["Registration document", "Review", 80, "Registration document uploaded."],
+      ["Business identity", "Review", 60, "Registered name to confirm against the document."]
+    ]
+  },
   {
     id: "vendor-atelier",
     initials: "AM",
@@ -217,7 +243,7 @@ function VerificationRow({ profile, onReview }) {
         <div>
           <strong>{profile.name}</strong>
           <small>{profile.entityType} · {profile.location}</small>
-          <small className="admin-entity-submitted">Submitted {profile.submitted}</small>
+          <small className="admin-entity-submitted">{profile.signupFinished === false ? "Updated" : "Submitted"} {profile.submitted}</small>
         </div>
         <div className="admin-factory-tags">
           {(profile.entityType === "Factory" || profile.entityType === "Trading company") && (
@@ -297,7 +323,7 @@ function RfqActivityCards({ rfqRows, quoteRows, onOpenRfq }) {
 }
 
 function Overview({ profiles, rfqRows, quoteRows, metrics, onReview, onNavigate, onOpenRfq, showNotifications = true }) {
-  const pending = profiles.filter((profile) => !["Approved", "Declined"].includes(profile.status));
+  const pending = profiles.filter((profile) => profile.signupFinished !== false && !["Approved", "Declined"].includes(profile.status));
   return (
     <main className="factory-dashboard-page admin-page">
       <div className="factory-dashboard-shell admin-shell">
@@ -339,10 +365,14 @@ function QueuePage({ kind, profiles, rfqRows, quoteRows, onReview, onOpenRfq, on
   const [searchTerm, setSearchTerm] = useState("");
   const isProfiles = kind === "Verification";
   const baseProfiles = profiles;
-  const verificationTabs = ["Active", "Approved", "Needs information", "Declined"];
+  const verificationTabs = ["Active", "Approved", "Needs information", "Declined", "Signup not finished"];
   const rfqTabs = ["All", "Open", "With quotes", "Needs attention", "Closed"];
   const quoteTabs = ["All", "Submitted", "Brand reviewing", "Needs attention", "Accepted", "Closed"];
-  const matchesVerificationTab = (profile, tab) => tab === "Active"
+  // A company that has not finished signup is under its own tab only, until
+  // staff decline it: then it is under Declined like any other.
+  const matchesVerificationTab = (profile, tab) => profile.signupFinished === false && profile.status !== "Declined"
+    ? tab === "Signup not finished"
+    : tab === "Active"
     ? !["Approved", "Needs information", "Declined"].includes(profile.status)
     : profile.status === tab;
   const normalizedSearch = searchTerm.trim().toLowerCase();
@@ -828,282 +858,52 @@ function EvidenceDetailModal({ profile, check, documents, onDocumentUrl, onClose
 
 /**
  * What an AI model suggests a reviewer look at. Live only: the prototype's
- * adapter has no `reviewAssist`, so nothing here is drawn there. Not in the
- * design; built from the design's panel and check rows.
+ * adapter has no `autoReview`, so nothing here runs there.
  *
- * Text, never a score (CLAUDE.md, Admin operations). Each suggestion shows
- * the evidence it rests on, quoted from the submission, and the server drops
- * any whose evidence is not there. It runs when staff ask, never by itself,
- * and the caption says what the model did and did not read.
+ * It runs by itself when the page opens, never blocking it: the page draws
+ * from the database at once, the rows of the sections show a small spinner
+ * while the review is read or run, and the findings fill into the sections.
+ * The server decides whether a run is needed (once per submission, one at a
+ * time, two failed tries at most); a failure shows nothing. Text, never a
+ * score (CLAUDE.md, Admin operations): each finding carries the evidence it
+ * rests on, and the server drops any whose evidence is not in the submission.
  */
-function AiSuggestionsPanel({ orgId }) {
+// `version` moves when what the review reads moves (the company's type, its submission, a staff check),
+// so the page asks again: the server runs once per change and otherwise answers with the stored result.
+function useAiSuggestions(orgId, enabled, version) {
   const actions = useActions();
-  const [state, setState] = useState({ status: "idle", result: null, message: "" });
-  const [input, setInput] = useState(null);
-  const [inputOpen, setInputOpen] = useState(false);
+  const [state, setState] = useState({ status: "idle", result: null });
 
   useEffect(() => {
+    setState({ status: "idle", result: null });
+    if (!enabled || !orgId) return undefined;
     let live = true;
-    setState({ status: "idle", result: null, message: "" });
-    setInput(null);
-    setInputOpen(false);
-    actions.latestReviewAssists?.(orgId)
-      .then((saved) => {
-        if (live && saved?.check) {
-          setState({ status: "done", result: { ...saved.check.output, model: saved.check.model, createdAt: saved.check.createdAt }, message: "" });
+    const read = () => actions.latestReviewAssists(orgId).catch(() => null);
+    const finish = (saved) => { if (live) setState({ status: "idle", result: saved?.check ? { ...saved.check.output, model: saved.check.model, createdAt: saved.check.createdAt } : null }); };
+    (async () => {
+      setState({ status: "loading", result: null });
+      let saved = await read();
+      if (!live) return;
+      if (saved?.check || saved?.run === "capped") { finish(saved); return; }
+      // One run at a time: a page that finds another's run waits for its stored result.
+      const outcome = await actions.autoReview(orgId).catch(() => ({ state: "failed" }));
+      if (!live) return;
+      if (outcome?.state === "busy") {
+        // Up to the server's lease (5 minutes), then whatever is stored.
+        for (let tries = 0; tries < 100 && live; tries += 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 3000));
+          saved = await read();
+          if (saved?.check || (saved && saved.run !== "running")) break;
         }
-      })
-      .catch(() => {});
-    return () => { live = false; };
-  }, [orgId]);
-
-  const ask = async () => {
-    setState((current) => ({ ...current, status: "asking", message: "" }));
-    try {
-      const result = await actions.reviewAssist("check", orgId);
-      if (!result.available) {
-        setState((current) => ({ ...current, status: current.result ? "done" : "idle", message: result.reason }));
+        finish(saved);
         return;
       }
-      if (result.input) setInput(result.input);
-      setState({ status: "done", result, message: "" });
-    } catch (error) {
-      setState((current) => ({ ...current, status: current.result ? "done" : "idle", message: error.message }));
-    }
-  };
+      finish(outcome?.state === "done" ? await read() : null);
+    })();
+    return () => { live = false; };
+  }, [orgId, enabled, version]);
 
-  const toggleInput = async () => {
-    if (!inputOpen && !input) {
-      try { setInput(await actions.reviewAssistInput(orgId)); } catch (error) { setState((current) => ({ ...current, message: error.message })); return; }
-    }
-    setInputOpen(!inputOpen);
-  };
-
-  const { result } = state;
-  const asked = result?.createdAt ? new Date(result.createdAt).toLocaleString("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
-
-  return (
-    <Panel
-      title="AI suggestions"
-      className="admin-assist-panel"
-    >
-      {state.message && <p className="admin-error" role="alert">{state.message}</p>}
-      {result && (
-        <>
-          <p className="admin-assist-meta">Asked {asked}{result.model ? ` · ${result.model}` : ""}{result.dropped ? ` · ${result.dropped} suggestion${result.dropped === 1 ? "" : "s"} left out: their evidence was not in the submission` : ""}</p>
-          {result.findings?.length ? (
-            <div className="admin-check-list">
-              {result.findings.map((finding, index) => (
-                <article className="admin-check-row admin-assist-row" key={`${finding.topic}-${index}`}>
-                  <div className="admin-check-copy">
-                    <strong>{finding.topic}</strong>
-                    <p>{finding.observation}</p>
-                    <span>Seen: “{finding.evidence}”</span>
-                    {finding.ask && <p className="admin-assist-ask">Could ask: {finding.ask}</p>}
-                  </div>
-                  <StatusPill tone="info">Suggestion</StatusPill>
-                </article>
-              ))}
-            </div>
-          ) : <p className="admin-assist-meta">Nothing stood out to the AI. That is not a check passed: review the evidence as usual.</p>}
-          {result.checked?.length ? <p className="admin-assist-meta">Looked at: {result.checked.join(", ")}</p> : null}
-        </>
-      )}
-      <div className="admin-assist-actions">
-        <button className="secondary-btn" type="button" onClick={ask} disabled={state.status === "asking"}>
-          {state.status === "asking" ? "Asking…" : result ? "Ask again" : "Ask AI for suggestions"}
-        </button>
-        <button className="admin-assist-link" type="button" onClick={toggleInput} aria-expanded={inputOpen}>{inputOpen ? "Hide what the AI reads" : "What the AI reads"}</button>
-      </div>
-      {inputOpen && input && <pre className="admin-assist-input">{JSON.stringify(input, null, 2)}</pre>}
-    </Panel>
-  );
-}
-
-const CREDIT_LINE = {
-  onboarding_grant: "Verified onboarding bonus",
-  referral_grant: "Referral bonus",
-  purchase: "Credit purchase",
-  admin_adjustment: "Adjusted by TSC",
-  quote_submission: "Quote sent",
-  refund: "Credit refund",
-};
-
-// Not in the admin design: a factory's credits and the staff adjustment,
-// drawn with the review page's own side card and modal classes. Live only.
-function CreditsCard({ orgId, refreshKey }) {
-  const actions = useActions();
-  const [credits, setCredits] = useState(null);
-  const [error, setError] = useState("");
-  const [open, setOpen] = useState(false);
-  const [direction, setDirection] = useState("add");
-  const [amount, setAmount] = useState("");
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  // A refusal belongs to the attempt it answers. Kept with the values that
-  // were sent, it shows only while the form still holds them: switching to
-  // "Add credits" or changing the amount is a different attempt, and a
-  // "you cannot remove 500" left under it would be about nothing on screen.
-  const [refusal, setRefusal] = useState(null);
-  const formError = refusal && refusal.direction === direction && refusal.amount === amount && refusal.reason === reason
-    ? refusal.message
-    : "";
-
-  const load = () => actions.companyCredits(orgId).then(setCredits).catch((failure) => setError(failure.message));
-  useEffect(() => { setCredits(null); setError(""); load(); }, [orgId, refreshKey]);
-
-  const close = () => { setOpen(false); setAmount(""); setReason(""); setRefusal(null); setDirection("add"); };
-  const units = Number.parseInt(amount, 10);
-  const valid = Number.isInteger(units) && units > 0 && reason.trim().length >= 5;
-  // Said under the form while Save is off, so staff are not left guessing why.
-  const missing = !(Number.isInteger(units) && units > 0)
-    ? "Enter a whole number of credits."
-    : reason.trim().length < 5
-      ? "Write a reason of at least 5 characters; the company sees it."
-      : "";
-  const save = async () => {
-    setBusy(true);
-    setRefusal(null);
-    const attempt = { direction, amount, reason };
-    try {
-      await actions.adjustCredits(orgId, direction === "add" ? units : -units, reason.trim());
-      close();
-      await load();
-    } catch (failure) {
-      const why = failure.message.replace(/^adjust the credits: /, "");
-      setRefusal({ ...attempt, message: `${why.charAt(0).toUpperCase()}${why.slice(1)}.` });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section className="factory-profile-card admin-review-meta admin-credits-card">
-      <h2>Credits</h2>
-      {error && <p className="admin-error" role="alert">{error}</p>}
-      {!credits && !error && <p className="admin-assist-meta">Loading credits…</p>}
-      {credits && (
-        <>
-          <ProfileDetailPair label="Balance" value={`${credits.balance.toLocaleString()} credits`} />
-          {credits.lines.length ? (
-            <ul className="admin-credits-lines">
-              {credits.lines.map((line) => (
-                <li key={line.id}>
-                  <span>{CREDIT_LINE[line.reason] || line.reason}{line.note ? ` · ${line.note}` : ""}</span>
-                  <strong>{line.delta > 0 ? "+" : "−"}{Math.abs(line.delta).toLocaleString()}</strong>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="admin-assist-meta">No credit activity yet.</p>}
-          <button className="secondary-btn" type="button" onClick={() => setOpen(true)}>Adjust credits</button>
-        </>
-      )}
-      {open && (
-        <div className="approve-fund-modal-layer" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && close()}>
-          <section className="approve-fund-modal admin-review-modal small" role="dialog" aria-modal="true" aria-labelledby="adjust-credits-title">
-            <button className="settings-drawer-close" type="button" aria-label="Close" onClick={close}><img src="/assets/prototype-icons/close.svg" alt="" /></button>
-            <header><div><span>Credits</span><h2 id="adjust-credits-title">Adjust credits</h2><p>{credits?.balance.toLocaleString()} credits now</p></div></header>
-            <p className="admin-assist-meta">The company sees the reason in its credit history and in its notifications.</p>
-            <div className="admin-request-options admin-credits-direction" role="radiogroup" aria-label="Add or remove">
-              {[["add", "Add credits"], ["remove", "Remove credits"]].map(([key, label]) => (
-                <label key={key}><input type="radio" name="credit-direction" aria-label={label} checked={direction === key} onChange={() => setDirection(key)} /> <span>{label}</span></label>
-              ))}
-            </div>
-            <label className="factory-onboarding-field"><span>Credits</span><input type="number" min="1" max="10000" step="1" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="50" /></label>
-            <label className="factory-onboarding-field"><span>Reason</span><textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="For example: Goodwill for a slow review" /></label>
-            {!formError && missing && (amount || reason) ? <p className="admin-assist-meta">{missing}</p> : null}
-            {formError && <p className="admin-error" role="alert">{formError}</p>}
-            <footer><button className="secondary-btn" type="button" onClick={close}>Cancel</button><button className="primary-btn" type="button" disabled={!valid || busy} onClick={save}>{busy ? "Saving…" : direction === "add" ? "Add credits" : "Remove credits"}</button></footer>
-          </section>
-        </div>
-      )}
-    </section>
-  );
-}
-
-// Live only (the prototype has no outbox): who the company's current review
-// email went to, and "Resend email" for one that failed or never went.
-const REVIEW_EMAIL_DECISION = {
-  approved: "approval",
-  needs_information: "request for more information",
-  declined: "decline",
-};
-const REVIEW_EMAIL_STATUS = {
-  sent: "Sent",
-  pending: "Waiting to send",
-  sending: "Sending",
-  failed: "Not sent",
-  unconfirmed: "Not confirmed",
-  skipped: "Not sent",
-};
-
-// `sending` is the decision being recorded and emailed elsewhere on the page.
-function ReviewEmailCard({ orgId, companyName, refreshKey, sending = false, onResent }) {
-  const actions = useActions();
-  const [status, setStatus] = useState(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState(null);
-
-  const load = () => actions.reviewEmailStatus(orgId)
-    .then((value) => { setStatus(value); setError(""); })
-    .catch(() => setError("The email status could not be read. Reload the page to try again."));
-  useEffect(() => { setStatus(null); setError(""); setNotice(null); load(); }, [orgId, refreshKey]);
-
-  const recipients = status?.recipients ?? [];
-  const canResend = Boolean(status?.current) && recipients.some((row) => ["failed", "unconfirmed", "pending"].includes(row.status));
-  const inFlight = busy || sending;
-  const resend = async () => {
-    if (busy) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await actions.resendReviewEmails(orgId);
-      setNotice(reviewEmailSentence(result, { company: companyName }));
-      onResent?.();
-      await load();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section className="factory-profile-card admin-review-meta admin-review-email-card">
-      <h2>Email to the company</h2>
-      {error && <p className="admin-error" role="alert">{error}</p>}
-      {!status && !error && <p className="admin-assist-meta">Loading…</p>}
-      {status && !recipients.length && <p className="admin-assist-meta">No review email has been sent to this company yet.</p>}
-      {status && recipients.length > 0 && (
-        <>
-          <p className="admin-assist-meta">
-            The {REVIEW_EMAIL_DECISION[status.decision] ?? "decision"}{status.current ? "" : " (no longer current)"}:
-          </p>
-          <ul className={`admin-review-email-lines${inFlight ? " is-sending" : ""}`}>
-            {recipients.map((row) => (
-              <li key={row.email}>
-                <span title={row.email}>{row.email}</span>
-                <strong className={`admin-review-email-status ${row.status}`}>
-                  {REVIEW_EMAIL_STATUS[row.status] ?? row.status}
-                  {row.status === "sent" && row.sent_at ? ` · ${new Date(row.sent_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : ""}
-                </strong>
-                {row.reason && row.status !== "sent" && <small>{row.reason.charAt(0).toUpperCase() + row.reason.slice(1)}.</small>}
-              </li>
-            ))}
-          </ul>
-          {status.note && (<>
-            <p className="admin-assist-meta">Message sent:</p>
-            <ReviewNote note={status.note} className="admin-assist-meta" />
-          </>)}
-        </>
-      )}
-      {status?.members_without_email > 0 && (
-        <p className="admin-assist-meta">{status.members_without_email === 1 ? "1 member has" : `${status.members_without_email} members have`} no email address and cannot be emailed.</p>
-      )}
-      {inFlight && <p className="admin-assist-meta" role="status">Sending the email…</p>}
-      {!inFlight && notice && <p className="admin-assist-meta" role="status">{notice}</p>}
-      {(canResend || inFlight) && <button className="secondary-btn" type="button" disabled={inFlight} onClick={resend}>{inFlight ? "Sending…" : "Resend email"}</button>}
-    </section>
-  );
+  return { state };
 }
 
 // What happened to a review email, from api/send-review-decision.js's outcome.
@@ -1202,7 +1002,6 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   const [declineNote, setDeclineNote] = useState("");
   const [fullProfileOpen, setFullProfileOpen] = useState(false);
   const [selectedCheck, setSelectedCheck] = useState(null);
-  // Live only: reviewAssist draws the AI suggestions panel below.
   const actions = useActions();
   const eligibility = submission?.trustEligibility ?? null;
   const isVendor = profile?.entityType === "Factory" || profile?.entityType === "Trading company";
@@ -1213,8 +1012,6 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   const [companyEdits, setCompanyEdits] = useState({});
   useEffect(() => { setCompanyEdits({}); }, [profile?.id]);
   const [approveBlock, setApproveBlock] = useState(null);
-  // Live only: Approve waits for the company's signed terms, brand or vendor.
-  const [termsBlock, setTermsBlock] = useState(null);
   const live = useLiveVerification(profile?.id, Boolean(isVendor && !profile?.verification && actions.verificationScore && profile?.id), () => {
     setRegistryChanged((n) => n + 1);
     onRegistryChange?.();
@@ -1233,15 +1030,12 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
     actions.approvalBlock(profile.id).then((reason) => { if (!cancelled) setApproveBlock(reason); }, () => {});
     return () => { cancelled = true; };
   }, [actions, isVendor, profile?.id, registryChanged]);
-  useEffect(() => {
-    setTermsBlock(null);
-    if (!actions.termsBlock || !profile?.id) return undefined;
-    let cancelled = false;
-    actions.termsBlock(profile.id).then((reason) => { if (!cancelled) setTermsBlock(reason); }, () => {});
-    return () => { cancelled = true; };
-  }, [actions, profile?.id]);
   // One reason for the registry block, the pop-up's (fix round, Nov 24): the score's words, once it is read.
-  const approveBlocks = [live?.data ? live.data.approvalBlock : approveBlock, termsBlock].filter(Boolean);
+  // Live only: the AI's suggestions sit in the section each is about .
+  const ai = useAiSuggestions(profile?.id, Boolean(actions.autoReview), `${profile?.entityType}|${profile?.submittedAt ?? ""}|${registryChanged}`);
+  const aiGroups = (verification?.groups ?? []).map((group) => group.key).join();
+  const aiReview = useMemo(() => (actions.autoReview ? aiReviewFor(ai.state.result?.findings, ai.state.status === "loading", aiGroups ? aiGroups.split(",") : null) : null), [actions.autoReview, ai.state, aiGroups]);
+  const approveBlocks = [live?.data ? live.data.approvalBlock : approveBlock].filter(Boolean);
   // The address the company typed, from the Address block (Nov 25: no longer a line in Review details).
   const saveCompanyField = async (change) => {
     const outcome = await actions.updateCompanyProfile(profile.id, change);
@@ -1264,12 +1058,22 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   // The company's type follows staff's Factory or trader answer (Nov 26).
   const currentKind = companyEdits.vendorKind ?? (profile?.entityType === "Trading company" ? "trading_company" : "manufacturer");
   const onVendorKind = isVendor && actions.updateCompanyProfile ? async (vendorKind) => { if (vendorKind !== currentKind) await saveCompanyField({ vendorKind }); } : null;
+  // Live only, staff only, and only until the company is approved (the database refuses it after).
+  const onAccountType = actions.setOrgType && profile?.status !== "Approved" ? async (type) => {
+    await actions.setOrgType(profile.id, type);
+    // Shown at once, as the other Edit details fields are, until the queue is read again.
+    setCompanyEdits((current) => ({ ...current, accountType: type }));
+    setRegistryChanged((n) => n + 1);
+    onRegistryChange?.();
+  } : null;
   const companyPanel = actions.updateCompanyProfile ? ({ groups: windowGroups, actions: windowActions }) => {
     const addressCheck = (windowGroups ?? []).flatMap((group) => group.checks ?? []).find((check) => check.edit) ?? null;
     return (
       <CompanyDetails
         values={companyValues}
         address={isVendor && addressCheck ? addressCheck.edit : null}
+        accountType={onAccountType ? (companyEdits.accountType ?? (isVendor ? "factory" : "brand")) : null}
+        onAccountType={onAccountType}
         onSave={saveCompanyField}
         onAddressSaved={windowActions?.addressSaved ?? null}
       />
@@ -1298,9 +1102,12 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   // A brand is asked from its checks as before (details, terms, images), never for its optional registration.
   const requestGaps = brandScore ? brandRequestGaps(profile.checks, documents ?? [])
     : showsScore
-    ? (verification?.groups ?? []).flatMap((group) => (group.checks ?? [])
+    ? [...(verification?.groups ?? []).flatMap((group) => (group.checks ?? [])
       .filter((check) => check.score == null || check.score < 75)
-      .map((check) => ({ label: check.label, result: check.verdict, detail: group.label })))
+      .map((check) => ({ label: check.label, result: check.verdict, detail: group.label }))),
+      // The score card has no row for blank profile fields; the stored check names them ("Not filled in: MOQ, website.").
+      ...(profile.checks ?? []).filter(([label, result]) => label === "Company details" && !["Verified", "Clear"].includes(result))
+        .map(([label, result, , detail]) => ({ label, result, detail }))]
     : (profile.checks ?? [])
       .filter(([, result]) => !["Verified", "Clear"].includes(result))
       .map(([label, result, , detail]) => ({ label, result, detail }));
@@ -1314,6 +1121,7 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
         companyName: profile.name,
         entityType: profile.entityType,
         gaps: requestGaps,
+        reader: { countryCode: submission?.profile?.country_code, locales: (submission?.members ?? []).map((member) => member.locale) },
       });
       if (result?.message) {
         setRequestNote(result.message);
@@ -1334,13 +1142,13 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
       <div className="admin-review-shell">
         <button className="admin-back-link" type="button" onClick={onBack}>‹ Back to verification queue</button>
         <header className="admin-review-header">
-          <div className="admin-entity-identity large"><span>{profile.initials}</span><div><small>{profile.entityType} profile</small><h1>{companyValues.companyName}</h1><p>{profile.location === "Location not given" && savedAddress ? savedAddress : profile.location} · Submitted {profile.submitted}</p></div></div>
+          <div className="admin-entity-identity large"><span>{profile.initials}</span><div><small>{profile.entityType} profile</small><h1>{companyValues.companyName}</h1><p>{profile.location === "Location not given" && savedAddress ? savedAddress : profile.location} · {profile.signupFinished === false ? "Updated" : "Submitted"} {profile.submitted}</p></div></div>
           <StatusPill tone={profile.tone}>{profile.status}</StatusPill>
         </header>
 
         <div className="admin-review-layout">
           <div className="admin-review-main">
-            {profile.verification && <VerificationScoreCard key={profile.id} profile={profile} companyPanel={companyPanel} onVendorKind={onVendorKind} />}
+            {profile.verification && <VerificationScoreCard key={profile.id} profile={profile} aiSummary={false} companyPanel={companyPanel} onVendorKind={onVendorKind} />}
             {live && (
               <VerificationScoreCard
                 key={profile.id}
@@ -1350,11 +1158,13 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
                 onRetry={live.reload}
                 actions={live.actions}
                 fileUrl={live.fileUrl}
+                aiReview={aiReview}
+                aiSummary={false}
                 companyPanel={companyPanel}
                 onVendorKind={onVendorKind}
               />
             )}
-            {brandScore && <VerificationScoreCard key={profile.id} verification={brandScore} actions={NO_SCORE_ACTIONS} fileUrl={actions.verificationFileUrl} companyPanel={companyPanel} />}
+            {brandScore && <VerificationScoreCard key={profile.id} verification={brandScore} aiReview={aiReview} aiSummary={false} actions={NO_SCORE_ACTIONS} fileUrl={actions.verificationFileUrl} companyPanel={companyPanel} />}
             <Panel title="Profile summary" subtitle={profile.summary} action="View full submission" onAction={() => setFullProfileOpen(true)}>
               <div className="admin-detail-grid">{profile.details.map(([label, value]) => <ProfileDetailPair label={label} value={value} key={label} />)}</div>
               {profile.capabilityGroups?.length ? (
@@ -1417,7 +1227,6 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
             ) : null}
             {/* Live only: the official-registry checks for a vendor. */}
             {registryPanel && !showsScore && profile.entityType !== "Brand" && <Panel title="Official registry" className="admin-registry-panel">{registryPanel(profile, { onChange: () => { setRegistryChanged((n) => n + 1); onRegistryChange?.(); } })}</Panel>}
-            {actions.reviewAssist && <AiSuggestionsPanel orgId={profile.id} />}
           </div>
           <aside className="admin-review-side">
             {profile.confidence != null && !showsScore && <ConfidenceCard score={profile.confidence} />}
@@ -1495,7 +1304,7 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
               <button className="primary-btn" type="button" disabled={deciding || approveBlocks.length > 0} title={approveBlocks.join("\n") || undefined} onClick={() => {
                 // Staff's edits stay while they reopen it; another company starts from its own suggestion
                 // (chosen again once the submission, with the country and languages, has loaded).
-                if (approveNoteFor !== profile.id) { setApproveNote(suggestedApprovalMessage(profile.entityType, { countryCode: submission?.profile?.country_code, locales: (submission?.members ?? []).map((member) => member.locale) })); setApproveNoteFor(submission ? profile.id : null); }
+                if (approveNoteFor !== profile.id) { setApproveNote(suggestedApprovalMessage(profile.entityType, { companyName: profile.name, countryCode: submission?.profile?.country_code, locales: (submission?.members ?? []).map((member) => member.locale) })); setApproveNoteFor(submission ? profile.id : null); }
                 setApproveOpen(true);
               }}>
                 {approveLabel}
@@ -1506,8 +1315,6 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
               <button className="admin-decline-button" type="button" onClick={() => setDeclineOpen(true)}>Decline profile</button>
               {onDeleteCompany && <button className="admin-delete-factory-button" type="button" disabled={deciding} onClick={() => { setDeleteName(""); setDeleteError(""); setDeleteOpen(true); }}>Delete {deleteLabel}</button>}
             </section>
-            {actions.companyCredits && profile.entityType !== "Brand" && <CreditsCard orgId={profile.id} refreshKey={profile.status} />}
-            {actions.reviewEmailStatus && <ReviewEmailCard orgId={profile.id} companyName={profile.name} refreshKey={`${profile.status}-${emailRefresh}`} sending={deciding} />}
           </aside>
         </div>
       </div>
@@ -2222,7 +2029,8 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
 
   const query = new URLSearchParams(window.location.search);
   const requested = query.get("screen") || "overview";
-  const requestedProfile = profiles.find((profile) => profile.id === query.get("profile")) || profiles[0];
+  // A link that names a company opens that company or none, never the first row of the queue.
+  const requestedProfile = requestedReviewProfile(query.get("profile"), profiles);
   const requestedRfq = rfqList.find((rfq) => rfq[0] === query.get("rfq")) || rfqList[0];
   const requestedQuote = quoteList.find((quote) => quote[0] === query.get("quote")) || quoteList.find((quote) => quote[3] === requestedRfq?.[0]) || quoteList[0];
   const screenLabel = { overview: "Overview", rfqs: "RFQs", quotes: "Quotes", users: "Users", brands: "Verification", vendors: "Verification", verification: "Verification", review: "Review", "rfq-detail": "RFQ detail", "quote-detail": "Quote detail", settings: "Settings" }[requested] || "Overview";
@@ -2251,8 +2059,12 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
   // the link, not the first row: the URL still names the company (or request,
   // or quote) the link was for until something is selected.
   useEffect(() => {
-    if (!selectedProfile && profiles.length) setSelectedProfile(requestedProfile);
+    if (!selectedProfile && requestedProfile) setSelectedProfile(requestedProfile);
   }, [profiles, selectedProfile]);
+  // A review link for a company that is in no queue tab (deleted, or never sent anything) goes to the queue, not to another company.
+  useEffect(() => {
+    if (reviewLinkGoesToQueue({ screen, selected: selectedProfile, profileParam: new URLSearchParams(window.location.search).get("profile"), profiles, queueRead: !queueLoading && Boolean(queue) })) setScreen("Verification");
+  }, [screen, selectedProfile, queueLoading, queue]);
   // The selected company is a copy of its queue row. When the queue is
   // re-read (after a decision), the copy is replaced by the fresh row, or the
   // summary keeps the note, status and decision date it opened with.
@@ -2367,9 +2179,11 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
     const badgeOnly = status === "Approved" && selectedProfile?.id === id && selectedProfile.status === "Approved";
     let result;
     try {
-      result = await actions.decideReview?.(id, status, note, tier);
+      // The type the page shows, so a company switched meanwhile by another staff member is refused.
+      const shown = selectedProfile?.id === id ? (selectedProfile.entityType === "Brand" ? "brand" : "factory") : null;
+      result = await actions.decideReview?.(id, status, note, tier, shown);
     } catch (error) {
-      setToast(error.message || "That decision could not be recorded");
+      setToast(/type changed/.test(error.message ?? "") ? "This company's account type was changed. Refresh the page to review the latest details." : error.message || "That decision could not be recorded");
       window.setTimeout(() => setToast(""), 4000);
       return false;
     } finally {
@@ -2470,7 +2284,7 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
       {screen === "Overview" && <Overview profiles={profiles} rfqRows={rfqList} quoteRows={quoteList} metrics={metrics} onReview={openReview} onNavigate={navigate} onOpenRfq={openRfq} showNotifications={showNotifications} />}
       {["RFQs", "Quotes", "Verification"].includes(screen) && <QueuePage matchingPanel={matchingPanel} kind={screen} profiles={profiles} rfqRows={rfqList} quoteRows={quoteList} onReview={openReview} onOpenRfq={openRfq} onOpenQuote={openQuote} />}
       {screen === "Users" && <UsersPage users={users} onToggleStatus={toggleUserStatus} />}
-      {screen === "Review" && <VerificationDetail profile={selectedProfile} submission={reviewSubmission} documents={reviewDocuments} onDocumentUrl={actions.documentUrl} onBack={() => navigate(reviewBack)} onDecision={decide} onSuggestRequest={actions.suggestReviewRequest} onDeleteFactory={deleteFactoryProfile} onDeleteBrand={deleteBrandProfile} deciding={deciding} emailRefresh={emailRefresh} registryPanel={registryPanel} onRegistryChange={registryPanel || actions.verificationScore ? reloadQueue : null} />}
+      {screen === "Review" && selectedProfile && <VerificationDetail profile={selectedProfile} submission={reviewSubmission} documents={reviewDocuments} onDocumentUrl={actions.documentUrl} onBack={() => navigate(reviewBack)} onDecision={decide} onSuggestRequest={actions.suggestReviewRequest} onDeleteFactory={deleteFactoryProfile} onDeleteBrand={deleteBrandProfile} deciding={deciding} emailRefresh={emailRefresh} registryPanel={registryPanel} onRegistryChange={registryPanel || actions.verificationScore ? reloadQueue : null} />}
       {screen === "RFQ detail" && <AdminRfqDetail rfq={selectedRfq} backLabel={rfqBack} onBack={() => navigate(rfqBack)} onOpenQuote={openQuote} quoteRows={quoteList} detail={shownDetail} />}
       {screen === "Quote detail" && <AdminQuoteDetail quote={selectedQuote} rfq={selectedRfq} onBack={() => navigate(quoteBack)} detail={shownDetail} backLabel={quoteBack} />}
       {screen === "Settings" && <SettingsPage user={viewer.user} account={currentAdmin} onSignOut={actions.signOut} testEmailsIntro={testEmailsIntro} testEmailsUnavailable={testEmailsUnavailable} validateThresholds={validateThresholds} />}

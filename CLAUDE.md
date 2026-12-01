@@ -254,7 +254,7 @@ npm run seed:demo     # demo companies with fixed logins; run again to reset the
 
 Put the local URL and publishable key in `.env.local` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; `app.html` shows a setup message rather than crashing when they are absent.
 
-**Demo data.** `npm run seed:demo` (`scripts/seed-demo.mjs`) fills the database with demo companies, requests, quotes and orders behind fixed logins, all with the password `demo password 8`: `demo-brand@example.com`, `demo-brand-member@example.com` (Demo Brand, Approve samples only), `demo-factory@example.com`, `demo-factory-member@example.com` (Demo Factory, Add update only), `demo-factory-two@example.com` (a competing quote), `demo-factory-new@example.com` (waiting for verification), `demo-brand-new@example.com` (a brand with nothing yet, so its dashboard recommends factories), `demo-brand-two@example.com` (Maple Row Studio: five open requests and nothing paid, so Browse RFQs' filters have requests to tell apart), `demo-trading@example.com` (a trading company, paid by Payoneer), `demo-lakeside@example.net` (a factory on another email domain: inviting it shows "already has an account", since every other login shares `example.com` and the guard refuses a company's own domain first), `demo-switcher@example.com` (one person in Demo Brand, Fresh Thread Studio and Demo Factory, to switch between their dashboards) and `demo-admin@example.com` (platform admin, `/admin.html`). Each run deletes the demo companies and every order one of them is part of, then builds them again, so running it again is the reset. It only targets a local stack unless given `--remote` with `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_KEY` for a test database, and it refuses the production project. A PR that adds a state a tester needs to see adds it here. **A scenario that needs an account of its own** (a role or company state none of the logins has) adds the login to `src/shared/demo-logins.mjs` and its setup to the seed; the seed stops if a listed login has no setup. `demo-factory-zh@example.com` is a verified factory whose whole profile is in Chinese (the brand reads it translated), quoting on Brand two's "Organic baby rompers"; `npm run seed:demo:zh-factory` (`-- --remote` for a test database) adds just that company to a database already seeded, touching no other, and does nothing if it is already there. That list is also what the test sites' one-click sign-in shows: on test builds only (the dev server, PR previews and the qa site: `__DEMO_SIGN_IN__` in `vite.config.js`), the sign-in screens offer a button per login (`src/shared/DemoSignIn.jsx`). A production build leaves that code and the list out, and the buttons hide themselves when connected to the production database.
+**Demo data.** `npm run seed:demo` (`scripts/seed-demo.mjs`) fills the database with demo companies, requests, quotes and orders behind fixed logins, all with the password `demo password 8`: `demo-brand@example.com`, `demo-brand-member@example.com` (Demo Brand, Approve samples only), `demo-factory@example.com`, `demo-factory-member@example.com` (Demo Factory, Add update only), `demo-factory-two@example.com` (a competing quote), `demo-factory-new@example.com` (waiting for verification), `demo-factory-unsigned@example.com` and `demo-brand-unsigned@example.com` (finished signup, never signed the terms, waiting for review), `demo-brand-new@example.com` (a brand with nothing yet, so its dashboard recommends factories), `demo-brand-two@example.com` (Maple Row Studio: five open requests and nothing paid, so Browse RFQs' filters have requests to tell apart), `demo-trading@example.com` (a trading company, paid by Payoneer), `demo-lakeside@example.net` (a factory on another email domain: inviting it shows "already has an account", since every other login shares `example.com` and the guard refuses a company's own domain first), `demo-switcher@example.com` (one person in Demo Brand, Fresh Thread Studio and Demo Factory, to switch between their dashboards) and `demo-admin@example.com` (platform admin, `/admin.html`). Each run deletes the demo companies and every order one of them is part of, then builds them again, so running it again is the reset. It only targets a local stack unless given `--remote` with `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_KEY` for a test database, and it refuses the production project. A PR that adds a state a tester needs to see adds it here. **A scenario that needs an account of its own** (a role or company state none of the logins has) adds the login to `src/shared/demo-logins.mjs` and its setup to the seed; the seed stops if a listed login has no setup. `demo-factory-zh@example.com` is a verified factory whose whole profile is in Chinese (the brand reads it translated), quoting on Brand two's "Organic baby rompers"; `npm run seed:demo:zh-factory` (`-- --remote` for a test database) adds just that company to a database already seeded, touching no other, and does nothing if it is already there. That list is also what the test sites' one-click sign-in shows: on test builds only (the dev server, PR previews and the qa site: `__DEMO_SIGN_IN__` in `vite.config.js`), the sign-in screens offer a button per login (`src/shared/DemoSignIn.jsx`). A production build leaves that code and the list out, and the buttons hide themselves when connected to the production database.
 
 **PR previews get their own database.** Supabase branching (GitHub integration, "Supabase changes only") creates a database branch when a PR that changes `supabase/` is opened, runs its migrations and `seed.sql`, and writes the branch's details into Vercel for that PR's preview. It deletes the branch when the PR is merged or closed. It writes its own variable names, so on a Vercel **preview** build only:
 - `vite.config.js` bakes `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` into `__PREVIEW_SUPABASE__`, which `src/lib/supabase.js` prefers;
@@ -468,6 +468,14 @@ a company-level verdict and a file-level one cannot contradict each other.
   Queena, Nov 7); reveals of an account number are still recorded. A Wise or
   PayPal payout underway sits under Processing, which names each row's
   provider.
+- **A company that has not finished signup is reviewable** (`20261127200000`)
+  once it has sent a registration document: the queue's last tab, "Signup not
+  finished" (the Users page's status), never Active. Staff may ask for more or
+  decline or approve (`20261129100000`: no terms rule; approving also finishes
+  its signup and publishes a factory, and sends no "profile submitted" email). `admin_verification_queue()` still
+  returns finished companies only, so the overview's figures leave these out;
+  the screen reads `admin_verification_queue_all()`. Signing the terms at the
+  end of signup also sends the profile back when staff had asked for more.
 - **Signing up never makes anyone staff** (`20261124700000`). "Confirm email"
   is off, so a new account's address proves nothing: the old allowlist
   (`admin_emails`) made whoever registered a listed address first an admin.
@@ -499,9 +507,10 @@ a company-level verdict and a file-level one cannot contradict each other.
   set up, key refused, out of credits, busy, model unavailable, timed out),
   never one "try again". What staff were shown is kept in staff-only
   `org_review_assists`. Both routes use `OPENROUTER_REVIEW_MODEL` ?? Haiku
-  5.5 with an 8 s budget (Opus took 12). The check asks for at most five short
-  findings and caps the answer at 1,000 tokens, because the old long answer
-  ran 5-8.5 s; the note turns Haiku's thinking off, which otherwise spent its
+  5.5 with an 8 s budget (Opus took 12). The check asks for at most four findings,
+  each one line of about 12 words (the section window shows that line only,
+  cut at 120 characters), and caps the answer at 700 tokens, because the old
+  long answer ran 5-8.5 s; the note turns Haiku's thinking off, which otherwise spent its
   350 tokens. OpenRouter sends headers at once and the body when the answer
   is done, so the timeout usually fires while reading the body: read it
   inside the `try`, or a timeout is reported as an unreadable answer.
@@ -675,8 +684,14 @@ hand-written line.
   earns 500 (`referral_grant`). **Brand invites earn nothing yet**: the $50
   brand discount is not decided.
 - **Staff adjust credits** with `admin_adjust_credits` (factories only, a
-  reason the company sees, never below zero), from a live-only card on the
-  admin review page.
+  reason the company sees, never below zero). No screen calls it: the review
+  page's Credits card was removed (Nov 27), since every grant and charge is
+  automatic. The rare fix (an invite that did not link because the factory
+  signed up with another address, a goodwill refund) is a developer running
+  `select admin_adjust_credits('<org id>', <+/-credits>, '<reason>');` as
+  staff, which keeps the reason, the ledger line and the company's notice.
+  On a real database never insert into `credit_ledger` by hand (only test
+  setup does, as e2e's invite run).
 - The factory's Payments → Credits tab (`/payout?tab=credits`) reads the
   ledger through `creditHistory()`, with invites still waiting shown as
   Pending.

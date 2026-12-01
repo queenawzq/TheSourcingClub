@@ -1,4 +1,5 @@
 import ReviewNote from "../../shared/ReviewNote.jsx";
+import { noteOnScreen } from "../../shared/review-email-templates.mjs";
 
 const TITLE = { en: "What we asked for", zh: "我们需要的信息" };
 
@@ -11,7 +12,7 @@ export default function ReviewRequestPanel({ note, language = "en" }) {
   return (
     <aside className="tsc-review-request" aria-label={TITLE[language] ?? TITLE.en}>
       <strong>{TITLE[language] ?? TITLE.en}</strong>
-      <ReviewNote note={note} />
+      <ReviewNote note={noteOnScreen(note)} />
     </aside>
   );
 }

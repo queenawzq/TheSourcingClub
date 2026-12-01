@@ -94,6 +94,7 @@ const factory = await demoUser(LOGINS.factory);
 const secondFactory = await demoUser(LOGINS.secondFactory);
 const pendingBrand = await demoUser(LOGINS.pendingBrand);
 const unsignedBrand = await demoUser(LOGINS.unsignedBrand);
+const unsignedFactory = await demoUser(LOGINS.unsignedFactory);
 const newFactory = await demoUser(LOGINS.newFactory);
 const returnedFactory = await demoUser(LOGINS.returnedFactory);
 const turkeyFactory = await demoUser(LOGINS.turkeyFactory);
@@ -124,7 +125,7 @@ const COUNTRY_CASES = {
   verifyHk: { name: "Kowloon Bay Garments", email: "demo-verify-hk@example.com" },
 };
 for (const [key, login] of Object.entries(COUNTRY_CASES)) callUsers[key] = await demoUser(login);
-const demoUsers = { ...callUsers, switcher, brand, brandMember, factory, factoryMember, secondFactory, pendingBrand, unsignedBrand, newFactory, returnedFactory, turkeyFactory, newBrand, secondBrand, tradingCompany, otherDomainFactory, chinaNewFactory, zhFactory, admin: adminUser };
+const demoUsers = { ...callUsers, switcher, brand, brandMember, factory, factoryMember, secondFactory, pendingBrand, unsignedBrand, unsignedFactory, newFactory, returnedFactory, turkeyFactory, newBrand, secondBrand, tradingCompany, otherDomainFactory, chinaNewFactory, zhFactory, admin: adminUser };
 // Every login in the shared list gets a sign-in button on the test sites, so
 // one with no setup here would be a button that fails.
 const unseeded = Object.keys(LOGINS).filter((key) => !demoUsers[key]);
@@ -463,6 +464,24 @@ must(await admin.from("brand_profiles").upsert({
   onboarding_completed_at: new Date().toISOString(),
   verification_status: "pending",
 }), "unsigned brand profile");
+
+// A factory that finished signup and never signed, waiting for review. Staff may approve it;
+// approving also finishes nothing here (it already finished). The signing pass leaves it out.
+const unsignedFactoryOrg = must(await unsignedFactory.client.rpc("create_org", { org_name: LOGINS.unsignedFactory.name, org_kind: "factory" }), "create unsigned factory org");
+must(await admin.from("factory_profiles").upsert({
+  org_id: unsignedFactoryOrg.id,
+  legal_name: "Calder Valley Mills Ltd",
+  country_code: "GB",
+  location: "Huddersfield, UK",
+  founded_year: 2009,
+  employee_count: 40,
+  moq: 200,
+  typical_lead_days: 35,
+  intro: "Woven shirting and outerwear fabrics, cut and sewn in West Yorkshire.",
+  onboarding_completed_at: new Date().toISOString(),
+  verification_status: "pending",
+  published_at: new Date().toISOString(),
+}), "unsigned factory profile");
 
 // A factory waiting for a decision, for the same finish-card check.
 const newFactoryOrg = must(await newFactory.client.rpc("create_org", { org_name: LOGINS.newFactory.name, org_kind: "factory" }), "create new factory org");
@@ -1793,7 +1812,7 @@ console.log("signed terms");
   const northgateSigner = await demoUser({ email: "demo-northgate-former-owner@example.com", name: "Northgate Goods (former owner)" });
   const northgate = must(await admin.from("orgs").select("id").eq("slug", "demo-no-contact").single(), "Northgate Goods");
   const seededMembers = must(await admin.from("org_members").select("org_id, user_id, role, created_at").in("user_id", demoUserIds).order("created_at"), "seeded companies");
-  const orgIds = [...new Set([...seededMembers.map((member) => member.org_id), northgate.id])].filter((id) => id !== unsignedBrandOrg.id);
+  const orgIds = [...new Set([...seededMembers.map((member) => member.org_id), northgate.id])].filter((id) => id !== unsignedBrandOrg.id && id !== unsignedFactoryOrg.id);
   const orgs = must(await admin.from("orgs").select("id, type, name").in("id", orgIds), "seeded company kinds");
   const finishedFactories = must(await admin.from("factory_profiles").select("org_id, vendor_kind").in("org_id", orgIds).not("onboarding_completed_at", "is", null), "finished factories");
   const finishedBrands = must(await admin.from("brand_profiles").select("org_id").in("org_id", orgIds).not("onboarding_completed_at", "is", null), "finished brands");
@@ -1815,6 +1834,7 @@ console.log("signed terms");
   // A company signed already (the verification cases) keeps its signature.
   must(await admin.from("terms_acceptances").upsert(rows, { onConflict: "org_id,terms_version", ignoreDuplicates: true }), "sign the terms");
   console.log(`  ${rows.length} companies signed; ${LOGINS.unsignedBrand.name} left unsigned`);
+
 }
 
 // A bell reading 79 says the seed was busy, not that anything needs looking at.
@@ -1874,7 +1894,8 @@ done. Every login uses the password "${PASSWORD}".
   factory member  ${LOGINS.factoryMember.email}   (Demo Factory, Add update only)
   second factory  ${LOGINS.secondFactory.email}   (a competing quote)
   pending brand   ${LOGINS.pendingBrand.email}   (waiting for verification)
-  unsigned brand  ${LOGINS.unsignedBrand.email}   (waiting for verification, terms not signed: Approve waits)
+  unsigned brand  ${LOGINS.unsignedBrand.email}   (waiting for verification, terms not signed)
+  unsigned factory ${LOGINS.unsignedFactory.email}   (waiting for verification, terms not signed)
   new factory     ${LOGINS.newFactory.email}   (waiting for verification)
   returned factory ${LOGINS.returnedFactory.email}   (asked for more information, a long note)
   Turkish factory ${LOGINS.turkeyFactory.email}   (waiting for review, VKN, nothing checked)

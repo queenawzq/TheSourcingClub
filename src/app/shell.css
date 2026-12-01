@@ -798,6 +798,12 @@ body {
   line-height: 24px;
 }
 .tsc-review-note li { font-size: inherit; line-height: inherit; color: inherit; }
+/* The design centres its one intro line; a note's lines (a greeting, a sign-off)
+   start at the note's left edge like its paragraphs, and the button keeps its gap. */
+.brand-onboarding-complete .tsc-review-note p,
+.factory-onboarding-complete .tsc-review-note p { max-width: none; justify-self: stretch; }
+.brand-onboarding-complete .tsc-review-note,
+.factory-onboarding-complete .tsc-review-note { margin-bottom: 24px; }
 
 /* The factory's registration number is already another company's on TSC
    (verification v2): one line under the field, never a refusal. */

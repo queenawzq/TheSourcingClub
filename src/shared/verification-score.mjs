@@ -145,9 +145,9 @@ export function redCheck(groups) {
 
 export function standingFor(score, groups = null) {
   if (score == null) return { word: "Not checked", tone: "none" };
-  if (score >= 85 && !redCheck(groups)) return { word: "Strong", tone: "strong" };
-  if (score >= 60) return { word: "Needs a look", tone: "potential" };
-  return { word: "Flagged", tone: "low" };
+  if (score >= 85 && !redCheck(groups)) return { word: "Checks passed", tone: "strong" };
+  if (score >= 60) return { word: "Needs review", tone: "potential" };
+  return { word: "Issue identified", tone: "low" };
 }
 
 /** A staff reason lifts a scored check under 60 to 60; an unscored one stays unscored. */
@@ -1200,7 +1200,7 @@ function factsFrom({ input, reading, files, timeZone, country, licenceLabel }) {
     ? `${terms.signature} (account: ${terms.signedBy})` : terms?.signature || terms?.signedBy || "";
   facts.push(terms
     ? { key: "terms", label: "Terms signed", value: [signer, dayWords(terms.acceptedAt, timeZone)].filter(Boolean).join(", "), ok: true }
-    : { key: "terms", label: "Terms signed", value: "Not signed", ok: false });
+    : { key: "terms", label: "Terms signed", value: "Not signed" });
   facts.push(files.length
     ? { key: "registration", label: "Registration uploaded", value: files[0].name, ok: true }
     : { key: "registration", label: "Registration uploaded", value: "Not uploaded", ok: false });

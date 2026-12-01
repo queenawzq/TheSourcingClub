@@ -299,6 +299,8 @@ export function CompanyFields({ values, onSave, address = null, onSaveAddress = 
   );
 }
 
+const ACCOUNT_TYPE_WORDS = { brand: "Brand", factory: "Factory" };
+
 /**
  * Company details in Company information's window (Nov 26): the company's own
  * values, shown like "Read from this document": plain values, one "Edit
@@ -313,8 +315,8 @@ export function CompanyFields({ values, onSave, address = null, onSaveAddress = 
  *   onSave(change)                        change: { companyName?, legalName?, country?, website?, vendorKind?, address? }
  *   onAddressSaved(text, outcome) | null  after a save that changed the address: the window shows it, and its check
  */
-export function CompanyDetails({ values, kind = null, address = null, onSave, onAddressSaved = null }) {
-  const initial = () => ({ ...values, vendorKind: kind ?? "", address: address?.value ?? "" });
+export function CompanyDetails({ values, kind = null, address = null, accountType = null, onAccountType = null, onSave, onAddressSaved = null }) {
+  const initial = () => ({ ...values, vendorKind: kind ?? "", address: address?.value ?? "", accountType: accountType ?? "" });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -324,6 +326,14 @@ export function CompanyDetails({ values, kind = null, address = null, onSave, on
   // is the country only when it is one on the list.
   const countryOptions = useMemo(() => countries.map((entry) => ({ key: entry.code, name: entry.name })), [countries]);
   const [countryText, setCountryText] = useState("");
+  // Account type (staff, before approval): the same list control as Country.
+  const accountOptions = useMemo(() => Object.entries(ACCOUNT_TYPE_WORDS).map(([key, name]) => ({ key, name })), []);
+  const [accountText, setAccountText] = useState(ACCOUNT_TYPE_WORDS[accountType] ?? "");
+  const typeAccount = (text) => {
+    setAccountText(text);
+    const match = accountOptions.find((entry) => entry.name.toLowerCase() === text.trim().toLowerCase());
+    set("accountType", match ? match.key : "");
+  };
   const typeCountry = (text) => {
     setCountryText(text);
     const match = countries.find((entry) => entry.name.toLowerCase() === text.trim().toLowerCase());
@@ -336,12 +346,14 @@ export function CompanyDetails({ values, kind = null, address = null, onSave, on
     { key: "website", label: "Website", shown: values.website },
     ...(address ? [{ key: "address", label: address.label, shown: address.value, multiline: true }] : []),
     ...(kind ? [{ key: "vendorKind", label: "Type", shown: KIND_WORDS[kind] }] : []),
+    // Staff only, and only before approval: the caller passes onAccountType for no one else.
+    ...(onAccountType && accountType ? [{ key: "accountType", label: "Account type", shown: ACCOUNT_TYPE_WORDS[accountType] }] : []),
   ];
   const before = initial();
   const changed = rows.map((row) => row.key).filter((key) => (draft[key] ?? "").trim() !== (before[key] ?? "").trim());
   const set = (key, value) => { setDraft((current) => ({ ...current, [key]: value })); setError(""); };
-  const start = () => { setDraft(initial()); setCountryText(countryName(values.country) ?? values.country ?? ""); setError(""); setEditing(true); };
-  const cancel = () => { setDraft(initial()); setError(""); setEditing(false); };
+  const start = () => { setDraft(initial()); setCountryText(countryName(values.country) ?? values.country ?? ""); setAccountText(ACCOUNT_TYPE_WORDS[accountType] ?? ""); setError(""); setEditing(true); };
+  const cancel = () => { setDraft(initial()); setAccountText(ACCOUNT_TYPE_WORDS[accountType] ?? ""); setError(""); setEditing(false); };
 
   const save = async () => {
     const change = {};
@@ -352,6 +364,9 @@ export function CompanyDetails({ values, kind = null, address = null, onSave, on
         change.website = web;
       } else if (key === "companyName" && !draft.companyName.trim()) {
         setError("Enter the company name");
+        return;
+      } else if (key === "accountType" && !draft.accountType) {
+        setError("Choose a type from the list");
         return;
       } else if (key === "country" && !draft.country) {
         setError("Choose a country from the list");
@@ -364,7 +379,10 @@ export function CompanyDetails({ values, kind = null, address = null, onSave, on
     setBusy(true);
     setError("");
     try {
-      const outcome = await onSave(change);
+      const { accountType: nextType, ...rest } = change;
+      if (nextType) await onAccountType(nextType);
+      if (!Object.keys(rest).length) { setEditing(false); return; }
+      const outcome = await onSave(rest);
       if (change.address != null) await onAddressSaved?.(change.address, outcome);
       setEditing(false);
     } catch (failure) {
@@ -399,6 +417,16 @@ export function CompanyDetails({ values, kind = null, address = null, onSave, on
                   toggleLabel="Show countries"
                   onFocus={(event) => event.target.select()}
                   onChange={typeCountry}
+                />
+              ) : row.key === "accountType" ? (
+                <SiteCombobox
+                  id={`company-${row.key}`}
+                  value={accountText}
+                  sites={accountOptions}
+                  placeholder="Choose a type"
+                  toggleLabel="Show account types"
+                  onFocus={(event) => event.target.select()}
+                  onChange={typeAccount}
                 />
               ) : row.key === "vendorKind" ? (
                 <select id={`company-${row.key}`} value={draft.vendorKind} onChange={(event) => set("vendorKind", event.target.value)}>
