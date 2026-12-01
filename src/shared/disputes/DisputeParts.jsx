@@ -174,7 +174,6 @@ export function CaseNotice({ dispute, onView }) {
 export function ResolvedCaseLine({ onView }) {
   return (
     <span className="dp-activity-case">
-      <img className="dp-icon" src="/assets/prototype-icons/circle-resolved.svg" alt="" />
       <span>Dispute resolved</span>
       <button className="text-link" type="button" onClick={onView}>View case</button>
     </span>
