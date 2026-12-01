@@ -150,6 +150,8 @@ export function figuresByPayment(figures) {
     if (!row?.payment_id || !(Number(row.amount_cents) > 0)) continue;
     if (!map.has(row.payment_id)) map.set(row.payment_id, new Set());
     map.get(row.payment_id).add(row.figure);
+    // Held by a card dispute or an open order dispute case (factory_balance's `held`).
+    if (row.held) map.get(row.payment_id).add("held");
   }
   return map;
 }
@@ -368,11 +370,14 @@ function legacyPayoutUnderWay(row) {
 export function earningStatus(row, clearing = null, figures = null) {
   if (refundedEarning(row)) return REFUNDED;
   if (heldOnCancelledOrder(row)) return "Order cancelled";
+  // Taken by one-balance withdrawals and sent: paid, whichever road took it.
+  const where = figures instanceof Map ? figures.get(row.id) : null;
+  // Approved, and held by The Sourcing Club while a dispute is open: on hold,
+  // as the balance card counts it, never "available on" a day.
+  if (toBeSent(row) && where?.has("held")) return ON_HOLD;
   if (isClearing(row, clearing)) return "Pending";
   // A Stripe transfer reaches the factory's Stripe balance, not its bank: it is
   // "Paid out to your bank" only on its withdrawal row, once Stripe's payout lands.
-  // Taken by one-balance withdrawals and sent: paid, whichever road took it.
-  const where = figures instanceof Map ? figures.get(row.id) : null;
   // Part of it went in a Stripe withdrawal whose payout has not reached the
   // bank yet: on its way until it lands, like that withdrawal's own row.
   if (row.state === "released" && where?.has("on_its_way")) return ON_ITS_WAY;

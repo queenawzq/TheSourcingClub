@@ -1873,6 +1873,10 @@ for (const [why, row] of [
           steps.find((s) => s.id === args.target_payment).disputedRecorded = true;
           return { data: null, error: null };
         }
+        // An order dispute case opened on the step (20261201200000).
+        if (name === "payment_held_by_case") {
+          return { data: Boolean(steps.find((st) => st.id === args.target_payment)?.caseHeld), error: null };
+        }
         throw new Error(`unexpected rpc ${name}`);
       },
     };
@@ -1996,6 +2000,16 @@ for (const [why, row] of [
     assert.equal(w.stripe.transfers.length, 0, `${label}: nothing transferred`);
     assert.equal(w.stripe.payouts.length, 0, `${label}: nothing paid out`);
     assert.equal(held(w).length, 0, `${label}: nothing held`);
+  }
+
+  // A case opened on a step after its money was claimed (20261201200000):
+  // refused before any transfer, and nothing stays held.
+  {
+    const w = oneBalanceWorld({ steps: [step("c1", 10000, { caseHeld: true })] });
+    await assert.rejects(withdraw(w, 5000), (failure) => failure instanceof PayoutMethodRefusal, "case-held money: refused");
+    assert.equal(w.stripe.transfers.filter((t) => t.source_transaction).length, 0, "case-held money: nothing transferred");
+    assert.equal(w.stripe.payouts.length, 0, "case-held money: nothing paid out");
+    assert.equal(held(w).length, 0, "case-held money: the claimed part goes back");
   }
 
   // Exact amount: $150 from two $100 steps is $100 + $50, each from its own

@@ -198,3 +198,5 @@ li:has(> .dp-activity-case) { list-style: none; margin-left: -18px; }
 .dp-activity-case { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .dp-activity-case > .dp-icon { width: 18px; height: 18px; }
 .dp-activity-case > .text-link { padding: 0; font-size: inherit; line-height: inherit; white-space: nowrap; }
+/* The case window's tabs keep their height when the body scrolls (the 760px tab rule sets overflow). */
+.dp-modal .dp-case-body { grid-auto-rows: max-content; }

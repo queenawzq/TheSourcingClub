@@ -14,6 +14,7 @@
  */
 import { factoryMainZhText } from "../factory-prototype/main.jsx";
 import { zhPayoutWords } from "../shared/notification-zh.mjs";
+import { DISPUTE_ZH, DISPUTE_ZH_PATTERNS } from "../shared/disputes/words-zh.mjs";
 
 const MONTHS = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
 const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -25,6 +26,8 @@ const monthOf = (name) => MONTHS[name.slice(0, 3)];
 /** A whole entry: the design's dictionary, a staff label, or a list of staff labels. */
 export function wholeEntry(text, terms) {
   if (Object.hasOwn(factoryMainZhText, text)) return factoryMainZhText[text];
+  // Order disputes (src/shared/disputes/words-zh.mjs).
+  if (Object.hasOwn(DISPUTE_ZH, text)) return DISPUTE_ZH[text];
   // Where the factory's money is, and why a payout failed: the bell's Chinese.
   const payout = zhPayoutWords(text);
   if (payout) return payout;
@@ -100,6 +103,8 @@ const PROPOSED = /^(.+) proposed cancelling: (.*)$/;
 const YOU_PROPOSED = /^You proposed cancelling: (.*)$/;
 
 const PATTERNS = [
+  // Order disputes: case titles, timeline titles and amount errors.
+  ...DISPUTE_ZH_PATTERNS,
   // The payout fee the factory paid: its payments row (PayoutDetails) and the paid notification.
   [/^Payout fee (\S+) is taken from this payment: you receive (\S+)\.$/, (m) => `提现手续费 ${m[1]} 从该笔款项中扣除：你收到 ${m[2]}。`],
   [/^Step (\S+)\. Payout fee (\S+) is taken from this payment: you receive (\S+)\.$/, (m) => `步骤金额 ${m[1]}。提现手续费 ${m[2]} 从该笔款项中扣除：你收到 ${m[3]}。`],

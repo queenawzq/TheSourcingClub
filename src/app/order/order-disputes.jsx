@@ -243,7 +243,8 @@ export function orderListDisputes({ cases, isFactory, navigate }) {
       />
     );
   };
-  const renderOrderNotice = (project) => (cases[project.id]
+  // An open case only, as on the order page; a resolved one stays under "View dispute".
+  const renderOrderNotice = (project) => (cases[project.id]?.open
     ? <CaseNotice dispute={cases[project.id]} onView={() => navigate(`/orders/${project.id}?dispute=view`)} />
     : null);
   return { renderOrderMenu, renderOrderNotice };

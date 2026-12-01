@@ -191,6 +191,29 @@ select is((select count(*)::int from public.documents where id = 'd5900000-0000-
 select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name = 'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/a-collar.jpg'), 1, 'and its file');
 reset role;
 
+-- Evidence is frozen once sent: no rename, repoint or delete, and its file stays.
+select pg_temp.act_as('01');
+set local role authenticated;
+select throws_ok($$ update public.documents set file_name = 'other.jpg' where id = 'd5900000-0000-0000-0000-000000000001' $$,
+  '42501', 'dispute evidence cannot be changed once it is sent', 'evidence cannot be renamed');
+select throws_ok($$ update public.documents set storage_path = storage_path || '-x' where id = 'd5900000-0000-0000-0000-000000000001' $$,
+  '42501', 'dispute evidence cannot be changed once it is sent', 'evidence cannot be repointed');
+select throws_ok($$ delete from public.documents where id = 'd5900000-0000-0000-0000-000000000001' $$,
+  '42501', 'dispute evidence cannot be changed once it is sent', 'evidence cannot be deleted');
+update storage.objects set metadata = '{"mimetype":"image/jpeg","size":99}'
+ where bucket_id = 'org-private' and name like 'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/%';
+reset role;
+select is((select count(*)::int from public.documents where id = 'd5900000-0000-0000-0000-000000000001'), 1, 'the evidence row is still there');
+select is((select metadata ->> 'size' from storage.objects where bucket_id = 'org-private'
+            and name = 'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/a-collar.jpg'),
+  '10', 'the evidence file cannot be replaced');
+select is((select metadata ->> 'size' from storage.objects where bucket_id = 'org-private'
+            and name = 'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/b-sample.pdf'),
+  '99', 'a file not sent as evidence is still the company''s to change');
+update storage.objects set metadata = '{"mimetype":"application/pdf","size":10}'
+ where bucket_id = 'org-private' and name = 'd5b00000-0000-0000-0000-00000000000b/milestone_update/d5d00000-0000-0000-0000-000000000001/b-sample.pdf';
+select ok((pg_temp.case_of(1)).refunded_at_open ? (pg_temp.pay(1)).id::text, 'the case keeps each payment''s refunded total at opening');
+
 -- ===========================================================================
 -- Money: only the disputed step
 -- ===========================================================================
@@ -233,6 +256,37 @@ select throws_ok($$ select public.check_withdrawal_can_go(w) from public.factory
   '22023', 'A dispute is open on this payment.', 'staff cannot pay a waiting withdrawal of held money');
 select lives_ok($$ select public.check_withdrawal_can_go(w) from public.factory_withdrawals w where id = 'd5c00000-0000-0000-0000-0000000000a2' $$,
   'a waiting withdrawal on another order can go');
+select is((select public.withdrawal_blocker(w) from public.factory_withdrawals w where id = 'd5c00000-0000-0000-0000-0000000000a1'),
+  'withdrawal_dispute_open', 'the waiting withdrawal of held money reads as on hold, not payable');
+select ok(not (select public.withdrawal_covered(w) from public.factory_withdrawals w where id = 'd5c00000-0000-0000-0000-0000000000a1'),
+  'and staff do not see it as covered');
+select is((select public.withdrawal_on_hold_cents(w) from public.factory_withdrawals w where id = 'd5c00000-0000-0000-0000-0000000000a1'),
+  1000::bigint, 'its held part is counted on hold');
+select is((select public.withdrawal_blocker(w) from public.factory_withdrawals w where id = 'd5c00000-0000-0000-0000-0000000000a2'),
+  null, 'the other withdrawal has no blocker');
+
+-- A Stripe withdrawal claimed before the case opened: its retry is refused before any transfer.
+set local session_replication_role = replica;
+insert into public.stripe_withdrawals (id, org_id, stripe_account_id, request_key, request_id, amount_minor, currency) values
+  ('d5c20000-0000-0000-0000-0000000000c1', 'd5b00000-0000-0000-0000-00000000000f', 'acct_pgtap_dsp', 'pgtap-dsp-key',
+   'd5c20000-0000-0000-0000-0000000000c2', 1000, 'USD');
+insert into public.payment_takes (id, payment_id, org_id, road, amount_cents, stripe_withdrawal_id) values
+  ('d5c20000-0000-0000-0000-0000000000b1', (pg_temp.pay(4)).id, 'd5b00000-0000-0000-0000-00000000000f', 'stripe', 500, 'd5c20000-0000-0000-0000-0000000000c1'),
+  ('d5c20000-0000-0000-0000-0000000000b2', (pg_temp.pay(2)).id, 'd5b00000-0000-0000-0000-00000000000f', 'stripe', 500, 'd5c20000-0000-0000-0000-0000000000c1');
+set local session_replication_role = origin;
+select ok(public.payment_held_by_case((pg_temp.pay(4)).id), 'the server sees the claimed step is held by a case');
+select ok(not public.payment_held_by_case((pg_temp.pay(2)).id), 'and the other step is not');
+select throws_ok($$ select public.mark_take_attempted('d5c20000-0000-0000-0000-0000000000b1') $$,
+  '22023', 'A dispute is open on this payment.', 'a retried transfer of held money is refused');
+select is((select attempted_at from public.payment_takes where id = 'd5c20000-0000-0000-0000-0000000000b1'), null,
+  'so the part is never marked as sent to Stripe, and goes back');
+select isnt((select public.mark_take_attempted('d5c20000-0000-0000-0000-0000000000b2')), null, 'a part of money not held is marked as usual');
+
+-- A whole-order case holds approval of every step, approval-only included.
+select ok((select public.milestone_case_blocks_approval(jsonb_populate_record(null::public.order_milestones,
+             to_jsonb(m) || jsonb_build_object('order_id', pg_temp.o(2))))
+             from public.order_milestones m where m.id = 'd5e00003-0000-0000-0000-000000000001'),
+  'a whole-order case holds an approval-only step too');
 
 -- ===========================================================================
 -- Solutions on O1
@@ -299,8 +353,10 @@ select is((select title from public.notifications where org_id = :B::uuid and ki
   'DSP Factory proposed a solution on DSP request 1 (DSP-ORD-1)', 'the brand is told the factory proposed a solution');
 select is((select string_agg(title || ' | ' || body, ',') from public.notifications where org_id in (:B::uuid, :F::uuid)
             and kind = 'dispute_solution_accepted' and subject_id = pg_temp.o(1)),
-  'DSP Brand accepted the solution on DSP request 1 (DSP-ORD-1) | Payment release,DSP Brand accepted the solution on DSP request 1 (DSP-ORD-1) | Payment release',
-  'both sides are told who accepted, with the outcome');
+  'DSP Brand accepted the solution on DSP request 1 (DSP-ORD-1) | Payment release',
+  'only the other side is told who accepted, with the outcome');
+select is((select count(*)::int from public.notifications where org_id = :B::uuid
+            and kind = 'dispute_solution_accepted' and subject_id = pg_temp.o(1)), 0, 'the brand is not told of its own acceptance');
 select pg_temp.act_as('01');
 set local role authenticated;
 select throws_ok($$ select public.propose_dispute_solution((pg_temp.case_of(1)).id, 'd5b00000-0000-0000-0000-00000000000b',
@@ -355,8 +411,8 @@ reset role;
 -- ===========================================================================
 select pg_temp.act_as('06');
 set local role authenticated;
-select throws_ok($$ select public.admin_dispute_request_response((pg_temp.case_of(2)).id, 'both', 3, 'short') $$,
-  '22023', 'Describe what you need.', 'a request says what is needed');
+select throws_ok($$ select public.admin_dispute_request_response((pg_temp.case_of(2)).id, 'both', 3, '  ') $$,
+  '22023', 'Describe what you need.', 'a request cannot be empty');
 select lives_ok($$ select public.admin_dispute_request_response((pg_temp.case_of(2)).id, 'both', 3, 'Please send the approval photos.') $$,
   'staff ask both sides');
 select is(cardinality((pg_temp.case_of(2)).pending_org_ids), 2, 'both sides pending');
@@ -378,6 +434,9 @@ select throws_ok($$ select public.admin_record_dispute_resolution((pg_temp.case_
 select lives_ok($$ select public.admin_record_dispute_resolution((pg_temp.case_of(2)).id, 'No action required',
   'The deposit was approved before the case; nothing to change.') $$, 'staff record a resolution');
 select is((pg_temp.case_of(2)).status, 'awaiting_completion', 'awaiting completion');
+select throws_ok($$ select public.admin_dispute_request_response((pg_temp.case_of(2)).id, 'both', 2, 'One more photo.') $$,
+  '22023', 'This case already has a recorded resolution.', 'no request for a response once a resolution is recorded');
+select is((pg_temp.case_of(2)).status, 'awaiting_completion', 'and the case stays awaiting completion');
 reset role;
 select is((select count(*)::int from public.notifications where org_id in (:B::uuid, :F::uuid) and kind = 'dispute_resolution_recorded'
             and subject_id = pg_temp.o(2) and title like 'Our team recorded a resolution on %DSP-ORD-2%' and body = 'No action required'),

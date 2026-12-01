@@ -187,7 +187,7 @@ function CaseView({ id, navigate }) {
           <article className="dp-card">
             <h2>Review actions</h2>
             <p>Gather both sides of the story before deciding.</p>
-            <button className="secondary-btn" type="button" disabled={resolved} onClick={() => setDialog("request")}>Request a response</button>
+            <button className="secondary-btn" type="button" disabled={resolved || Boolean(c.resolution)} onClick={() => setDialog("request")}>Request a response</button>
             {c.resolution
               ? <button className="primary-btn" type="button" disabled={resolved} onClick={() => setDialog("complete")}>Confirm completion</button>
               : <button className="primary-btn" type="button" disabled={resolved} onClick={() => setDialog("resolve")}>Record resolution</button>}

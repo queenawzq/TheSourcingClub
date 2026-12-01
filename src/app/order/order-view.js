@@ -166,22 +166,20 @@ export function activityLines(rows, { order, viewerOrgId, now = Date.now(), limi
     }
   };
 
-  // `entries` ({ at, node }) are lines drawn by the page itself (a resolved
-  // dispute with its "View case"), placed by time among the rest.
-  const all = entries.length
-    ? [...(rows ?? []), ...entries.map((entry) => ({ kind: "entry", at: entry.at, node: entry.node }))]
-      .sort((a, b) => new Date(b.at) - new Date(a.at))
-    : rows ?? [];
-  return all
+  const lines = (rows ?? [])
     .map((row) => {
-      if (row.kind === "entry") return row.node;
       const text = sentence(row);
       if (!text) return null;
       // "Last message …" already says when; the rest get a short time stamp.
-      return row.kind === "message" ? text : `${text} · ${relativeTime(row.at, now)}`;
+      return { at: row.at, line: row.kind === "message" ? text : `${text} · ${relativeTime(row.at, now)}` };
     })
-    .filter(Boolean)
-    .slice(0, limit);
+    .filter(Boolean);
+  if (!entries.length) return lines.slice(0, limit).map((item) => item.line);
+  // `entries` ({ at, node }) are lines drawn by the page itself (a resolved
+  // dispute with its "View case"): always kept, placed by time among the rest.
+  return [...lines.slice(0, Math.max(0, limit - entries.length)), ...entries.map((entry) => ({ at: entry.at, line: entry.node }))]
+    .sort((a, b) => new Date(b.at) - new Date(a.at))
+    .map((item) => item.line);
 }
 
 /**

@@ -191,14 +191,15 @@ export async function initiateDispute({ orderId, milestoneId, orgId, reason, fil
     documentIds.push(doc.id);
   }
 
-  return unwrap(
-    await supabase.rpc("initiate_milestone_dispute", {
-      target_milestone: milestoneId,
-      reason,
-      document_ids: documentIds,
-    }),
-    "initiate the dispute",
-  );
+  const result = await supabase.rpc("initiate_milestone_dispute", {
+    target_milestone: milestoneId,
+    reason,
+    document_ids: documentIds,
+  });
+  // The case's own refusals ("Use non-empty PDF, JPG, PNG…", "A dispute is
+  // already open on this order.") are sentences to show as they are.
+  if (result.error?.code === "22023") throw new Error(result.error.message);
+  return unwrap(result, "initiate the dispute");
 }
 
 export async function approveMilestone(milestoneId, note) {

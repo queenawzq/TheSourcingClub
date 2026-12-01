@@ -9178,7 +9178,7 @@ function MilestoneCommentModal({ milestone, onClose, onPost, live = null, mode =
           <input
             ref={fileInput}
             type="file"
-            accept="image/*,application/pdf"
+            accept={isDispute ? "application/pdf,image/jpeg,image/png,image/webp,video/mp4,video/quicktime" : "image/*,application/pdf"}
             multiple
             hidden
             data-testid="comment-files"

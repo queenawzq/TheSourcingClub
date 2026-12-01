@@ -8,6 +8,7 @@
  * Shared by the order page, the order lists and the staff pages.
  */
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   DISPUTE_DESIRED,
   DISPUTE_REASONS,
@@ -34,7 +35,11 @@ const MONEY_OUTCOMES = new Set(["Partial refund", "Full refund", "Payment releas
 export const movesMoney = (outcome) => MONEY_OUTCOMES.has(outcome);
 const dollars = (cents) => (Number(cents) / 100);
 
-/** The dialog frame (her `Modal`): the shared approve/fund dialog layer, dispute classes on top. */
+/**
+ * The dialog frame (her `Modal`): the shared approve/fund dialog layer, dispute classes on top.
+ * Portalled to the body, as CancelOrderDialog is: the order page's <main> keeps a transform
+ * from its entry animation, which would otherwise hold the fixed layer inside the page.
+ */
 export function Modal({ title, orderNumber, onClose, children, wide = false, status = null }) {
   const ref = useRef();
   useEffect(() => {
@@ -53,14 +58,26 @@ export function Modal({ title, orderNumber, onClose, children, wide = false, sta
       }
     }
     document.addEventListener("keydown", key);
+    // An error line appears at the end of a long dialog: bring it into view,
+    // so the button never seems to do nothing.
+    const shownText = new WeakMap();
+    const watch = new MutationObserver(() => {
+      for (const alert of ref.current?.querySelectorAll('[role="alert"]') ?? []) {
+        if (shownText.get(alert) === alert.textContent) continue;
+        shownText.set(alert, alert.textContent);
+        alert.scrollIntoView?.({ block: "nearest" });
+      }
+    });
+    watch.observe(ref.current, { childList: true, subtree: true, characterData: true });
     return () => {
+      watch.disconnect();
       document.body.style.overflow = old;
       document.removeEventListener("keydown", key);
       prev?.focus?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return (
+  return createPortal((
     <div className="approve-fund-modal-layer dp-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <section className={`approve-fund-modal milestone-comment-modal dp-modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
         <header>
@@ -76,7 +93,7 @@ export function Modal({ title, orderNumber, onClose, children, wide = false, sta
         {children}
       </section>
     </div>
-  );
+  ), document.body);
 }
 
 const Field = ({ error, id, children, className = "factory-onboarding-field" }) => (
@@ -553,7 +570,7 @@ export function RequestResponseDialog({ orderNumber, parties, onSubmit, onClose 
   const [busy, setBusy] = useState(false);
   async function submit(e) {
     e.preventDefault();
-    if (text.trim().length < 10) { setFieldError(NEED_REQUEST); return; }
+    if (!text.trim()) { setFieldError(NEED_REQUEST); return; }
     setBusy(true);
     setError("");
     try { await onSubmit({ recipients: recipient, businessDays: Number(within), body: text.trim() }); } catch (failure) { setError(failure.message); setBusy(false); }
@@ -572,7 +589,7 @@ export function RequestResponseDialog({ orderNumber, parties, onSubmit, onClose 
           </label>
           <Field error={fieldError} className={fieldError ? "factory-onboarding-field" : ""}>
             What do you need?
-            <textarea name="need" required minLength={10} rows={4} value={text} onChange={(e) => { setText(e.target.value); setFieldError(""); }} placeholder="For example: Please provide close-up collar photos and confirm how many units are affected." />
+            <textarea name="need" required rows={4} value={text} onChange={(e) => { setText(e.target.value); setFieldError(""); }} placeholder="For example: Please provide close-up collar photos and confirm how many units are affected." />
           </Field>
           <label>Reply requested within
             <select value={within} onChange={(e) => setWithin(e.target.value)}>
