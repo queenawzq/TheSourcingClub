@@ -141,7 +141,7 @@ export function useOrderDisputes({ orderId, order, org, isFactory, counterName, 
   const notice = openCase ? <CaseNotice dispute={openCase} onView={() => openCaseDialog(openCase.id)} /> : null;
   const activityEntries = disputes
     .filter((d) => !d.open && d.resolvedAt)
-    .map((d) => ({ at: d.resolvedAt, node: <ResolvedCaseLine dispute={d} onView={() => openCaseDialog(d.id)} key={d.id} /> }));
+    .map((d) => ({ at: d.resolvedAt, node: <ResolvedCaseLine onView={() => openCaseDialog(d.id)} key={d.id} /> }));
   const close = () => setDialog(null);
 
   let dialogs = null;
