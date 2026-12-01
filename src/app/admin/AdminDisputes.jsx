@@ -163,7 +163,7 @@ function CaseView({ id, navigate }) {
             ) : tab === "Evidence" ? (
               <>
                 <h2>Supporting evidence</h2>
-                <p>Shared with both parties and the TSC review team.</p>
+                <p>Shared with both parties and The Sourcing Club’s review team.</p>
                 {c.files.length ? c.files.map((f, i) => (
                   <div className="dp-file" key={f.id}>
                     <Icon />
