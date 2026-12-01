@@ -1,7 +1,8 @@
 // The automatic AI review's server flow, with no model and no database: the claim, the model and the
 // store are fakes. The database's own rules (once per submission, one at a time, two failed tries, an
 // older result never shown) are pinned in supabase/tests/review_ai_runs_test.sql.
-import { runAutoReview } from "../api/admin-review-assist.js";
+import { runAutoReview, keepGroundedFindings, oneLine, OBSERVATION_MAX, CHECK_SCHEMA, CHECK_INSTRUCTIONS } from "../api/admin-review-assist.js";
+import { readFileSync } from "node:fs";
 
 let failures = 0;
 const check = (name, ok) => { console.log(`  ${ok ? "ok  " : "FAIL"}  ${name}`); if (!ok) failures += 1; };
@@ -49,6 +50,21 @@ for (const state of ["done", "busy", "capped"]) {
   const first = harness("claimed"); const second = harness("busy");
   const [a, b] = await Promise.all([runAutoReview(first.deps), runAutoReview(second.deps)]);
   check("two pages opened together: the database gives one the run, so one model call", first.calls.ask + second.calls.ask === 1 && a.state === "done" && b.state === "busy");
+}
+
+// Each suggestion is one line a reviewer reads at a glance (requested change, Dec 1).
+{
+  const finding = CHECK_SCHEMA.properties.findings;
+  check("at most 4 suggestions, each line capped", finding.maxItems === 4 && finding.items.properties.observation.maxLength === OBSERVATION_MAX && OBSERVATION_MAX <= 120);
+  check("the prompt asks for one line of at most 12 words, and no 'this is fine' finding", /ONE line of at most 12 words/.test(CHECK_INSTRUCTIONS) && /Never write a finding to say something is fine/.test(CHECK_INSTRUCTIONS));
+  const long = "The company says it was founded in 2022, but its business registration file is dated 30 November 2026, which is not a contradiction but the registry check has not been run.";
+  const cut = oneLine(long, OBSERVATION_MAX);
+  check("a longer line is cut at a word, with an ellipsis", cut.length <= OBSERVATION_MAX && cut.endsWith("…") && !/\s…$/.test(cut) && long.startsWith(cut.slice(0, -1)));
+  check("a short line is kept as it is, whitespace folded", oneLine("  Registration file is\n empty (0 bytes). ", OBSERVATION_MAX) === "Registration file is empty (0 bytes).");
+  const kept = keepGroundedFindings([{ topic: "Registration file", observation: long, evidence: "0 bytes", ask: "Please upload it again." }], { file: "0 bytes" });
+  check("a stored suggestion is never longer than one line", kept.findings.length === 1 && kept.findings[0].observation.length <= OBSERVATION_MAX);
+  const screen = readFileSync(new URL("../src/admin-prototype/VerificationScore.jsx", import.meta.url), "utf8");
+  check("the section window draws the line only, not the question after it", /<p key=\{`\$\{item\.topic\}-\$\{index\}`\}>\{item\.observation\}<\/p>/.test(screen));
 }
 
 if (failures) { console.error(`\ncheck:review-ai-run: ${failures} failed`); process.exit(1); }

@@ -6,7 +6,7 @@
 
 .ai-combined-summary{align-items:flex-start}.ai-combined-summary::before{margin-top:2px}.ai-combined-summary p{margin:4px 0 6px;font:inherit;color:inherit}.ai-combined-summary strong{font:inherit}
 
-.ai-suggestion-notification{align-items:flex-start}.ai-suggestion-notification::before{margin-top:2px}.ai-notification-copy{min-width:0}.ai-notification-copy strong{font:inherit}.ai-notification-copy p{margin:4px 0 6px;font:inherit;color:inherit}
+.ai-suggestion-notification{align-items:flex-start}.ai-suggestion-notification::before{margin-top:2px}.ai-notification-copy{min-width:0}.ai-notification-copy strong{font:inherit}.ai-notification-copy p{margin:2px 0 0;font:inherit;color:inherit}
 .ai-question-label{display:block;margin-bottom:3px;font-size:12px;font-weight:600}.ai-notification-section .ai-small-finding{padding:12px 0}.ai-notification-section .ai-small-finding dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 16px;margin:8px 0}.ai-notification-section .ai-small-finding dt{grid-row:1;margin:0}.ai-notification-section .ai-small-finding dd{grid-row:2;margin:0;overflow-wrap:anywhere}@media(max-width:600px){.ai-notification-section .ai-small-finding dl{display:block}.ai-notification-section .ai-small-finding dt:not(:first-child){margin-top:8px}}
 /* TSC warning tier: potential / needs a look. */
 .factory-onboarding-validation-message.ai-suggestion-notification{background:#FFF7E8;border-color:#F2B253;color:#A76500 !important}

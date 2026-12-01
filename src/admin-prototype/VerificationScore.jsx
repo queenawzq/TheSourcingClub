@@ -1698,7 +1698,7 @@ function AISuggestionNotice({ items }) {
         <svg className="ai-review-info-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M8 7.2v3.9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /><circle cx="8" cy="4.9" r="0.95" fill="currentColor" /></svg>
         <div className="ai-notification-copy">
           <strong>AI {items.length === 1 ? "suggestion" : "suggestions"}</strong>
-          {items.map((item, index) => <p key={`${item.topic}-${index}`}>{item.observation}{item.ask ? ` ${item.ask}` : ""}</p>)}
+          {items.map((item, index) => <p key={`${item.topic}-${index}`}>{item.observation}</p>)}
         </div>
       </div>
     </div>

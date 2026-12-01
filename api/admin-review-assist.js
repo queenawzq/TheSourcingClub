@@ -39,8 +39,12 @@ const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 // 5-8.5 s, past this limit about half the time; the short one 600-730 tokens
 // and 3-4 s.
 const MODEL_TIMEOUT_MS = 8000;
-// About 4.5 s of Haiku output, so even a long answer finishes inside the limit.
-const CHECK_MAX_TOKENS = 1000;
+// One line per finding (Dec 1): measured on the demo queue, the answer is about
+// 250-450 tokens. The cap leaves room for that and still ends well inside the limit.
+const CHECK_MAX_TOKENS = 700;
+// The line a reviewer reads in the section window. The prompt asks for about 12
+// words; anything the model writes past this is cut at a word.
+export const OBSERVATION_MAX = 120;
 
 export const CHECK_SCHEMA = {
   type: "object",
@@ -50,16 +54,16 @@ export const CHECK_SCHEMA = {
     checked: { type: "array", items: { type: "string" }, maxItems: 8 },
     findings: {
       type: "array",
-      maxItems: 5,
+      maxItems: 4,
       items: {
         type: "object",
         additionalProperties: false,
         required: ["topic", "observation", "evidence", "ask"],
         properties: {
-          topic: { type: "string" },
-          observation: { type: "string" },
-          evidence: { type: "string" },
-          ask: { type: "string" },
+          topic: { type: "string", maxLength: 40 },
+          observation: { type: "string", maxLength: OBSERVATION_MAX },
+          evidence: { type: "string", maxLength: 120 },
+          ask: { type: "string", maxLength: 90 },
         },
       },
     },
@@ -72,7 +76,7 @@ export const CHECK_INSTRUCTIONS = `You help a staff member at The Sourcing Club,
 
 Look for: details that are missing or empty; details that contradict each other (the legal name against the company name, the founding year against the registration date, a team size that does not fit the stated capacity); certifications that have expired, have no file attached, or are claimed without a record; files that are empty (0 bytes), missing, or named as something else; anything that reads like it was copied or is a placeholder.
 
-"current_checks", when present, are the reviewer's card as it stands now (staff records, certificate checks, photos recorded as the company's own, each check's verdict): they replace anything older in the data, and a finding must never contradict them. Give at most 5 findings, the ones most worth a reviewer's time. For each give: topic (a few words), observation (one short plain sentence), evidence (only the value or values it rests on, copied exactly as they appear in the data so the reviewer can find them: the values themselves in plain words, never JSON, a whole record or a check's full text), and ask (one short question the reviewer could put to the company). Also list in "checked" at most 8 things you looked at, two to five words each. Keep the whole answer brief: the reviewer reads it while deciding.
+"current_checks", when present, are the reviewer's card as it stands now (staff records, certificate checks, photos recorded as the company's own, each check's verdict): they replace anything older in the data, and a finding must never contradict them. Give at most 4 findings, the ones most worth a reviewer's time; each is one problem. For each give: topic (two to four words), observation (ONE line of at most 12 words saying what is going on, like a headline, e.g. "Registration file is empty (0 bytes)." or "Legal name differs from the licence."; no second sentence, no explanation, no question), evidence (only the value or values it rests on, copied exactly as they appear in the data so the reviewer can find them: the values themselves in plain words, never JSON, a whole record or a check's full text), and ask (one question of at most 12 words the reviewer could put to the company). Never write a finding to say something is fine or is not a problem. Also list in "checked" at most 8 things you looked at, two to five words each. Keep the whole answer brief: the reviewer reads it at a glance while deciding.
 
 How the data is stored, so it is not mistaken for a problem: company.type is "factory" for every vendor, and profile.vendor_kind says whether it is a manufacturer or a trading company; existing_checks are TSC's own automatic checks of what was submitted.
 
@@ -125,15 +129,24 @@ export function keepGroundedFindings(findings, input) {
     if (grounded && finding.topic && finding.observation) {
       kept.push({
         topic: String(finding.topic).slice(0, 80),
-        observation: String(finding.observation).slice(0, 400),
+        observation: oneLine(finding.observation, OBSERVATION_MAX),
         evidence: String(finding.evidence).slice(0, 240),
-        ask: String(finding.ask ?? "").slice(0, 300),
+        ask: oneLine(finding.ask ?? "", 120),
       });
     } else {
       dropped += 1;
     }
   }
   return { findings: kept, dropped };
+}
+
+/** One line: whitespace folded, and a longer text cut at a word with an ellipsis. */
+export function oneLine(text, max) {
+  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max - 1);
+  const atWord = cut.lastIndexOf(" ");
+  return `${(atWord > max / 2 ? cut.slice(0, atWord) : cut).replace(/[\s,;:.\-–—]+$/, "")}…`;
 }
 
 export const NOT_SET_UP = "AI suggestions are not set up on this site.";

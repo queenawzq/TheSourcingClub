@@ -507,9 +507,10 @@ a company-level verdict and a file-level one cannot contradict each other.
   set up, key refused, out of credits, busy, model unavailable, timed out),
   never one "try again". What staff were shown is kept in staff-only
   `org_review_assists`. Both routes use `OPENROUTER_REVIEW_MODEL` ?? Haiku
-  5.5 with an 8 s budget (Opus took 12). The check asks for at most five short
-  findings and caps the answer at 1,000 tokens, because the old long answer
-  ran 5-8.5 s; the note turns Haiku's thinking off, which otherwise spent its
+  5.5 with an 8 s budget (Opus took 12). The check asks for at most four findings,
+  each one line of about 12 words (the section window shows that line only,
+  cut at 120 characters), and caps the answer at 700 tokens, because the old
+  long answer ran 5-8.5 s; the note turns Haiku's thinking off, which otherwise spent its
   350 tokens. OpenRouter sends headers at once and the body when the answer
   is done, so the timeout usually fires while reading the body: read it
   inside the `try`, or a timeout is reported as an unreadable answer.
