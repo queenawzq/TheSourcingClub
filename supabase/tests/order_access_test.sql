@@ -52,6 +52,12 @@ insert into public.brand_profiles (org_id, hq_location) values
   ('d3000000-0000-0000-0000-00000000000b', 'London, UK'),
   ('d3000000-0000-0000-0000-00000000000c', 'Berlin, DE');
 
+-- These brands act as signed-in people, so TSC has approved them (20261130400000).
+insert into public.brand_profiles (org_id, verification_status) values
+  ('d3000000-0000-0000-0000-00000000000b', 'verified'),
+  ('d3000000-0000-0000-0000-00000000000c', 'verified')
+on conflict (org_id) do update set verification_status = 'verified';
+
 insert into public.factory_profiles (org_id, country_code, moq, published_at, verification_status) values
   ('d3000000-0000-0000-0000-0000000000f1', 'PT', 100, now(), 'verified'),
   ('d3000000-0000-0000-0000-0000000000f2', 'CN', 100, now(), 'verified');
@@ -293,9 +299,9 @@ select throws_ok(
 select throws_ok(
   $$update public.notifications set title = 'anything'
       where org_id = 'd3000000-0000-0000-0000-00000000000b'$$,
-  '22023',
+  '42501',
   null,
-  'a recipient CANNOT rewrite its own notification, only mark it read'
+  'a recipient CANNOT rewrite its own notification, only mark it read (20261130300000: no grant)'
 );
 
 -- service_role bypasses RLS and holds a blanket write grant from migration 008.

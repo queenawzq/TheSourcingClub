@@ -23,6 +23,12 @@ insert into public.orgs (id, type, name, slug) values
   ('d7000000-0000-0000-0000-00000000000b', 'brand',   'RfqInv Brand B', 'pgtap-rfqinv-brand-b'),
   ('d7000000-0000-0000-0000-0000000000f1', 'factory', 'RfqInv Factory', 'pgtap-rfqinv-factory');
 
+-- These brands act as signed-in people, so TSC has approved them (20261130400000).
+insert into public.brand_profiles (org_id, verification_status) values
+  ('d7000000-0000-0000-0000-00000000000a', 'verified'),
+  ('d7000000-0000-0000-0000-00000000000b', 'verified')
+on conflict (org_id) do update set verification_status = 'verified';
+
 insert into public.org_members (org_id, user_id, role, permissions) values
   ('d7000000-0000-0000-0000-00000000000a', 'c7000000-0000-0000-0000-000000000001', 'owner', null),
   ('d7000000-0000-0000-0000-00000000000b', 'c7000000-0000-0000-0000-000000000002', 'owner', null),
