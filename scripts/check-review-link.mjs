@@ -28,5 +28,16 @@ const source = readFileSync(new URL("../src/admin-prototype/main.jsx", import.me
 check("the page uses these two rules", source.includes("requestedReviewProfile(query.get(\"profile\"), profiles)") && source.includes("reviewLinkGoesToQueue({"));
 check("the review page is drawn only for a selected company", /screen === "Review" && selectedProfile && <VerificationDetail/.test(source));
 
+// A type switch's refusals reach staff as short sentences, not the database's words.
+{
+  const { orgTypeRefusal } = await import("../src/shared/org-type-words.mjs");
+  check("has business: one sentence", orgTypeRefusal("the company has requests, quotes or orders, so its type can't be changed") === "This company has requests, quotes or orders, so its type can't be changed.");
+  check("approved: one sentence", orgTypeRefusal("the type can't be changed after approval") === "An approved company's type can't be changed.");
+  check("already that type: names it", orgTypeRefusal("the company is already a brand") === "This company is already a Brand." && orgTypeRefusal("the company is already a factory") === "This company is already a Factory.");
+  check("anything else is left to the usual wording", orgTypeRefusal("org not found") === null);
+  const admin = readFileSync(new URL("../src/lib/domain/admin.js", import.meta.url), "utf8");
+  check("setOrgType uses them", /orgTypeRefusal\(result\.error\.message\)/.test(admin));
+}
+
 if (failures) { console.error(`\ncheck:review-link: ${failures} failed`); process.exit(1); }
 console.log("check:review-link: ok");

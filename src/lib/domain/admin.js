@@ -6,6 +6,7 @@
  * module only finds the queue and calls it.
  */
 import { countedQueue } from "../../shared/payments-board-sections.mjs";
+import { orgTypeRefusal } from "../../shared/org-type-words.mjs";
 import { signupFinished } from "../../shared/signup-finished.mjs";
 import { supabase, unwrap } from "../supabase.js";
 import { readByIds, readEveryPage } from "../read-pages.js";
@@ -301,8 +302,13 @@ async function sendReviewEmails(orgId, { decision = null, resend = false } = {})
 }
 
 /** Staff: switch a company between brand and factory, before approval. */
+export { orgTypeRefusal };
+
 export async function setOrgType(orgId, type) {
-  return unwrap(await supabase.rpc("admin_set_org_type", { target_org: orgId, new_type: type }), "change the type");
+  const result = await supabase.rpc("admin_set_org_type", { target_org: orgId, new_type: type });
+  const words = result.error ? orgTypeRefusal(result.error.message) : null;
+  if (words) throw new Error(words);
+  return unwrap(result, "change the type");
 }
 
 /** "Resend email" on the review page: the current decision's failed or unsent emails. */

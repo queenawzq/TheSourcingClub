@@ -1,5 +1,5 @@
--- Staff can switch a company between brand and factory, before approval only
--- (Nov 29). 20261127100000 made a company's type fixed for the company itself
+-- Staff can switch a company between brand and factory, before approval only.
+-- 20261127100000 made a company's type fixed for the company itself
 -- (signed-in users hold no UPDATE on orgs); this is the one staff-only path.
 --
 -- admin_set_org_type(target_org, new_type):

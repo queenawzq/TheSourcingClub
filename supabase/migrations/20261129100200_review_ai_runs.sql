@@ -1,4 +1,4 @@
--- The AI review runs by itself, once per submission (Nov 29).
+-- The AI review runs by itself, once per submission.
 --
 -- Opening a company's review page asks the server to read the company once,
 -- for its latest submission. The database decides who runs it:

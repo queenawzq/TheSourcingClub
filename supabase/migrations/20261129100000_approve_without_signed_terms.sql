@@ -1,4 +1,4 @@
--- Staff may approve a company that has not signed the terms (Nov 29 decision).
+-- Staff may approve a company that has not signed the terms.
 --
 -- 1. The terms guard (20261124310000) is dropped. The terms row on the review
 --    page stays as information (org_signed_current_terms, admin_terms_signed).

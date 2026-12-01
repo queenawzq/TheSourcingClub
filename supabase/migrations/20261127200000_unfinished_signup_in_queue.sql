@@ -1,4 +1,4 @@
--- Stream U (Nov 27): a company that has not finished signup but sent its
+-- A company that has not finished signup but sent its
 -- registration document is reviewable again, under its own queue tab
 -- "Signup not finished". Staff may ask it for more information or decline it;
 -- (Approve once waited for the terms; 20261129100000 lifted that.)

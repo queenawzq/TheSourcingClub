@@ -108,7 +108,7 @@ const mockAdapter = {
     },
   },
   // A company that sent its registration without finishing signup is under the queue's
-  // "Signup not finished" tab (Nov 27); it is never in Active or the overview's figures.
+  // "Signup not finished" tab; it is never in Active or the overview's figures.
   verificationQueue: () => profiles,
   adminRfqs: () => rfqs,
   adminQuotes: () => quotes,

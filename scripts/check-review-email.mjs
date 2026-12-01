@@ -140,6 +140,20 @@ for (const language of ["en", "zh"]) {
     }
   }
 }
+// In the app (bell, onboarding request, finish card) a draft reads without its letter's greeting and sign-off.
+{
+  const { noteOnScreen } = await import("../src/shared/review-email-templates.mjs");
+  for (const language of ["en", "zh"]) {
+    for (const draft of [needMoreInformationDraft("Acme", ["Upload your licence (Verification)."], language), factoryApprovedDraft("Acme", language), brandApprovedDraft("", language)]) {
+      const shown = noteOnScreen(draft);
+      check(`on screen (${language}): no greeting, no sign-off, the rest kept`, !/Hi (Acme team|there),|团队你好，|^你好，|Best regards|祝好/m.test(shown) && shown.length > 40 && draft.includes(shown.split("\n\n")[0]), shown.slice(0, 80));
+    }
+  }
+  check("on screen: a note staff typed is untouched", noteOnScreen("Hi Acme team, please send the licence.\n\n- Licence") === "Hi Acme team, please send the licence.\n\n- Licence");
+  for (const [file, use] of [["src/app/home/use-activity.jsx", "noteOnScreen(notificationBody("], ["src/app/onboarding/ReviewRequestPanel.jsx", "noteOnScreen(note)"], ["src/app/onboarding/review-completion.js", "noteOnScreen(note)"]]) {
+    check(`${file} shows the note without the letter's greeting and sign-off`, readFileSync(new URL(`../${file}`, import.meta.url), "utf8").includes(use));
+  }
+}
 // A note staff edited down to no greeting keeps the layout's own.
 check("an edited note with no greeting keeps the layout's greeting", accountApprovedEmail({ ...options, recipientName: "Pat", note: "Welcome aboard." }).html.includes("Hi Pat,"));
 check("a decline keeps the layout's greeting", declinedEmail({ ...options, recipientName: "Pat", note: "Hi Acme team, we could not." }).html.includes("Hi Pat,"));

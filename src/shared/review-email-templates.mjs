@@ -79,3 +79,21 @@ export function brandApprovedDraft(companyName, language = "en") {
     SIGN_OFF.en,
   ]).join("\n\n");
 }
+
+/**
+ * A note as the company reads it in the app (the bell, the onboarding request
+ * and finish card): the drafts' own greeting lines and sign-offs left out,
+ * since those are a letter's and the screen already says who it is from. The
+ * stored note and the email keep them. Anything staff typed stays.
+ */
+export function noteOnScreen(note) {
+  const signOffs = Object.values(SIGN_OFF);
+  return String(note ?? "")
+    .replace(/\r\n?/g, "\n")
+    .split(/\n{2,}/)
+    .filter((block) => {
+      const text = block.trim();
+      return text && !DRAFT_GREETING.test(text) && !signOffs.includes(text);
+    })
+    .join("\n\n");
+}

@@ -16,6 +16,7 @@
  */
 import { createElement } from "react";
 import ReviewNote from "../../shared/ReviewNote.jsx";
+import { noteOnScreen } from "../../shared/review-email-templates.mjs";
 
 const OPERATIONS_EMAIL = "operations@contact.sourcing-club.com";
 const WARNING_ICON = "/assets/prototype-icons/circle-warning.svg";
@@ -37,7 +38,7 @@ const COPY = {
   },
 };
 
-const noteNode = (note, extra) => createElement(ReviewNote, { note: [note, extra].filter(Boolean).join("\n\n") });
+const noteNode = (note, extra) => createElement(ReviewNote, { note: [noteOnScreen(note), extra].filter(Boolean).join("\n\n") });
 
 export function reviewCompletion(review, { language = "en", onUpdate } = {}) {
   const copy = COPY[language] ?? COPY.en;

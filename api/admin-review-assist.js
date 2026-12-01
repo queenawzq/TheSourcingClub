@@ -39,7 +39,7 @@ const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 // 5-8.5 s, past this limit about half the time; the short one 600-730 tokens
 // and 3-4 s.
 const MODEL_TIMEOUT_MS = 8000;
-// One line per finding (Dec 1): measured on the demo queue, the answer is about
+// One line per finding: measured on the demo queue, the answer is about
 // 250-450 tokens. The cap leaves room for that and still ends well inside the limit.
 const CHECK_MAX_TOKENS = 700;
 // The line a reviewer reads in the section window. The prompt asks for about 12

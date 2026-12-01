@@ -1145,7 +1145,7 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
 
         <div className="admin-review-layout">
           <div className="admin-review-main">
-            {profile.verification && <VerificationScoreCard key={profile.id} profile={profile} companyPanel={companyPanel} onVendorKind={onVendorKind} />}
+            {profile.verification && <VerificationScoreCard key={profile.id} profile={profile} aiSummary={false} companyPanel={companyPanel} onVendorKind={onVendorKind} />}
             {live && (
               <VerificationScoreCard
                 key={profile.id}

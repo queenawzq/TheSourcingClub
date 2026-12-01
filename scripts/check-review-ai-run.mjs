@@ -52,7 +52,7 @@ for (const state of ["done", "busy", "capped"]) {
   check("two pages opened together: the database gives one the run, so one model call", first.calls.ask + second.calls.ask === 1 && a.state === "done" && b.state === "busy");
 }
 
-// Each suggestion is one line a reviewer reads at a glance (requested change, Dec 1).
+// Each suggestion is one line a reviewer reads at a glance (requested change).
 {
   const finding = CHECK_SCHEMA.properties.findings;
   check("at most 4 suggestions, each line capped", finding.maxItems === 4 && finding.items.properties.observation.maxLength === OBSERVATION_MAX && OBSERVATION_MAX <= 120);

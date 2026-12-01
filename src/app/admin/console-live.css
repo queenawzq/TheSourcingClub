@@ -31,58 +31,13 @@
   }
 }
 
-/* Live only: AI suggestions on the review page, and its draft button in the
-   "Request more information" dialog. Built from the design's check rows. */
-.admin-assist-panel .admin-check-row { cursor: default; }
-.admin-assist-panel .admin-check-row:hover { background: none; box-shadow: none; }
-
+/* Live only: a short status line under a staff control. */
 .admin-assist-meta {
   margin: 0 0 12px;
   color: #4c6487;
   font-size: 12px;
   font-weight: 500;
   line-height: 17px;
-  overflow-wrap: anywhere;
-}
-
-.admin-check-row p.admin-assist-ask { color: #0e1118; }
-
-.admin-assist-actions,
-.admin-assist-draft {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  margin-top: 16px;
-}
-
-.admin-assist-draft { margin-top: 0; }
-.admin-assist-draft .admin-assist-meta,
-.admin-assist-draft .admin-error { margin: 0; flex: 1 1 200px; }
-
-.admin-assist-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--primary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.admin-assist-input {
-  max-height: 320px;
-  margin: 12px 0 0;
-  padding: 12px;
-  overflow: auto;
-  border: 1px solid #e4eaf1;
-  border-radius: 8px;
-  background: #f7f9fd;
-  color: #0e1118;
-  font-size: 11px;
-  line-height: 16px;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
@@ -97,47 +52,7 @@
 .admin-testdata { display: grid; gap: 12px; min-width: 0; }
 .admin-testdata .admin-assist-meta { margin: 0; }
 
-/* Live only (not in the design): who the company's review email went to, and
-   "Resend email" for one that failed or never went (ReviewEmailCard). Each
-   person is a small block, address over status: an address beside its status
-   in a 256px column wrapped letter by letter. */
-.admin-review-email-card > .secondary-btn { width: 100%; margin-top: 12px; }
-.admin-review-email-card .admin-assist-meta { margin: 8px 0 0; }
-/* The message sent with the decision: its list in the same type as its paragraphs. */
-.admin-review-email-card .tsc-review-note { font-size: 14px; line-height: 21px; }
-.admin-review-email-lines {
-  display: grid;
-  gap: 10px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.admin-review-email-lines.is-sending { opacity: 0.55; }
-.admin-review-email-lines li {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  color: #4c6487;
-  font-size: 12px;
-  line-height: 17px;
-}
-.admin-review-email-lines li span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #0e1118;
-}
-.admin-review-email-lines li small { color: #4c6487; font-size: 12px; }
-.admin-review-email-status { color: #0e1118; font-weight: 600; }
-.admin-review-email-status.failed,
-.admin-review-email-status.unconfirmed,
-.admin-review-email-status.skipped { color: #b42318; }
-/* Where the side column becomes three across (the design's own breakpoint),
-   the card takes the full row like the decision card above it. */
-@media (max-width: 1120px) {
-  .admin-review-side .admin-review-email-card { grid-column: 1 / -1; }
-}
+
 
 /* Live only: what the Test emails form says (why this address cannot receive
    a test, or how a send went) reads across the whole form, not in a column. */

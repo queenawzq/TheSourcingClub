@@ -19,7 +19,7 @@ const SECTIONS = {
 };
 // The same section names for a Chinese draft (a translation, for Queena to check).
 const SECTIONS_ZH = {
-  factory: { details: "工厂详情", context: "工厂背景", verify: "验证", evidence: "工厂实地考察或工厂背景" },
+  factory: { details: "工厂详情", context: "工厂背景", verify: "验证", evidence: "工厂介绍视频或工厂背景" },
   trading: { details: "公司详情", context: "公司背景", verify: "验证", evidence: "公司背景" },
   brand: { details: "品牌基本信息", context: "品牌背景", verify: "信任", evidence: "品牌背景" },
 };

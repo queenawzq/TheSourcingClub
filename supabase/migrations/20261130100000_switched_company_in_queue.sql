@@ -1,5 +1,5 @@
 -- A company staff switched between brand and factory is reviewable, under
--- "Signup not finished" until it finishes its new type's signup (Nov 30).
+-- "Signup not finished" until it finishes its new type's signup.
 --
 -- The queue listed an unfinished company only once it had sent a registration
 -- document, so a company switched to the other type with no document was in no
