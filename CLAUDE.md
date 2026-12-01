@@ -615,6 +615,20 @@ the form behind it only saves.
   it invites. Any `rfq_invitations` row makes `can_see_rfq()` true, so a
   writable `rfq_id` let a vendor invite itself to another brand's private
   request and tech pack.
+- **A question stays on its request, and an answered sensitive question stays
+  sensitive** (`20261201100000`, audit TSC-22). `quote_answers_read` lets a
+  competing factory read an answer once its question is not sensitive and
+  visible to it, so moving a question onto an open request and unmarking it
+  published every factory's confidential answer. No question moves to another
+  request, and nobody (owners and the server key included) unmarks a sensitive
+  question a factory has answered. **A permission guard checks where a row
+  comes from as well as where it goes**: `guard_rfq_permission()`,
+  `guard_quote_line_permission()` and `guard_rfq_subject_permission()` all
+  checked only the second, so someone restricted in one company who runs
+  another could move the first's question, colour split, draft quote lines and
+  answers, or request tags and matching details into the second. The app
+  deletes and inserts these rows, or saves them in place, so it is unaffected;
+  a new guard must check both ends.
 - **A factory creates a quote only as a plain draft** (`20261125700000`).
   `quotes_factory_insert` requires status `draft`, version 1, no sent or
   decided time and no `supersedes_quote_id`; before it, a factory could insert
