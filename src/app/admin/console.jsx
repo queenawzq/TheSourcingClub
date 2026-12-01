@@ -34,6 +34,7 @@ import "../layout-fixes.css";
 // Staff's two boards live outside this page; the sidebar has to reach them.
 const STAFF_PAGES = [
   { label: "Payments", icon: "billing", href: "/app.html/admin/payments" },
+  { label: "Disputes", icon: "disputes", href: "/app.html/admin/disputes", before: "Settings" },
 ];
 
 function Gate({ title, children }) {

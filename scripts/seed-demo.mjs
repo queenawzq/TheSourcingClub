@@ -1602,6 +1602,56 @@ const twill = await runningOrder({ title: twillTitle, brief: "140 cotton twill o
 // A real test charge, because Demo Factory is the one Stripe pays: approving this
 // must pay it out, and a payment with no charge can't be.
 await fundedByStripe(await dueNow(twill, twillTitle), CARD);
+// 2b. An open dispute (20261129300000): Demo Brand opened a case on the
+//    funded fit sample, so the step reads On hold and its money is held,
+//    and Demo Factory has a case to answer. Opened through the brand's own
+//    function, as the order menu does. Funded with no Stripe charge: nothing
+//    is paid out while the case is open.
+{
+  const title = "Linen poplin shirt, AW27";
+  const order = await runningOrder({ title, brief: "120 linen poplin shirts, boxy fit.", quantity: 120, unitPrice: 2700 });
+  await funded(await dueNow(order, title), CARD);
+  const step = must(await admin.from("order_milestones").select("id")
+    .eq("order_id", order.id).eq("state", "active").order("sort").limit(1).single(), `open step: ${title}`);
+  must(await factory.client.rpc("post_milestone_update", {
+    target_milestone: step.id, body: "Fit sample is sewn and photographed.", document_ids: [],
+  }), `factory update: ${title}`);
+  must(await brand.client.rpc("open_order_dispute", {
+    target_order: order.id, acting_org: brandOrg.id, target_milestone: step.id,
+    reason: "Quality or workmanship",
+    details: "The collar stitching on the fit sample is uneven and the buttons differ from the approved trims.",
+    desired: "Rework or replacement", amount_cents: null, document_ids: [],
+  }), `open a dispute: ${title}`);
+}
+// 2c. A resolved dispute: Demo Brand opened a case on the delivery date,
+//    Demo Factory answered, and staff recorded a revised date and confirmed
+//    it was done, so both order pages list "Dispute resolved" under Order
+//    activity, with no case notice above the money strip.
+{
+  const title = "Washed chambray overshirt, AW27";
+  const order = await runningOrder({ title, brief: "150 washed chambray overshirts, garment-dyed.", quantity: 150, unitPrice: 2400 });
+  await funded(await dueNow(order, title), CARD);
+  const step = must(await admin.from("order_milestones").select("id")
+    .eq("order_id", order.id).eq("state", "active").order("sort").limit(1).single(), `open step: ${title}`);
+  const opened = must(await brand.client.rpc("open_order_dispute", {
+    target_order: order.id, acting_org: brandOrg.id, target_milestone: step.id,
+    reason: "Delivery delay",
+    details: "The fit sample is two weeks past the agreed date and we have had no new date.",
+    desired: "Revised delivery date", amount_cents: null, document_ids: [],
+  }), `open a dispute: ${title}`);
+  must(await factory.client.rpc("respond_to_order_dispute", {
+    target_dispute: opened.id, acting_org: factoryOrg.id,
+    body: "The fabric mill shipped late. The sample ships on Friday.", document_ids: [],
+  }), `respond: ${title}`);
+  must(await adminUser.client.rpc("admin_record_dispute_resolution", {
+    target_dispute: opened.id, outcome: "Revised delivery date",
+    details: "Demo Factory ships the fit sample by Friday; Demo Brand reviews it within 3 business days.",
+    amount_cents: null,
+  }), `record a resolution: ${title}`);
+  must(await adminUser.client.rpc("admin_complete_dispute", {
+    target_dispute: opened.id, note: "The fit sample arrived on the revised date.",
+  }), `complete the dispute: ${title}`);
+}
 // 3. Fit sample paid by bank before payments became card only, still
 //    clearing ("Processing"): how such a payment reads.
 const ribTitle = "Merino rib tank, AW27";

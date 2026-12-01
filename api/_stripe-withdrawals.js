@@ -490,7 +490,9 @@ async function settleAttempted(stripe, db, row, { staff = false } = {}) {
         continue;
       }
       const refunded = take.order_payments?.state !== "confirmed";
-      if (take.order_payments?.disputed_at || (refunded && !staff)) {
+      // A chargeback, or an order dispute case holding the step: nothing is sent.
+      if (take.order_payments?.disputed_at || (refunded && !staff)
+          || await call(db, "payment_held_by_case", { target_payment: take.payment_id })) {
         result.unsure += amount;
         continue;
       }
@@ -684,6 +686,10 @@ async function gatherOwed({ stripe, db, row, country, transfersActive }) {
       if ((await checkCharge({ stripe, db, paymentId: take.payment_id, charge: take.charge_id })).dispute === "open") unsafe = true;
     }
     if (!unsafe && Number(await call(db, "withdrawal_refunded_part", { target_withdrawal: row.id })) > 0) unsafe = true;
+    // A case opened on a step after its money was claimed holds that money too.
+    for (const take of held) {
+      if (!unsafe && await call(db, "payment_held_by_case", { target_payment: take.payment_id })) unsafe = true;
+    }
     if (unsafe) await refuse(db, row, CANNOT_PROCESS, { stripe });
     // A cleared charge's money is in TSC's available balance, or nowhere.
     const platform = await stripe.balance.retrieve();
@@ -693,7 +699,13 @@ async function gatherOwed({ stripe, db, row, country, transfersActive }) {
     for (const take of held) {
       let transfer;
       // Marked first: a part Stripe may have is never handed back unchecked.
-      await call(db, "mark_take_attempted", { target_take: take.id });
+      // Refused if a dispute case holds the step now: this part and the rest go back.
+      try {
+        await call(db, "mark_take_attempted", { target_take: take.id });
+      } catch (failure) {
+        if (failure.hint === "withdrawal_dispute_open") await refuse(db, row, CANNOT_PROCESS, { stripe });
+        throw failure;
+      }
       take.attempted_at = take.attempted_at ?? new Date().toISOString();
       try {
         transfer = await stripe.transfers.create(...takeTransfer(take, row));

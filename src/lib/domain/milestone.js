@@ -3,6 +3,7 @@
  * label is chosen.
  */
 import { supabase, unwrap } from "../supabase.js";
+import { DISPUTE_EVIDENCE_LIMIT_MB, DISPUTE_EVIDENCE_MAX_FILES, DISPUTE_EVIDENCE_TYPES } from "../../shared/private-bucket-types.mjs";
 import { uploadDocument } from "./documents.js";
 
 const MILESTONE_COLUMNS = `
@@ -179,6 +180,12 @@ export async function postUpdate({ orderId, milestoneId, orgId, body, files = []
 
 /** Open a brand-side dispute and attach private supporting evidence. */
 export async function initiateDispute({ orderId, milestoneId, orgId, reason, files = [] }) {
+  // The case's own limits, before anything is uploaded (dispute_attach says the same).
+  if (files.length > DISPUTE_EVIDENCE_MAX_FILES) throw new Error("Add up to 8 supporting files.");
+  if (files.some((file) => file.size === 0 || file.size > DISPUTE_EVIDENCE_LIMIT_MB * 1024 * 1024
+      || !DISPUTE_EVIDENCE_TYPES.includes(file.type))) {
+    throw new Error("Use PDF, JPG, PNG, WebP, MP4 or MOV files, up to 20 MB each.");
+  }
   const documentIds = [];
 
   for (const file of files) {
@@ -191,14 +198,15 @@ export async function initiateDispute({ orderId, milestoneId, orgId, reason, fil
     documentIds.push(doc.id);
   }
 
-  return unwrap(
-    await supabase.rpc("initiate_milestone_dispute", {
-      target_milestone: milestoneId,
-      reason,
-      document_ids: documentIds,
-    }),
-    "initiate the dispute",
-  );
+  const result = await supabase.rpc("initiate_milestone_dispute", {
+    target_milestone: milestoneId,
+    reason,
+    document_ids: documentIds,
+  });
+  // The case's own refusals ("Use PDF, JPG, PNG…", "A dispute is
+  // already open on this order.") are sentences to show as they are.
+  if (result.error?.code === "22023") throw new Error(result.error.message);
+  return unwrap(result, "initiate the dispute");
 }
 
 export async function approveMilestone(milestoneId, note) {

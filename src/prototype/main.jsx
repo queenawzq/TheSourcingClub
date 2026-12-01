@@ -8178,7 +8178,10 @@ export function ProjectsScreen({
   tabStore = null,
   // Live only: cancelling (src/app/order/useOrderCancel.jsx). The design
   // draws no cancel item, so the prototype passes nothing and shows none.
-  cancelStore = null
+  cancelStore = null,
+  // Optional order extensions, shared by the local dispute preview.
+  renderOrderMenu = null,
+  renderOrderNotice = null
 }) {
   // Reads through the data seam rather than the module constant, so the same
   // screen serves mock data in prototype.html and real orders in app.html.
@@ -8490,6 +8493,8 @@ export function ProjectsScreen({
               setSelectedReorderProject={setSelectedReorderProject}
               onReorder={onReorder}
               reorderLocked={reorderLocked}
+              renderOrderMenu={renderOrderMenu}
+              renderOrderNotice={renderOrderNotice}
               key={project.id ?? project.title}
             />
           ))
@@ -8500,7 +8505,7 @@ export function ProjectsScreen({
 }
 
 
-function ProjectListCard({ project, goTo, actionLabel = "View details", customTabs = [], isFiled = null, onToggleTab = null, archiveAction = undefined, cancelAction = null, onViewOrder, setSelectedReorderProject = null, onReorder = null, reorderLocked = "" }) {
+function ProjectListCard({ renderOrderMenu = null, renderOrderNotice = null, project, goTo, actionLabel = "View details", customTabs = [], isFiled = null, onToggleTab = null, archiveAction = undefined, cancelAction = null, onViewOrder, setSelectedReorderProject = null, onReorder = null, reorderLocked = "" }) {
   const projectFacts = [
     ["Current step", project.currentStep],
     ["Next due", project.nextDue]
@@ -8567,6 +8572,7 @@ function ProjectListCard({ project, goTo, actionLabel = "View details", customTa
                     {cancelAction.label}
                   </button>
                 )}
+                {renderOrderMenu?.(project, close)}
               </>
             )}
           </OrderCardMenu>
@@ -8599,6 +8605,7 @@ function ProjectListCard({ project, goTo, actionLabel = "View details", customTa
           )}
         </div>
       </div>
+      {renderOrderNotice?.(project)}
     </article>
   );
 }
@@ -8659,6 +8666,7 @@ export function ProjectDetailScreen({
   // proposed (or once the order is cancelled), and the order-level menu.
   banner = null,
   onCancelOrder = null,
+  renderOrderMenu = null,
 }) {
   const milestoneList = liveMilestones ?? projectDetailMilestones;
   const isLive = Boolean(liveMilestones);
@@ -8685,17 +8693,22 @@ export function ProjectDetailScreen({
           <h1>{order?.title ?? "Organic cotton woven shirt production"}</h1>
           <p>{order?.subtitle ?? "Atelier Minho · Porto, Portugal · Started Jul 19"}</p>
         </div>
-        {onCancelOrder && (
+        {(onCancelOrder || renderOrderMenu) && (
           <OrderCardMenu customTabs={[]} onToggleTab={() => {}}>
             {(close) => (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  close();
-                  onCancelOrder();
-                }}
-              >Cancel order</button>
+              <>
+                {onCancelOrder && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      close();
+                      onCancelOrder();
+                    }}
+                  >Cancel order</button>
+                )}
+                {renderOrderMenu?.(order, close)}
+              </>
             )}
           </OrderCardMenu>
         )}
@@ -9159,13 +9172,13 @@ function MilestoneCommentModal({ milestone, onClose, onPost, live = null, mode =
         </label>
         <button className="milestone-comment-upload" type="button" onClick={live ? () => fileInput.current?.click() : undefined}>
           <strong>{isDispute ? "+ Upload supporting evidence" : "+ Upload photos"}</strong>
-          <span>{live && photos.length ? photos.map((file) => file.name).join(", ") : isDispute ? "JPG, PNG, or PDF, up to 10 files" : "JPG or PNG, up to 10 files"}</span>
+          <span>{live && photos.length ? photos.map((file) => file.name).join(", ") : isDispute ? "PDF, JPG, PNG, WebP, MP4 or MOV, up to 8 files" : "JPG or PNG, up to 10 files"}</span>
         </button>
         {live && (
           <input
             ref={fileInput}
             type="file"
-            accept="image/*,application/pdf"
+            accept={isDispute ? "application/pdf,image/jpeg,image/png,image/webp,video/mp4,video/quicktime" : "image/*,application/pdf"}
             multiple
             hidden
             data-testid="comment-files"
