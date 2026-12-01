@@ -45,6 +45,11 @@ const CHECK_MAX_TOKENS = 700;
 // The line a reviewer reads in the section window. The prompt asks for about 12
 // words; anything the model writes past this is cut at a word.
 export const OBSERVATION_MAX = 120;
+// The section window each finding is drawn in (VerificationScore.jsx aiGroupKey).
+export const AI_SECTIONS = ["business_registration", "company_information", "certification"];
+// The database's lease on a run is 5 minutes (20261201161100); the route gives
+// up well before it, so a run never outlives its claim and nobody takes it over.
+export const RUN_DEADLINE_MS = 4 * 60 * 1000;
 
 export const CHECK_SCHEMA = {
   type: "object",
@@ -58,8 +63,9 @@ export const CHECK_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["topic", "observation", "evidence", "ask"],
+        required: ["section", "topic", "observation", "evidence", "ask"],
         properties: {
+          section: { type: "string", enum: AI_SECTIONS },
           topic: { type: "string", maxLength: 40 },
           observation: { type: "string", maxLength: OBSERVATION_MAX },
           evidence: { type: "string", maxLength: 120 },
@@ -76,7 +82,7 @@ export const CHECK_INSTRUCTIONS = `You help a staff member at The Sourcing Club,
 
 Look for: details that are missing or empty; details that contradict each other (the legal name against the company name, the founding year against the registration date, a team size that does not fit the stated capacity); certifications that have expired, have no file attached, or are claimed without a record; files that are empty (0 bytes), missing, or named as something else; anything that reads like it was copied or is a placeholder.
 
-"current_checks", when present, are the reviewer's card as it stands now (staff records, certificate checks, photos recorded as the company's own, each check's verdict): they replace anything older in the data, and a finding must never contradict them. Give at most 4 findings, the ones most worth a reviewer's time; each is one problem. For each give: topic (two to four words), observation (ONE line of at most 12 words saying what is going on, like a headline, e.g. "Registration file is empty (0 bytes)." or "Legal name differs from the licence."; no second sentence, no explanation, no question), evidence (only the value or values it rests on, copied exactly as they appear in the data so the reviewer can find them: the values themselves in plain words, never JSON, a whole record or a check's full text), and ask (one question of at most 12 words the reviewer could put to the company). Never write a finding to say something is fine or is not a problem. Also list in "checked" at most 8 things you looked at, two to five words each. Keep the whole answer brief: the reviewer reads it at a glance while deciding.
+"current_checks", when present, are the reviewer's card as it stands now (staff records, certificate checks, photos recorded as the company's own, each check's verdict): they replace anything older in the data, and a finding must never contradict them. Give at most 4 findings, the ones most worth a reviewer's time; each is one problem. For each give: section (where a reviewer checks it: "business_registration" for the registration document, what was read from it, the registry check, the registration number and the registered address; "certification" for certificates; "company_information" for everything else, such as the company name and legal name the company typed, the profile's details, the factory or trader question and the photos), topic (two to four words), observation (ONE line of at most 12 words saying what is going on, like a headline, e.g. "Registration file is empty (0 bytes)." or "Legal name differs from the licence."; no second sentence, no explanation, no question), evidence (only the value or values it rests on, copied exactly as they appear in the data so the reviewer can find them: the values themselves in plain words, never JSON, a whole record or a check's full text), and ask (one question of at most 12 words the reviewer could put to the company). Never write a finding to say something is fine or is not a problem. Signed terms are not needed for approval: never point out unsigned terms or suggest signing them. Also list in "checked" at most 8 things you looked at, two to five words each. Keep the whole answer brief: the reviewer reads it at a glance while deciding.
 
 How the data is stored, so it is not mistaken for a problem: company.type is "factory" for every vendor, and profile.vendor_kind says whether it is a manufacturer or a trading company; existing_checks are TSC's own automatic checks of what was submitted.
 
@@ -128,6 +134,7 @@ export function keepGroundedFindings(findings, input) {
     const grounded = terms.length > 0 && terms.every(seen);
     if (grounded && finding.topic && finding.observation) {
       kept.push({
+        ...(AI_SECTIONS.includes(finding.section) ? { section: finding.section } : {}),
         topic: String(finding.topic).slice(0, 80),
         observation: oneLine(finding.observation, OBSERVATION_MAX),
         evidence: String(finding.evidence).slice(0, 240),
@@ -301,11 +308,17 @@ export function plainEvidence(text) {
  *   store(claim, result) -> the stored result, tied to that submission and the claim's lease
  *   fail(claim)          -> counts a failed attempt (only while the claim's lease is held)
  */
-export async function runAutoReview({ claim, ask, store, fail }) {
+export async function runAutoReview({ claim, ask, store, fail, deadlineMs = RUN_DEADLINE_MS }) {
   const claimed = await claim();
   if (claimed?.state !== "claimed") return { state: claimed?.state ?? "capped" };
+  // Never past the claim's lease, whatever the lease the database reports.
+  const budget = Math.min(deadlineMs, claimed.leaseSeconds ? claimed.leaseSeconds * 1000 - 30000 : deadlineMs);
+  let timer;
   try {
-    const result = await ask();
+    const result = await Promise.race([
+      ask(),
+      new Promise((resolve) => { timer = setTimeout(() => resolve(null), Math.max(budget, 0)); }),
+    ]);
     if (!result) {
       await fail(claimed);
       return { state: "failed" };
@@ -316,6 +329,8 @@ export async function runAutoReview({ claim, ask, store, fail }) {
     console.error("admin-review-assist auto", error?.message ?? error);
     try { await fail(claimed); } catch { /* the lease runs out by itself */ }
     return { state: "failed" };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

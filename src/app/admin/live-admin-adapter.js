@@ -250,6 +250,7 @@ export function toReviewProfile(row) {
       : row.vendorKind === "trading_company" ? "Trading company" : "Factory",
     location: row.location ?? "Location not given",
     submitted: ago(row.submittedAt),
+    submittedAt: row.submittedAt ?? null,
     signupFinished: row.signupFinished !== false,
     status,
     tone,

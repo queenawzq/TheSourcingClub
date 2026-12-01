@@ -868,7 +868,9 @@ function EvidenceDetailModal({ profile, check, documents, onDocumentUrl, onClose
  * score (CLAUDE.md, Admin operations): each finding carries the evidence it
  * rests on, and the server drops any whose evidence is not in the submission.
  */
-function useAiSuggestions(orgId, enabled) {
+// `version` moves when what the review reads moves (the company's type, its submission, a staff check),
+// so the page asks again: the server runs once per change and otherwise answers with the stored result.
+function useAiSuggestions(orgId, enabled, version) {
   const actions = useActions();
   const [state, setState] = useState({ status: "idle", result: null });
 
@@ -887,7 +889,8 @@ function useAiSuggestions(orgId, enabled) {
       const outcome = await actions.autoReview(orgId).catch(() => ({ state: "failed" }));
       if (!live) return;
       if (outcome?.state === "busy") {
-        for (let tries = 0; tries < 12 && live; tries += 1) {
+        // Up to the server's lease (5 minutes), then whatever is stored.
+        for (let tries = 0; tries < 100 && live; tries += 1) {
           await new Promise((resolve) => window.setTimeout(resolve, 3000));
           saved = await read();
           if (saved?.check || (saved && saved.run !== "running")) break;
@@ -898,7 +901,7 @@ function useAiSuggestions(orgId, enabled) {
       finish(outcome?.state === "done" ? await read() : null);
     })();
     return () => { live = false; };
-  }, [orgId, enabled]);
+  }, [orgId, enabled, version]);
 
   return { state };
 }
@@ -1029,7 +1032,7 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   }, [actions, isVendor, profile?.id, registryChanged]);
   // One reason for the registry block, the pop-up's (fix round, Nov 24): the score's words, once it is read.
   // Live only: the AI's suggestions sit in the section each is about .
-  const ai = useAiSuggestions(profile?.id, Boolean(actions.autoReview));
+  const ai = useAiSuggestions(profile?.id, Boolean(actions.autoReview), `${profile?.entityType}|${profile?.submittedAt ?? ""}|${registryChanged}`);
   const aiReview = useMemo(() => (actions.autoReview ? aiReviewFor(ai.state.result?.findings, ai.state.status === "loading") : null), [actions.autoReview, ai.state]);
   const approveBlocks = [live?.data ? live.data.approvalBlock : approveBlock].filter(Boolean);
   // The address the company typed, from the Address block (Nov 25: no longer a line in Review details).

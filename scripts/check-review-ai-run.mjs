@@ -1,7 +1,7 @@
 // The automatic AI review's server flow, with no model and no database: the claim, the model and the
 // store are fakes. The database's own rules (once per submission, one at a time, two failed tries, an
 // older result never shown) are pinned in supabase/tests/review_ai_runs_test.sql.
-import { runAutoReview, keepGroundedFindings, oneLine, OBSERVATION_MAX, CHECK_SCHEMA, CHECK_INSTRUCTIONS } from "../api/admin-review-assist.js";
+import { runAutoReview, keepGroundedFindings, oneLine, OBSERVATION_MAX, CHECK_SCHEMA, CHECK_INSTRUCTIONS, RUN_DEADLINE_MS, AI_SECTIONS } from "../api/admin-review-assist.js";
 import { readFileSync } from "node:fs";
 
 let failures = 0;
@@ -65,6 +65,30 @@ for (const state of ["done", "busy", "capped"]) {
   check("a stored suggestion is never longer than one line", kept.findings.length === 1 && kept.findings[0].observation.length <= OBSERVATION_MAX);
   const screen = readFileSync(new URL("../src/admin-prototype/VerificationScore.jsx", import.meta.url), "utf8");
   check("the section window draws the line only, not the question after it", /<p key=\{`\$\{item\.topic\}-\$\{index\}`\}>\{item\.observation\}<\/p>/.test(screen));
+}
+
+// A run never outlives its claim (review fix F3): the database's lease is 300 s, the route stops before it.
+{
+  check("the route's deadline is inside the database's 5-minute lease", RUN_DEADLINE_MS < 300 * 1000 - 30 * 1000);
+  const calls = { store: 0, fail: 0 };
+  const out = await runAutoReview({
+    claim: async () => ({ state: "claimed", submissionKey: "k", lease: "l", leaseSeconds: 300 }),
+    ask: () => new Promise((resolve) => setTimeout(() => resolve({ output: { findings: [] }, model: "slow" }), 200)),
+    store: async () => { calls.store += 1; },
+    fail: async () => { calls.fail += 1; },
+    deadlineMs: 50,
+  });
+  check("a run past its deadline stores nothing and counts as a failed try", out.state === "failed" && calls.store === 0 && calls.fail === 1);
+}
+// Each finding names its section window; words decide only for one stored without it (review fix F1).
+{
+  check("the model must name one of the three sections", CHECK_SCHEMA.properties.findings.items.required.includes("section") && CHECK_SCHEMA.properties.findings.items.properties.section.enum.join() === AI_SECTIONS.join());
+  check("the prompt never asks for signed terms", /never point out unsigned terms or suggest signing them/.test(CHECK_INSTRUCTIONS));
+  const kept = keepGroundedFindings([{ section: "company_information", topic: "Legal name", observation: "Legal name differs from the licence.", evidence: "Acme Ltd", ask: "" }, { section: "nowhere", topic: "Licence", observation: "Licence copy only.", evidence: "Acme Ltd", ask: "" }], { name: "Acme Ltd" });
+  check("a valid section is kept, an invalid one dropped", kept.findings[0].section === "company_information" && !("section" in kept.findings[1]));
+  const { aiGroupKey } = await import("../src/admin-prototype/VerificationScore.jsx").catch(() => ({}));
+  const screen = readFileSync(new URL("../src/admin-prototype/VerificationScore.jsx", import.meta.url), "utf8");
+  check("the window routes on the section first", /if \(AI_SECTION_KEYS\.has\(finding\?\.section\)\) return finding\.section;/.test(screen) || aiGroupKey?.({ section: "company_information", topic: "licence" }) === "company_information");
 }
 
 if (failures) { console.error(`\ncheck:review-ai-run: ${failures} failed`); process.exit(1); }
