@@ -190,6 +190,15 @@ for (const [why, item] of [
 check("a missing website is asked for", /website.*Factory details/.test(asked("Contact domain", "Missing", "No website was given, so member addresses cannot be compared against one.")));
 check("a brand is sent to its own sections", /Trust/.test(asked("Business registration", "Missing", "", "Brand")));
 check("a trading company has no walkthrough section", !/walkthrough/i.test(asked("Production evidence", "Missing", "0 files", "Trading company")));
+// The AI truth test (Dec 1): a missing licence is asked for, never put under "Not asked".
+{
+  const licence = suggest.requestItems([{ label: "Licence", result: "No licence uploaded", detail: "Business registration" }], "Factory", "zh");
+  check("a missing licence is asked for, in the draft's language", licence.items.length === 1 && /商业登记证书/.test(licence.items[0]) && !licence.notAsked.includes("Licence"), licence);
+  const en = suggest.requestItem({ label: "Licence", result: "No licence uploaded", detail: "Business registration" }, "Factory");
+  check("and in English", /Upload a clear scan or photo of your original business registration certificate/.test(en ?? ""), en);
+  const screen = readFileSync(new URL("../src/admin-prototype/main.jsx", import.meta.url), "utf8");
+  check("a vendor's blank profile fields reach the draft", /label === "Company details" && !\["Verified", "Clear"\]\.includes\(result\)/.test(screen));
+}
 check("missing fields are named", /Fill in your website, MOQ/.test(asked("Company details", "Review", "Not filled in: website, MOQ.")));
 check("one missing field reads as one", asked("Company details", "Review", "Not filled in: website.") === 'Fill in your website: your profile marks it "Not added yet".', asked("Company details", "Review", "Not filled in: website."));
 check("several missing fields read as several", /marks each one/.test(asked("Company details", "Review", "Not filled in: MOQ, website. Onboarding was never submitted.")));

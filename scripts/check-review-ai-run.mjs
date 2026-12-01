@@ -102,5 +102,26 @@ for (const state of ["done", "busy", "capped"]) {
   ]) check(`stored without a section: "${finding.topic}" goes to ${want}`, aiGroupKey(finding, keys) === want, aiGroupKey(finding, keys));
 }
 
+// The AI truth test (Dec 1): absences kept, invented values dropped, no example copied as fact, brands not given a vendor's card.
+{
+  const input = { current_checks: ["Business registration, Registration document: No licence uploaded", "Business registration, Official registry: Not checked yet"], files: [] };
+  const absent = keepGroundedFindings([
+    { topic: "No licence", observation: "No registration document uploaded.", evidence: "Files list is empty", ask: "" },
+    { topic: "Registry", observation: "Registry check has not been run.", evidence: "Official registry: Not checked yet", ask: "" },
+  ], input);
+  check("a true finding about something missing is kept", absent.findings.length === 2 && absent.dropped === 0);
+  const invented = keepGroundedFindings([
+    { topic: "Licence number", observation: "Licence number differs.", evidence: "91440101MA5CXYZ123 listed", ask: "" },
+    { topic: "Founded", observation: "Founded year missing.", evidence: "founded 1998", ask: "" },
+  ], input);
+  check("an invented value is still dropped", invented.findings.length === 0 && invented.dropped === 2);
+  check("the prompt's examples are placeholders, never a value to copy", !/0 bytes/.test(CHECK_INSTRUCTIONS) && /Never write a number that is not in the evidence/.test(CHECK_INSTRUCTIONS));
+  check("the prompt says a brand's registration is optional", /A brand's business registration is optional/.test(CHECK_INSTRUCTIONS));
+  const route = readFileSync(new URL("../api/admin-review-assist.js", import.meta.url), "utf8");
+  check("a brand is not given the vendor card", /input\?\.company\?\.type !== "brand" \? await currentChecks/.test(route));
+  const { config } = await import("../api/admin-review-assist.js");
+  check("the route stops before Vercel stops the function", config?.maxDuration === 60 && RUN_DEADLINE_MS <= (config.maxDuration - 10) * 1000);
+}
+
 if (failures) { console.error(`\ncheck:review-ai-run: ${failures} failed`); process.exit(1); }
 console.log("check:review-ai-run: ok");

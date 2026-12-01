@@ -1102,9 +1102,12 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   // A brand is asked from its checks as before (details, terms, images), never for its optional registration.
   const requestGaps = brandScore ? brandRequestGaps(profile.checks, documents ?? [])
     : showsScore
-    ? (verification?.groups ?? []).flatMap((group) => (group.checks ?? [])
+    ? [...(verification?.groups ?? []).flatMap((group) => (group.checks ?? [])
       .filter((check) => check.score == null || check.score < 75)
-      .map((check) => ({ label: check.label, result: check.verdict, detail: group.label })))
+      .map((check) => ({ label: check.label, result: check.verdict, detail: group.label }))),
+      // The score card has no row for blank profile fields; the stored check names them ("Not filled in: MOQ, website.").
+      ...(profile.checks ?? []).filter(([label, result]) => label === "Company details" && !["Verified", "Clear"].includes(result))
+        .map(([label, result, , detail]) => ({ label, result, detail }))]
     : (profile.checks ?? [])
       .filter(([, result]) => !["Verified", "Clear"].includes(result))
       .map(([label, result, , detail]) => ({ label, result, detail }));

@@ -97,7 +97,7 @@ function scoreCheckItem({ label, result, detail }, place, t) {
     if (label === "Official registry") return null;
     // A brand's registration is optional (Nov 13): never asked for as if required.
     if (/optional/i.test(verdict)) return null;
-    if (/not uploaded|can't be read|unreadable|sample|copy|cut short|not read/i.test(verdict)) {
+    if (/not uploaded|no (licen[cs]e|document|file|registration)\b.*uploaded|can't be read|unreadable|sample|copy|cut short|not read/i.test(verdict)) {
       return t(`Upload a clear scan or photo of your original business registration certificate (${place.verify}).`, `请上传你的商业登记证书原件的清晰扫描件或照片（${place.verify}）。`);
     }
     return null;
