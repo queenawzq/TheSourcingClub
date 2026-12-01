@@ -220,6 +220,9 @@ async function recordRegistryFound(page, reference, registry = {}) {
 }
 
 /** Polls the page until `test` holds; returns how long it took, or null. */
+// Withdraw is drawn disabled until the card has read the balance: wait until it can be pressed.
+const withdrawReady = (page) => within(page, async () => page.evaluate(() => document.querySelector('[data-testid="withdraw-balance"]')?.disabled === false), 15000);
+
 async function within(page, test, timeout = 15000) {
   const started = Date.now();
   while (Date.now() - started < timeout) {
@@ -2563,6 +2566,7 @@ async function main() {
     await waitFor(page, '[data-testid="withdraw-balance"]', 25000);
     const balanceShown = await within(page, async () => (await page.locator('[data-testid="payout-balance"]').innerText()).includes("$95.00"));
     check(balanceShown !== null, "the factory's balance is the approved step");
+    await withdrawReady(page);
     await page.locator('[data-testid="withdraw-balance"]').click();
     await waitFor(page, '[data-testid="withdraw-confirm"]', 10000);
     const withdrawDialog = await page.locator(".payout-modal").innerText();
@@ -2713,7 +2717,8 @@ async function main() {
       // Withdraw waits for the provider's fee before it can be pressed.
       const confirmReady = () => within(page, async () => page.evaluate(() => document.querySelector('[data-testid="withdraw-confirm"]')?.disabled === false), 15000);
       const askPart = async (dollars) => {
-        await page.locator('[data-testid="withdraw-balance"]').click();
+        await withdrawReady(page);
+    await page.locator('[data-testid="withdraw-balance"]').click();
         await waitFor(page, '[data-testid="withdraw-confirm"]', 10000);
         await page.locator('[name="Amount (USD)"]').fill(dollars);
         await page.waitForTimeout(500);
@@ -2737,7 +2742,8 @@ async function main() {
       const noneOpen = await within(page, async () => (await page.locator('[data-testid="withdrawal-open"]').count()) === 0, 15000);
       const { data: cancelledTwo } = await db.from("factory_withdrawals").select("id").eq("org_id", kowloonOrg.id).eq("status", "cancelled").in("id", (twoOpen ?? []).map((w) => w.id));
       check(noneOpen !== null && (cancelledTwo ?? []).length === 2, "both chosen are cancelled, and the card no longer lists them");
-      await page.locator('[data-testid="withdraw-balance"]').click();
+      await withdrawReady(page);
+    await page.locator('[data-testid="withdraw-balance"]').click();
       await waitFor(page, '[data-testid="withdraw-confirm"]', 10000);
       await confirmReady();
       await page.locator('[data-testid="withdraw-confirm"]').click();
@@ -3964,17 +3970,35 @@ async function main() {
       if (aiAnswered) {
         await page.reload();
         await waitForHeading(page, "Atlas Knit Studio", 25000).catch(() => {});
+        // The rows draw as loading skeletons first: wait until they are real rows.
+        const rowsDeadline = Date.now() + 20000;
+        while (Date.now() < rowsDeadline) {
+          const state = await page.evaluate(() => ({ loading: document.querySelectorAll(".vr-row.is-loading").length, rows: document.querySelectorAll(".vr-row:not(.is-loading)").length }));
+          if (!state.loading && state.rows) break;
+          await page.waitForTimeout(300);
+        }
         let notices = 0;
         let lines = [];
         for (const label of ["Business registration", "Company information", "Certification evidence"]) {
-          const row = page.locator(".vr-row", { hasText: label }).first();
-          if (!(await row.count())) continue;
-          await row.click();
-          await page.waitForTimeout(600);
-          const shown = await page.evaluate(() => [...document.querySelectorAll(".ai-suggestion-notification p")].map((node) => node.textContent.trim()));
+          // Stagehand's locator() ignores { hasText }, so the row is picked by its text here.
+          const opened = await page.evaluate((text) => {
+            const row = [...document.querySelectorAll(".vr-row:not(.is-loading)")].find((node) => node.textContent.includes(text));
+            if (!row) return false;
+            row.click();
+            return true;
+          }, label);
+          if (!opened) continue;
+          // The suggestion is drawn a moment after the window opens: poll for it.
+          let shown = [];
+          const noticeDeadline = Date.now() + 8000;
+          while (Date.now() < noticeDeadline) {
+            shown = await page.evaluate(() => [...document.querySelectorAll(".ai-suggestion-notification p")].map((node) => node.textContent.trim()).filter(Boolean));
+            if (shown.length) break;
+            await page.waitForTimeout(400);
+          }
           notices += shown.length ? 1 : 0;
           lines = lines.concat(shown);
-          await page.keyboard.press("Escape");
+          await page.keyPress("Escape");
           await page.waitForTimeout(300);
         }
         check(notices > 0 && lines.length > 0, `the suggestions sit in the section windows they are about (${lines.length} in ${notices})`);
