@@ -638,6 +638,15 @@ the form behind it only saves.
   `rfq_last_brand_view()`; the table itself is unreadable to it. A vendor
   opening a request is not "the brand looked at it", and `record_rfq_view()`
   ignores anyone but the owning brand.
+- **A published request never goes back to draft, and only one nobody has
+  seen is deleted** (`20261201960000`, audit TSC-23). Everything under a
+  request cascades on delete, and the delete policy trusts `status = 'draft'`,
+  which the brand could set back, so unpublishing then deleting erased every
+  factory's quote and every conversation. `guard_rfq_lifecycle()` refuses a
+  signed-in person both moves: closing a request is `cancel_rfq`, and a
+  request is deleted only if `published_at` is null and it has no quote and
+  no conversation. A company deleted by staff takes its requests with it
+  (the cascade from `orgs` is not checked); the server key is not checked.
 - **`saved_rfqs` made the `rfqs` → `orgs` embed ambiguous**, so every such
   embed names its foreign key (`orgs!rfqs_brand_org_id_fkey`). PostgREST
   refuses an ambiguous embed rather than guessing.
