@@ -158,10 +158,13 @@ export async function listFactoryRfqs(factoryOrgId) {
  * clicked Continue.
  */
 export async function publishRfq(rfqId, visibility) {
+  // A request that has gone out keeps the date it went out: "Invite more
+  // vendors" publishes again, and stamping now moved its "Posted" date.
+  const { data: current } = await supabase.from("rfqs").select("published_at").eq("id", rfqId).maybeSingle();
   return saveRfq(rfqId, {
     status: "open",
     visibility,
-    published_at: new Date().toISOString(),
+    published_at: current?.published_at ?? new Date().toISOString(),
   });
 }
 
@@ -241,24 +244,62 @@ export async function getQuestions(rfqId) {
   );
 }
 
+/**
+ * Save the request's questions as the brand wrote them, keeping every question
+ * whose words did not change: its row, its "sensitive" setting, and every
+ * factory's answer to it (answers are deleted with their question).
+ *
+ * The composer saves the whole list each time its review card is saved,
+ * including on a published request ("Edit quote", "Invite more vendors"), and
+ * it carries neither ids nor sensitivity. Deleting and inserting the lot
+ * erased every factory's answers on every save and unmarked sensitive
+ * questions. A question taken out or reworded is removed, with its answers.
+ */
 export async function setQuestions(rfqId, questions) {
-  unwrap(await supabase.from("rfq_questions").delete().eq("rfq_id", rfqId), "clear questions");
-
-  const rows = questions
+  const wanted = questions
     .filter((question) => question.prompt?.trim())
-    .map((question, index) => ({
-      rfq_id: rfqId,
-      prompt: question.prompt.trim(),
-      is_sensitive: Boolean(question.is_sensitive),
-      sort: index,
-    }));
+    .map((question, index) => ({ prompt: question.prompt.trim(), is_sensitive: question.is_sensitive, sort: index }));
 
-  if (!rows.length) return [];
+  const unmatched = [...(await getQuestions(rfqId))];
+  const kept = [];
+  const added = [];
+  for (const question of wanted) {
+    const at = unmatched.findIndex((row) => row.prompt.trim() === question.prompt);
+    if (at === -1) added.push(question);
+    else kept.push({ row: unmatched.splice(at, 1)[0], question });
+  }
 
-  return unwrap(
-    await supabase.from("rfq_questions").insert(rows).select(),
-    "save your questions",
-  );
+  if (unmatched.length) {
+    unwrap(
+      await supabase.from("rfq_questions").delete().in("id", unmatched.map((row) => row.id)),
+      "remove a question",
+    );
+  }
+
+  for (const { row, question } of kept) {
+    const patch = {};
+    if (row.sort !== question.sort) patch.sort = question.sort;
+    if (question.is_sensitive !== undefined && Boolean(question.is_sensitive) !== row.is_sensitive) {
+      patch.is_sensitive = Boolean(question.is_sensitive);
+    }
+    if (Object.keys(patch).length) {
+      unwrap(await supabase.from("rfq_questions").update(patch).eq("id", row.id), "save your questions");
+    }
+  }
+
+  if (added.length) {
+    unwrap(
+      await supabase.from("rfq_questions").insert(added.map((question) => ({
+        rfq_id: rfqId,
+        prompt: question.prompt,
+        is_sensitive: Boolean(question.is_sensitive),
+        sort: question.sort,
+      }))),
+      "save your questions",
+    );
+  }
+
+  return getQuestions(rfqId);
 }
 
 // ---- Invitations ----------------------------------------------------------
@@ -273,22 +314,19 @@ export async function getInvitations(rfqId) {
   );
 }
 
+/**
+ * Invite these factories, adding to whoever is invited already. It never
+ * withdraws an invitation: a request can be invited to only once it is
+ * published (RLS refuses an invitation to a draft), and the composer's invite
+ * step lists only the factories ticked this time, so withdrawing the rest took
+ * the request, and its files, away from factories invited earlier, some of
+ * which had quoted.
+ */
 export async function setInvitations(rfqId, factoryOrgIds, matchingAcknowledged = false) {
   const existing = await getInvitations(rfqId);
   const current = existing.map((row) => row.factory_org_id);
 
   const toAdd = factoryOrgIds.filter((id) => !current.includes(id));
-  const toRemove = existing.filter((row) => !factoryOrgIds.includes(row.factory_org_id));
-
-  if (toRemove.length) {
-    unwrap(
-      await supabase
-        .from("rfq_invitations")
-        .delete()
-        .in("id", toRemove.map((row) => row.id)),
-      "withdraw an invitation",
-    );
-  }
 
   if (toAdd.length) {
     unwrap(
