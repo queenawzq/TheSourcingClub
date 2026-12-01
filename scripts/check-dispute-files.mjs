@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Dispute evidence may be a video; a message may not (Youssef, Nov 29).
+ * Dispute evidence may be a video; a message may not (decided change).
  *
  * The org-private bucket admits MP4 and MOV for dispute evidence
  * (20261129300000). A message's picker and refusal are built from

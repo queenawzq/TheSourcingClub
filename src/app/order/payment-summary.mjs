@@ -150,8 +150,9 @@ export function figuresByPayment(figures) {
     if (!row?.payment_id || !(Number(row.amount_cents) > 0)) continue;
     if (!map.has(row.payment_id)) map.set(row.payment_id, new Set());
     map.get(row.payment_id).add(row.figure);
-    // Held by a card dispute or an open order dispute case (factory_balance's `held`).
-    if (row.held) map.get(row.payment_id).add("held");
+    // Held by an open order dispute case (factory_balance's held_reason "dispute");
+    // a card chargeback keeps its own words (disputed_at, below).
+    if (row.held && row.held_reason === "dispute") map.get(row.payment_id).add("held");
   }
   return map;
 }

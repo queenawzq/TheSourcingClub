@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * No existing wording is edited or removed (Youssef's rule, Nov 29).
+ * No existing wording is edited or removed (a decided rule).
  *
  * For every source file this branch changes (src/, api/, scripts/ and the
  * HTML pages: .js .jsx .mjs .html), the string literals and JSX text on the

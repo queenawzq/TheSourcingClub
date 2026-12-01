@@ -125,7 +125,7 @@ const DISPUTE_WORDS = {
   "Delivery delay": "交货延迟",
   "Items missing or incorrect": "货品缺失或有误",
   "Payment or release issue": "付款或放款问题",
-  "Requirements or scope changed": "要求或范围变更",
+  "Requirements or scope changed": "需求或范围变更",
   "Communication breakdown": "沟通中断",
   "Other": "其他",
   "Rework or replacement": "返工或更换",

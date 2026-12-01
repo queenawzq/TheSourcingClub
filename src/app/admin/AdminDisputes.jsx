@@ -133,7 +133,7 @@ function CaseView({ id, navigate }) {
       <div className="dp-case-banner">
         <span className={`dp-badge ${resolved ? "green" : "amber"}`}>{c.statusWord}</span>
         <span>Opened by <strong>{c.openedByName}</strong> · {c.stepTitle}</span>
-        <span className="dp-assignee">Assigned to <strong>The Sourcing Club Operations</strong></span>
+        <span className="dp-assignee">Assigned to <strong>TSC Operations</strong></span>
       </div>
       <ResponseDue dispute={c} />
       <div className="dp-case-layout">
@@ -163,7 +163,7 @@ function CaseView({ id, navigate }) {
             ) : tab === "Evidence" ? (
               <>
                 <h2>Supporting evidence</h2>
-                <p>Shared with both parties and The Sourcing Club review team.</p>
+                <p>Shared with both parties and the TSC review team.</p>
                 {c.files.length ? c.files.map((f, i) => (
                   <div className="dp-file" key={f.id}>
                     <Icon />

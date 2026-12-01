@@ -35,6 +35,7 @@ import {
   SubmittedDialog,
   movesMoney,
 } from "../../shared/disputes/DisputeParts.jsx";
+import { oldStepDispute } from "../../shared/disputes/legacy.mjs";
 
 /** The two card/menu items, as her menu draws them. */
 function DisputeMenuItems({ close, contactLabel, onContact, canOpen, hasCase, onOpen, onView }) {
@@ -216,6 +217,8 @@ export function useOrderDisputes({ orderId, order, org, isFactory, counterName, 
     hasOpenCase: Boolean(openCase),
     /** Is this step on hold (an open case on it, or on the whole order)? */
     held: (milestoneId) => stepOnHold(openCase, milestoneId),
+    /** A step disputed before cases existed, which no case names (legacy.mjs). */
+    oldStepDispute: (milestoneId, stepUpdates) => oldStepDispute({ cases: loaded ? disputes : null, milestoneId, stepUpdates }),
     renderOrderMenu,
     notice,
     /** Resolved cases, for activityLines' `entries`. */

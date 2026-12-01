@@ -3,7 +3,7 @@
  * from Queena's dispute preview (origin/codex/dispute-solution-flow:
  * dispute-design-preview.jsx, dispute-solutions.jsx, dispute-native-orders.jsx),
  * word for word, except that "TSC" reads "The Sourcing Club" in every dispute
- * line (Youssef, Nov 29). Every piece is driven by a live case from
+ * line (decided change). Every piece is driven by a live case from
  * src/lib/domain/disputes.js; nothing here holds the preview's example data.
  * Shared by the order page, the order lists and the staff pages.
  */
@@ -154,7 +154,7 @@ export function useEvidence() {
     if (files.length + incoming.length > DISPUTE_EVIDENCE_MAX_FILES) { setError("Add up to 8 supporting files."); return; }
     const bad = incoming.some((f) => f.size === 0 || f.size > DISPUTE_EVIDENCE_LIMIT_MB * 1024 * 1024
       || !(f.type ? DISPUTE_EVIDENCE_TYPES.includes(f.type) : EXTENSION.test(f.name)));
-    if (bad) { setError("Use non-empty PDF, JPG, PNG, WebP, MP4 or MOV files, up to 20 MB each."); return; }
+    if (bad) { setError("Use PDF, JPG, PNG, WebP, MP4 or MOV files, up to 20 MB each."); return; }
     setFiles((x) => [...x, ...incoming]);
     setError("");
   }
@@ -527,6 +527,7 @@ export function RespondDialog({ orderNumber, onSubmit, onClose }) {
   async function submit(e) {
     e.preventDefault();
     if (!body.trim()) { setFieldError(RESPONSE_REQUIRED); return; }
+    if (body.trim().length > 4000) { setFieldError("Keep your response under 4,000 characters."); return; }
     setBusy(true);
     setError("");
     try { await onSubmit({ body: body.trim(), files: evidence.files }); } catch (failure) { setError(failure.message); setBusy(false); }

@@ -2,7 +2,7 @@
  * Order disputes: every word the case shows, from Queena's dispute preview
  * (origin/codex/dispute-solution-flow, dispute-preview-state.mjs and
  * dispute-design-preview.jsx), word for word, except that "TSC" reads
- * "The Sourcing Club" in every dispute line (Youssef, Nov 29). Shared by the live screens and
+ * "The Sourcing Club" in every dispute line (decided change). Shared by the live screens and
  * the domain module, so a status or a timeline title is written once.
  *
  * Amounts are always "$1,701.00" and dates "Dec 10, 2026" (one format
@@ -100,7 +100,7 @@ export function eventDetail(event, { names, proposals, currency = "USD" }) {
   }
 }
 
-/** Status line under a proposal that is no longer pending (G18; new strings). */
+/** Status line under a proposal that is no longer pending (new strings). */
 export function proposalStatusLine(proposal, names) {
   if (proposal.status === "declined") return `Declined by ${names[proposal.respondedByOrgId ?? proposal.responded_by_org_id] ?? ""}.`;
   if (proposal.status === "closed_by_tsc") return "Closed by The Sourcing Club.";
@@ -114,11 +114,11 @@ export const PAYMENT_ACTION_WORDS = {
   order_cancelled: "Order cancelled",
 };
 
-/** The new error lines (G15): a response and resolution details may be any length, not empty. */
+/** The new error lines: a response and resolution details may be any length, not empty. */
 export const RESPONSE_REQUIRED = "Write your response.";
 export const DETAILS_REQUIRED = "Add the resolution details.";
 export const NEED_REQUEST = "Describe what you need.";
 
-/** Order page (G13, from the call). */
+/** Order page (decided change). */
 export const ON_HOLD = "On hold";
 export const DISPUTE_IN_PROGRESS = "Dispute in progress";

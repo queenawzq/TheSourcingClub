@@ -1,4 +1,4 @@
--- Order disputes: bell and email titles that say what happened (tester, Nov 30).
+-- Order disputes: bell and email titles that say what happened.
 --
 -- 20261129300000 titled a proposal "X made an offer on TSC-…", a declined one
 -- "X declined the offer on …", and an agreement or staff's resolution

@@ -584,6 +584,8 @@ export default function LiveOrderDetail({ org, orderId, isFactory, isOwner = fal
     const stepUpdates = updates.filter((update) => update.milestone_id === milestone.id);
     // An open case on this step, or on the whole order, holds it.
     const held = disputes.held(milestone.id);
+    // Disputed before cases existed: the badge and no second Dispute, as before.
+    const hasDispute = disputes.oldStepDispute(milestone.id, stepUpdates);
     const posted = stepUpdates.some((update) => update.author_org_id === order.factory_org_id);
     const reminder = isFactory
       ? { canRemind: running && waitingOnOther(milestone, true, posted), reminderReason: "" }
@@ -612,8 +614,9 @@ export default function LiveOrderDetail({ org, orderId, isFactory, isOwner = fal
         milestone.due_on ? `due ${day(milestone.due_on)}` : null,
       ].filter(Boolean).join(" · "),
       // While a case holds the step: "Dispute in progress", the step's red status
-      // (Youssef, Nov 29); its normal due badge once resolved.
-      ...(held ? { dueStatus: DISPUTE_IN_PROGRESS, dueTone: "danger" + " dp-step-dispute" } : dueBadge(milestone)),
+      // (decided change); its normal due badge once resolved.
+      ...(held ? { dueStatus: DISPUTE_IN_PROGRESS, dueTone: "danger" + " dp-step-dispute" }
+        : hasDispute ? { dueStatus: "Dispute opened", dueTone: "danger" } : dueBadge(milestone)),
       amount: milestone.amount_cents ? money(charged?.steps.get(milestone.id) ?? milestone.amount_cents) : "",
       // Approving releases the step amount to the factory; the fee stays with TSC.
       // Less the factory's part of a refund made before approval: what approving adds.
@@ -638,7 +641,7 @@ export default function LiveOrderDetail({ org, orderId, isFactory, isOwner = fal
         && milestone.state !== "cancelled"
         && milestone.kind !== "payment_only",
       updateDisabledReason: noUpdatePermission ? "Needs the Add update permission" : "",
-      canDispute: running && !disputes.hasOpenCase && (milestone.state === "active" || milestone.state === "submitted"),
+      canDispute: running && !disputes.hasOpenCase && !hasDispute && (milestone.state === "active" || milestone.state === "submitted"),
       ...next,
       // Approval ends the work, not its history. Keep existing comments and
       // attachments visible on completed steps for both participants.

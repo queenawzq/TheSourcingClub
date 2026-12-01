@@ -196,7 +196,7 @@ export async function initiateDispute({ orderId, milestoneId, orgId, reason, fil
     reason,
     document_ids: documentIds,
   });
-  // The case's own refusals ("Use non-empty PDF, JPG, PNG…", "A dispute is
+  // The case's own refusals ("Use PDF, JPG, PNG…", "A dispute is
   // already open on this order.") are sentences to show as they are.
   if (result.error?.code === "22023") throw new Error(result.error.message);
   return unwrap(result, "initiate the dispute");

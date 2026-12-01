@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Order disputes: a case per order, on top of the step dispute
 -- ----------------------------------------------------------------------------
--- Queena's dispute flow (Nov 27 call; Youssef's decisions, Nov 29). Either
+-- Queena's dispute flow (the design, with decided changes). Either
 -- side opens one case per order from the order's menu, the other side answers,
 -- either side proposes a solution and the other accepts, counters or declines;
 -- staff ask for a response, record a resolution and confirm completion.
@@ -10,7 +10,7 @@
 -- of kind 'dispute') is now the opening statement of a case that names a step,
 -- and initiate_milestone_dispute() opens a case.
 --
--- Money: only the disputed money is held (John, Nov 27). A case holds the
+-- Money: only the disputed money is held (decided). A case holds the
 -- money of the step it names (or, for "Whole order", of every step on that
 -- order) while it is still with TSC: funded and not approved, or approved and
 -- still in the factory's balance. Money a withdrawal already took, or that was
@@ -66,7 +66,7 @@ create table public.order_disputes (
   updated_at timestamptz not null default now()
 );
 comment on table public.order_disputes is
-  'A dispute case on a production order (Queena''s flow, Nov 27). Written only by the dispute functions; read by both companies on the order and staff.';
+  'A dispute case on a production order (the dispute flow). Written only by the dispute functions; read by both companies on the order and staff.';
 
 -- One case not resolved per order.
 create unique index order_disputes_one_open
@@ -1665,7 +1665,7 @@ end;
 $function$;
 
 -- A message never carries a video: the bucket admits them for dispute
--- evidence only (Youssef, Nov 29). Messages stay exactly as they were.
+-- evidence only (decided change). Messages stay exactly as they were.
 create or replace function public.documents_message_type_guard()
 returns trigger
 language plpgsql

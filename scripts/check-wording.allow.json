@@ -2,7 +2,7 @@
   "src/app/order/LiveOrderDetail.jsx": [
     {
       "text": "Dispute opened",
-      "why": "Queena, Nov 27 call: the disputed step reads \"Dispute in progress\" (red, the step's dueStatus) while a case is open, and its normal words once resolved."
+      "why": "Decided change: the disputed step reads \"Dispute in progress\" (red, the step's dueStatus) while a case is open, and its normal words once resolved."
     },
     {
       "text": "dispute",

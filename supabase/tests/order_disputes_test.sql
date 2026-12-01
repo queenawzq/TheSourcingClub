@@ -402,6 +402,8 @@ select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(1)).
   'Twenty characters or more here.') $$, '22023', 'This case is resolved.', 'no responses after resolved');
 select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(2)).id, 'd5b00000-0000-0000-0000-00000000000f', '   ') $$,
   '22023', 'Write your response.', 'an empty response is refused');
+select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(2)).id, 'd5b00000-0000-0000-0000-00000000000f', repeat('x', 4001)) $$,
+  '22023', 'Keep your response under 4,000 characters.', 'a response over 4,000 characters names the response');
 select lives_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(2)).id, 'd5b00000-0000-0000-0000-00000000000f', 'OK.') $$,
   'a short response is any length');
 reset role;
@@ -514,13 +516,13 @@ select lives_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(3)).i
   'A short clip of the fit on the model.', array['d5900000-0000-0000-0000-000000000004'::uuid]) $$, 'a MOV is accepted as dispute evidence');
 select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(3)).id, 'd5b00000-0000-0000-0000-00000000000b',
   'The measurements are in this archive.', array['d5900000-0000-0000-0000-000000000005'::uuid]) $$,
-  '22023', 'Use non-empty PDF, JPG, PNG, WebP, MP4 or MOV files, up to 20 MB each.', 'evidence outside her list is refused');
+  '22023', 'Use PDF, JPG, PNG, WebP, MP4 or MOV files, up to 20 MB each.', 'evidence outside her list is refused');
 select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(3)).id, 'd5b00000-0000-0000-0000-00000000000b',
   'This photo shows the uneven collar.', array['d5900000-0000-0000-0000-000000000006'::uuid]) $$,
-  '22023', 'Use non-empty PDF, JPG, PNG, WebP, MP4 or MOV files, up to 20 MB each.', 'evidence is judged by what storage holds, not the row');
+  '22023', 'Use PDF, JPG, PNG, WebP, MP4 or MOV files, up to 20 MB each.', 'evidence is judged by what storage holds, not the row');
 select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(3)).id, 'd5b00000-0000-0000-0000-00000000000b',
   'The spec sheet is attached here.', array['d5900000-0000-0000-0000-000000000007'::uuid]) $$,
-  '22023', 'that file has not finished uploading', 'a file storage does not hold is refused');
+  '22023', 'That file has not finished uploading.', 'a file storage does not hold is refused');
 reset role;
 
 -- ===========================================================================
