@@ -10,7 +10,7 @@
  *
  * Groups (weights are a decision for Queena to confirm):
  *   Business registration  20, only when a document is uploaded; else shown, not counted
- *   Company information    50  company details 70 + terms 30
+ *   Company information    50  company details (terms shown, not counted: staff may approve without them)
  *   Brand evidence         30  logo, product images and brand direction
  *
  * Input is what the page already has: the `org_verification_checks()` rows
@@ -71,7 +71,7 @@ function detailsCheck(row) {
 }
 
 function termsCheck(row, timeZone) {
-  const base = { key: "terms", label: "Terms", weight: 30 };
+  const base = { key: "terms", label: "Terms", weight: 0 };
   if (!row || row.result !== "Clear") return { ...base, score: BRAND_SCORES.terms.missing, verdict: "Not signed" };
   const signed = /Signed "([^"]*)" on (\d{1,2} \w{3} \d{4})/.exec(row.detail);
   const words = [signed?.[1], day(signed?.[2], timeZone)].filter(Boolean).join(", ");
@@ -112,7 +112,6 @@ export function brandRequestGaps(checks, documents = []) {
   const gaps = [];
   for (const [label, result, value, detail] of checks ?? []) {
     if (label === "Company details" && Number(value) < 100) gaps.push({ label, result, detail });
-    else if (label === "Terms accepted" && result !== "Clear") gaps.push({ label, result, detail });
     // Fewer than 3 different files (a repeat counts once), as the card scores it.
     else if (label === "Brand evidence" && evidenceCheck({ detail }, (documents ?? []).filter((d) => d && EVIDENCE_KINDS.has(d.kind))).score < 100) gaps.push({ label, result, detail });
     // The database's words for an empty file say "empty (0 bytes)", which is what the request reads.
@@ -154,14 +153,15 @@ export function brandVerification({ checks, documents = [], submittedBy = null, 
 
   const ciChecks = [details, terms];
   // The verdict names what is not done yet, lowest first; "complete" only when both are.
-  const weak = ciChecks.filter((c) => c.score != null && c.score < 100).sort((a, b) => a.score - b.score)[0] ?? null;
+  // Terms are shown, never counted: approving does not wait for them.
+  const weak = details.score != null && details.score < 100 ? details : null;
   const companyInformation = {
     ...shared,
     key: "company_information",
     label: "Company information",
     weight: BRAND_WEIGHTS.company_information,
     tip: "Whether the profile is filled in and the terms are signed.",
-    verdict: weak === details ? `Details ${lower(details.verdict)}` : weak === terms ? "Terms not signed" : details.score == null ? "Not checked yet" : "Details complete, terms signed",
+    verdict: weak === details ? `Details ${lower(details.verdict)}` : details.score == null ? "Not checked yet" : terms.score ? "Details complete, terms signed" : "Details complete",
     why: ciChecks.filter((c) => c !== weak).map((c) => `${c.label}: ${lower(c.verdict)}`).join(". ").concat("."),
     evidence: { kind: "none" },
     evidencePane: false,

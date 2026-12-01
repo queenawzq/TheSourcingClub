@@ -375,6 +375,9 @@ export function VerificationScoreCard({ aiReview = null, aiSummary = null, profi
       {aiSummary === false ? <header className="factory-profile-completion-hero ai-verification-hero">
         <div className="ai-verification-explanation">
           <h2 id="vr-card-title">Profile verification</h2>
+          {error && (
+            <p className="vr-card-alert" role="alert">Couldn't refresh <button className="vr-text-action" type="button" onClick={onRetry}>Try again</button></p>
+          )}
           <div className="ai-verification-summary">
             <p>{supportingChecks.length ? `${supportingChecks.map(check => check.key === 'scope' ? 'factory classification' : check.label.toLowerCase()).join(', ').replace(/^./, char => char.toUpperCase())} checks passed.` : 'No checks have passed yet.'}</p>
             <h3 className="ai-outstanding-heading">Still needs verification</h3>
@@ -1670,7 +1673,10 @@ export function VerificationFacts({ facts }) {
  */
 const AI_CERTIFICATE = /certif|gots|oeko|bsci|sedex|wrap|iso ?\d/i;
 const AI_REGISTRATION = /registration|licen[cs]e|legal name|registry|registered|incorporat|company number|trading name/i;
+const AI_SECTION_KEYS = new Set(["business_registration", "company_information", "certification"]);
 export function aiGroupKey(finding) {
+  // The model names the section; the words decide only for a finding stored without one.
+  if (AI_SECTION_KEYS.has(finding?.section)) return finding.section;
   const text = `${finding?.topic ?? ""} ${finding?.observation ?? ""}`;
   if (AI_CERTIFICATE.test(text)) return "certification";
   if (AI_REGISTRATION.test(text)) return "business_registration";
@@ -1685,7 +1691,7 @@ export function aiReviewFor(findings, loading = false) {
     render: (key) => {
       const items = forGroup(key);
       // While the review runs, a small spinner at the top of the section's window (never on the row).
-      if (!items.length) return loading ? <div className="ai-notification-section ai-section-loading" aria-hidden="true"><Spinner ink /></div> : null;
+      if (!items.length) return loading ? <div className="ai-notification-section ai-section-loading" role="status"><Spinner ink /><span className="admin-visually-hidden">Running AI review</span></div> : null;
       return <AISuggestionNotice items={items} />;
     },
   };

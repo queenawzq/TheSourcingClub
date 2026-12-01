@@ -1,18 +1,33 @@
 /**
  * The three review emails' drafts, Queena's templates as written (her "TSC
  * email template" doc, Nov 27). Only the company's name and the list of open
- * items are filled in. One language per draft, never both: `language` is "zh"
- * for a company that reads Chinese (approval-message.mjs readsChinese), else
- * "en". The Chinese is a translation of her English, for her to check.
+ * items are filled in. Each builds one language; approval-message.mjs
+ * draftLanguage decides which, and joins English and Chinese when members and
+ * the company differ. The Chinese is a translation of her English, for her to check.
  */
 const SIGN_OFF = {
   en: "Best regards,\nThe Sourcing Club Admin Team",
   zh: "祝好，\nThe Sourcing Club 管理团队",
 };
-const greeting = (name, language) => (language === "zh" ? `${name} 团队你好，` : `Hi ${name} team,`);
+const greeting = (name, language) => {
+  const company = String(name ?? "").trim();
+  if (language === "zh") return company ? `${company}团队你好，` : "你好，";
+  return company ? `Hi ${company} team,` : "Hi there,";
+};
 
-/** The greeting each draft opens with: the email layout adds none of its own when a note starts with it. */
-export const DRAFT_GREETING = /^(?:Hi [^\n]+ team,|[^\n]+ 团队你好，)/;
+/**
+ * The greeting each draft opens with. The email layout puts it where its own
+ * greeting goes, first under the title, and adds none of its own.
+ */
+export const DRAFT_GREETING = /^(?:Hi [^\n]+ team,|Hi there,|[^\n]+团队你好，|你好，)[ \t]*(?=\n|$)/;
+
+/** `{ greeting, rest }`: a draft's opening greeting line, and the note after it. */
+export function splitDraftGreeting(note) {
+  const text = String(note ?? "").trim();
+  const match = DRAFT_GREETING.exec(text);
+  if (!match) return { greeting: "", rest: text };
+  return { greeting: match[0].trim(), rest: text.slice(match[0].length).trim() };
+}
 
 export function needMoreInformationDraft(companyName, items, language = "en") {
   const list = items.map((item) => `- ${item}`).join("\n");

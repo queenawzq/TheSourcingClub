@@ -72,7 +72,7 @@ check("bell text: numbered stays numbered", reviewNoteText("1. One\n2. Two") ===
 check("bell text: a sentence is unchanged", reviewNoteText("Order 30 - 40 units.") === "Order 30 - 40 units.");
 check("bell text: empty is empty", reviewNoteText(null) === "");
 const { needMoreInformationDraft, factoryApprovedDraft, brandApprovedDraft } = await import("../src/shared/review-email-templates.mjs");
-const { suggestedApprovalMessage, readsChinese } = await import("../src/shared/approval-message.mjs");
+const { suggestedApprovalMessage, readsChinese, draftLanguage } = await import("../src/shared/approval-message.mjs");
 for (const [reader, expected] of [
   [{ countryCode: "CN" }, true], [{ countryCode: "hk" }, true], [{ countryCode: "TW" }, true], [{ countryCode: "MO" }, true],
   [{ countryCode: "TR" }, false], [{ countryCode: "PT", locales: ["en"] }, false], [{}, false],
@@ -82,17 +82,28 @@ const hasChinese = (text) => /[\u4e00-\u9fff]/.test(text);
 // The items are the checks' own English; the rest of a draft is one language.
 const proseOf = (text) => text.split("\n").filter((line) => !line.startsWith("- ")).join("\n");
 const hasLatinProse = (text) => /[A-Za-z]{4,}/.test(proseOf(text).replace(/The Sourcing Club/g, "").replace(/Acme/g, ""));
+// One language when every member (no choice is English) and the company agree; else English, then Chinese.
+for (const [reader, expected] of [
+  [{ countryCode: "CN", locales: ["zh"] }, "zh"], [{ countryCode: "CN", locales: ["zh-CN", "zh"] }, "zh"],
+  [{ countryCode: "TR", locales: ["en", null] }, "en"], [{ countryCode: "US", locales: [] }, "en"],
+  [{ countryCode: "HK", locales: ["en"] }, "both"], [{ countryCode: "CN", locales: [null] }, "both"],
+  [{ countryCode: "GB", locales: ["en", "zh"] }, "both"], [{ countryCode: "GB", locales: ["zh-CN"] }, "both"],
+]) check(`draft language ${JSON.stringify(reader)}: ${expected}`, draftLanguage(reader) === expected, draftLanguage(reader));
 for (const type of ["Brand", "Factory", "Trading company"]) {
-  for (const reader of [{ countryCode: "CN" }, { countryCode: "TR" }, { countryCode: "GB", locales: ["zh-CN"] }]) {
+  for (const reader of [{ countryCode: "CN", locales: ["zh"] }, { countryCode: "TR", locales: ["en"] }, { countryCode: "HK", locales: ["en"] }]) {
     const message = suggestedApprovalMessage(type, { companyName: "Acme", ...reader });
-    const chinese = readsChinese(reader);
-    const language = chinese ? "zh" : "en";
-    const label = `${type} (${reader.countryCode}${reader.locales ? "/" + reader.locales : ""})`;
-    const draft = type === "Brand" ? brandApprovedDraft("Acme", language) : factoryApprovedDraft("Acme", language);
+    const language = draftLanguage(reader);
+    const label = `${type} (${reader.countryCode}/${reader.locales})`;
+    const of = (lang) => (type === "Brand" ? brandApprovedDraft("Acme", lang) : factoryApprovedDraft("Acme", lang));
+    const draft = language === "both" ? `${of("en")}\n\n${of("zh")}` : of(language);
     check(`${label}'s suggested message has no "TSC"`, !/\bTSC\b/.test(message));
-    check(`${label}'s message is Queena's template in ${language} only`, message === draft && (chinese ? !hasLatinProse(message) && hasChinese(message) : !hasChinese(message)));
+    check(`${label}'s message is Queena's template, ${language}`, message === draft
+      && (language === "zh" ? !hasLatinProse(message) && hasChinese(message) : language === "en" ? !hasChinese(message) : message.startsWith("Hi Acme team,") && hasChinese(message)));
   }
 }
+check("an empty company name greets \"Hi there,\" / \"你好，\"", suggestedApprovalMessage("Brand", { companyName: " ", countryCode: "US" }).startsWith("Hi there,\n")
+  && suggestedApprovalMessage("Brand", { companyName: "", countryCode: "CN", locales: ["zh"] }).startsWith("你好，\n")
+  && !/your team|your 团队/.test(needMoreInformationDraft("", ["x"], "en") + needMoreInformationDraft("", ["x"], "zh")));
 for (const language of ["en", "zh"]) {
   const request = needMoreInformationDraft("Acme", ["Upload your licence (Verification)."], language);
   check(`the request draft (${language}) is one language, the list kept`, language === "zh" ? hasChinese(request) && !hasLatinProse(request) : !hasChinese(request));
@@ -110,7 +121,7 @@ for (const language of ["en", "zh"]) {
 // Exactly one greeting in each of the three emails whose note is Queena's text (hers; the layout adds none).
 const count = (text, part) => text.split(part).length - 1;
 for (const language of ["en", "zh"]) {
-  const own = language === "zh" ? "Acme 团队你好，" : "Hi Acme team,";
+  const own = language === "zh" ? "Acme团队你好，" : "Hi Acme team,";
   for (const [label, build, note] of [
     ["Need more information", needsInformationEmail, needMoreInformationDraft("Acme", ["Upload your licence (Verification)."], language)],
     ["factory approved", accountApprovedEmail, factoryApprovedDraft("Acme", language)],
@@ -121,6 +132,11 @@ for (const language of ["en", "zh"]) {
       const layoutOwn = (text) => count(text, "Hi Pat,") + count(text, "Pat 你好，");
       check(`${label} (${language} draft, ${locale} layout): exactly one greeting, the draft's own`,
         count(email.text, own) === 1 && count(email.html, own.replace("'", "&#039;")) === 1 && layoutOwn(email.text) === 0 && layoutOwn(email.html) === 0, email.text.slice(0, 120));
+      // It opens the email: the first line of the text, and right under the title in the page, before the intro and the note.
+      const body = email.html.slice(email.html.indexOf("</h1>"));
+      const next = note.split("\n\n")[1].split("\n")[0];
+      check(`${label} (${language} draft, ${locale} layout): the greeting opens the email`,
+        email.text.startsWith(`${own}\n\n`) && body.indexOf(own) > 0 && body.indexOf(own) < body.indexOf(next.replace("'", "&#039;")) && body.indexOf(own) < body.indexOf("<table"), email.text.slice(0, 80));
     }
   }
 }

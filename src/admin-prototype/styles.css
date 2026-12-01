@@ -236,7 +236,8 @@
   justify-content: flex-start;
 }
 
-@media (max-width: 760px) {
+/* Up to 900px the row is too narrow for a 160px tag column: the tags sit under the name. */
+@media (max-width: 900px) {
   .admin-verification-row > .admin-entity-identity {
     grid-template-columns: 44px minmax(0, 1fr);
   }
