@@ -82,13 +82,24 @@ for (const state of ["done", "busy", "capped"]) {
 }
 // Each finding names its section window; words decide only for one stored without it (review fix F1).
 {
-  check("the model must name one of the three sections", CHECK_SCHEMA.properties.findings.items.required.includes("section") && CHECK_SCHEMA.properties.findings.items.properties.section.enum.join() === AI_SECTIONS.join());
+  check("the model must name one of the three sections", CHECK_SCHEMA.properties.findings.items.required.includes("section") && CHECK_SCHEMA.properties.findings.items.properties.section.enum.join() === AI_SECTIONS.join() && AI_SECTIONS.includes("brand_evidence"));
   check("the prompt never asks for signed terms", /never point out unsigned terms or suggest signing them/.test(CHECK_INSTRUCTIONS));
   const kept = keepGroundedFindings([{ section: "company_information", topic: "Legal name", observation: "Legal name differs from the licence.", evidence: "Acme Ltd", ask: "" }, { section: "nowhere", topic: "Licence", observation: "Licence copy only.", evidence: "Acme Ltd", ask: "" }], { name: "Acme Ltd" });
   check("a valid section is kept, an invalid one dropped", kept.findings[0].section === "company_information" && !("section" in kept.findings[1]));
-  const { aiGroupKey } = await import("../src/admin-prototype/VerificationScore.jsx").catch(() => ({}));
-  const screen = readFileSync(new URL("../src/admin-prototype/VerificationScore.jsx", import.meta.url), "utf8");
-  check("the window routes on the section first", /if \(AI_SECTION_KEYS\.has\(finding\?\.section\)\) return finding\.section;/.test(screen) || aiGroupKey?.({ section: "company_information", topic: "licence" }) === "company_information");
+  const { aiGroupKey } = await import("../src/admin-prototype/verification-scoring.js");
+  const brand = new Set(["business_registration", "company_information", "brand_evidence"]);
+  const factory = new Set(["business_registration", "company_information", "certification"]);
+  check("a named section wins over the words", aiGroupKey({ section: "company_information", topic: "Licence copy" }, factory) === "company_information");
+  check("brand evidence goes to Company information on a factory page", aiGroupKey({ section: "brand_evidence", topic: "Photos" }, factory) === "company_information");
+  // Stored before sections (the tester's Willow Lane and Calder rows): the words now route them right.
+  for (const [finding, keys, want] of [
+    [{ topic: "Key company details missing", observation: "Core company details are blank, including legal name and year founded." }, brand, "company_information"],
+    [{ topic: "No brand evidence", observation: "No photos or walkthrough show the company's own studio or product." }, brand, "brand_evidence"],
+    [{ topic: "Factory status unconfirmed", observation: "The company is listed as a manufacturer, but the licence that would show factory or trader status has not been read." }, factory, "company_information"],
+    [{ topic: "No registration documents", observation: "No business registration file is uploaded and no registry record exists for the company." }, factory, "business_registration"],
+    [{ topic: "Expired GOTS certificate", observation: "The only claimed certification expired and has no file attached." }, factory, "certification"],
+    [{ topic: "No production photos", observation: "No photos or walkthrough of the facility." }, factory, "company_information"],
+  ]) check(`stored without a section: "${finding.topic}" goes to ${want}`, aiGroupKey(finding, keys) === want, aiGroupKey(finding, keys));
 }
 
 if (failures) { console.error(`\ncheck:review-ai-run: ${failures} failed`); process.exit(1); }

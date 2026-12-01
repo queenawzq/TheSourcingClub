@@ -1,6 +1,6 @@
 /**
- * The three review emails' drafts, Queena's templates as written (her "TSC
- * email template" doc, Nov 27). Only the company's name and the list of open
+ * The three review emails' drafts, the design's templates as written. Only
+ * the company's name and the list of open
  * items are filled in. Each builds one language; approval-message.mjs
  * draftLanguage decides which, and joins English and Chinese when members and
  * the company differ. The Chinese is a translation of her English, for her to check.

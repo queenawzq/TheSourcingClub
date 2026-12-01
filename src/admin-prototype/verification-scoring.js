@@ -193,3 +193,29 @@ export function withPhotoCheck(group) {
   const derived = photoCheck(group.evidence.photos);
   return { ...group, checks: group.checks.map((check) => (check.key === "photos" ? { ...check, ...derived, reason: check.reason } : check)) };
 }
+
+/* AI suggestions inside the section they refer to. */
+const AI_CERTIFICATE = /certif|gots|oeko|bsci|sedex|wrap|iso ?\d|\bgrs\b/i;
+// What a reviewer checks in Company information whatever other words a finding uses (the profile's
+// details, factory or trader, the photos), before the registration words below.
+const AI_COMPANY = /legal name|company name|trading name|brand name|company details|core details|profile (details|fields)|details (are |left )?(blank|empty|missing|incomplete)|factory or trader|trader|manufactur|trading company|photo|walkthrough|image|video|evidence|logo|product/i;
+const AI_REGISTRATION = /registration|licen[cs]e|registry|registered|incorporat|company number/i;
+const AI_SECTION_KEYS = new Set(["business_registration", "company_information", "certification", "brand_evidence"]);
+const AI_BRAND_EVIDENCE = /photo|walkthrough|image|video|logo|product|brand evidence|brand direction/i;
+/**
+ * The section window a finding belongs in. The model names it; the words decide only for a finding stored
+ * without one. `keys`: the sections this page has (a brand has Brand evidence, a factory Certification).
+ */
+export function aiGroupKey(finding, keys = null) {
+  const has = (key) => !keys || keys.has(key);
+  const section = finding?.section;
+  if (AI_SECTION_KEYS.has(section) && has(section)) return section;
+  if (section === "brand_evidence") return "company_information";
+  const text = `${finding?.topic ?? ""} ${finding?.observation ?? ""}`;
+  if (AI_CERTIFICATE.test(text) && has("certification")) return "certification";
+  if (keys?.has("brand_evidence") && AI_BRAND_EVIDENCE.test(text)) return "brand_evidence";
+  if (AI_COMPANY.test(text)) return "company_information";
+  if (AI_REGISTRATION.test(text)) return "business_registration";
+  return "company_information";
+}
+

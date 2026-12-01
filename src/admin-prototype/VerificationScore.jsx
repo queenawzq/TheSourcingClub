@@ -20,7 +20,7 @@
  */
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  groupTip, groupWeight, RECORD_RESULTS, photoCaption, recordedCheck, scoreGroup, scoreOverall, standingFor, tierFor, weakestCheck, withPhotoCheck, withReason,
+  aiGroupKey, groupTip, groupWeight, RECORD_RESULTS, photoCaption, recordedCheck, scoreGroup, scoreOverall, standingFor, tierFor, weakestCheck, withPhotoCheck, withReason,
 } from "./verification-scoring.js";
 import { holderCompareName, holderDiffersFrom, overrideCheck, siteDifferences } from "../shared/verification-score.mjs";
 import { companyNamesMatch, normaliseRegistrationNumber, registrationNumberProblem, registrationProblemText, sameRegistrationNumber } from "../shared/registration-number.mjs";
@@ -1667,25 +1667,16 @@ export function VerificationFacts({ facts }) {
 }
 
 /**
- * AI suggestions inside the section they refer to (Queena, Nov 27). Live: each
+ * AI suggestions inside the section they refer to. Live: each
  * grounded finding from the review assist is filed under the section whose
  * evidence it is about, and drawn at the top of that section's window.
  */
-const AI_CERTIFICATE = /certif|gots|oeko|bsci|sedex|wrap|iso ?\d/i;
-const AI_REGISTRATION = /registration|licen[cs]e|legal name|registry|registered|incorporat|company number|trading name/i;
-const AI_SECTION_KEYS = new Set(["business_registration", "company_information", "certification"]);
-export function aiGroupKey(finding) {
-  // The model names the section; the words decide only for a finding stored without one.
-  if (AI_SECTION_KEYS.has(finding?.section)) return finding.section;
-  const text = `${finding?.topic ?? ""} ${finding?.observation ?? ""}`;
-  if (AI_CERTIFICATE.test(text)) return "certification";
-  if (AI_REGISTRATION.test(text)) return "business_registration";
-  return "company_information";
-}
+export { aiGroupKey };
 
-export function aiReviewFor(findings, loading = false) {
+export function aiReviewFor(findings, loading = false, groupKeys = null) {
   const list = Array.isArray(findings) ? findings : [];
-  const forGroup = (key) => list.filter((finding) => aiGroupKey(finding) === key);
+  const keys = groupKeys ? new Set(groupKeys) : null;
+  const forGroup = (key) => list.filter((finding) => aiGroupKey(finding, keys) === key);
   return {
     loading,
     render: (key) => {

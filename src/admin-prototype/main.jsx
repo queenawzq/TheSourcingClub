@@ -1033,7 +1033,8 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   // One reason for the registry block, the pop-up's (fix round, Nov 24): the score's words, once it is read.
   // Live only: the AI's suggestions sit in the section each is about .
   const ai = useAiSuggestions(profile?.id, Boolean(actions.autoReview), `${profile?.entityType}|${profile?.submittedAt ?? ""}|${registryChanged}`);
-  const aiReview = useMemo(() => (actions.autoReview ? aiReviewFor(ai.state.result?.findings, ai.state.status === "loading") : null), [actions.autoReview, ai.state]);
+  const aiGroups = (verification?.groups ?? []).map((group) => group.key).join();
+  const aiReview = useMemo(() => (actions.autoReview ? aiReviewFor(ai.state.result?.findings, ai.state.status === "loading", aiGroups ? aiGroups.split(",") : null) : null), [actions.autoReview, ai.state, aiGroups]);
   const approveBlocks = [live?.data ? live.data.approvalBlock : approveBlock].filter(Boolean);
   // The address the company typed, from the Address block (Nov 25: no longer a line in Review details).
   const saveCompanyField = async (change) => {
