@@ -14,7 +14,8 @@ import {
   NEED_REQUEST,
   REPLY_WITHIN,
   RESOLUTION_OUTCOMES,
-  SHORT_RESPONSE,
+  RESPONSE_REQUIRED,
+  DETAILS_REQUIRED,
   SOLUTION_OUTCOMES,
   dayText,
   momentText,
@@ -109,6 +110,17 @@ export function CaseNotice({ dispute, onView }) {
       </div>
       <button className="text-link" type="button" onClick={onView}>View case</button>
     </div>
+  );
+}
+
+/** A resolved case as an Order activity line: "View case" where the time would be. */
+export function ResolvedCaseLine({ dispute, onView }) {
+  return (
+    <span className="dp-activity-case">
+      <img className="dp-icon" src="/assets/prototype-icons/circle-resolved.svg" alt="" />
+      <span>Dispute resolved · {dispute.caseNumber}</span>
+      <button className="text-link" type="button" onClick={onView}>View case</button>
+    </span>
   );
 }
 
@@ -497,7 +509,7 @@ export function RespondDialog({ orderNumber, onSubmit, onClose }) {
   const evidence = useEvidence();
   async function submit(e) {
     e.preventDefault();
-    if (body.trim().length < 20) { setFieldError(SHORT_RESPONSE); return; }
+    if (!body.trim()) { setFieldError(RESPONSE_REQUIRED); return; }
     setBusy(true);
     setError("");
     try { await onSubmit({ body: body.trim(), files: evidence.files }); } catch (failure) { setError(failure.message); setBusy(false); }
@@ -509,7 +521,7 @@ export function RespondDialog({ orderNumber, onSubmit, onClose }) {
           <p>Share your account of what happened and suggest a practical next step. Your response is visible to the other party and The Sourcing Club.</p>
           <Field error={fieldError} className={fieldError ? "factory-onboarding-field" : ""}>
             Your response
-            <textarea name="response" required minLength={20} rows={5} value={body} onChange={(e) => { setBody(e.target.value); setFieldError(""); }} placeholder="Explain what happened, refer to the agreed terms, and suggest a solution." />
+            <textarea name="response" required rows={5} value={body} onChange={(e) => { setBody(e.target.value); setFieldError(""); }} placeholder="Explain what happened, refer to the agreed terms, and suggest a solution." />
           </Field>
           <label className="brand-onboarding-upload-row dp-upload">
             <Icon name="upload" />
@@ -589,7 +601,7 @@ export function RecordResolutionDialog({ orderNumber, maxCents, currency, onSubm
   const max = dollars(maxCents);
   async function submit(e) {
     e.preventDefault();
-    if (decision.trim().length < 20) { setFieldError(SHORT_RESPONSE); return; }
+    if (!decision.trim()) { setFieldError(DETAILS_REQUIRED); return; }
     if (amount && (!/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0 || Number(amount) > max)) { setError(`Enter an amount between $0.01 and ${moneyText(maxCents, currency)}.`); return; }
     setBusy(true);
     setError("");
@@ -605,7 +617,7 @@ export function RecordResolutionDialog({ orderNumber, maxCents, currency, onSubm
           </label>
           <Field error={fieldError}>
             <span className="dp-label-text">Resolution details <Required /></span>
-            <textarea name="details" required minLength={20} rows={5} value={decision} onChange={(e) => { setDecision(e.target.value); setFieldError(""); }} placeholder="Record the affected items, the agreed action, who is responsible, and the deadline." />
+            <textarea name="details" required rows={5} value={decision} onChange={(e) => { setDecision(e.target.value); setFieldError(""); }} placeholder="Record the affected items, the agreed action, who is responsible, and the deadline." />
           </Field>
           <label>Agreed amount (USD)<input type="number" min="0.01" max={max} step="0.01" placeholder="If applicable" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
           <div className="dp-note"><strong>Record the decision first</strong><p>Any refund, payment release, or cancellation must be confirmed separately against the actual order and payment records.</p></div>

@@ -193,3 +193,8 @@
 /* The parties' evidence list in the case pop-up (staff's Evidence rows). */
 .dp-case-evidence { margin-top: 16px; }
 .dp-case-evidence h3 { margin: 0; color: var(--text-muted); font-size: 12px; font-weight: 500; line-height: 18px; }
+/* A resolved case in Order activity: the icon in the bullet's place, "View case" at the end. */
+li:has(> .dp-activity-case) { list-style: none; margin-left: -18px; }
+.dp-activity-case { display: flex; align-items: center; gap: 6px; }
+.dp-activity-case > .dp-icon { width: 18px; height: 18px; }
+.dp-activity-case > .text-link { margin-left: auto; white-space: nowrap; }

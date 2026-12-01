@@ -114,8 +114,9 @@ export const PAYMENT_ACTION_WORDS = {
   order_cancelled: "Order cancelled",
 };
 
-/** The two new error lines (G15). */
-export const SHORT_RESPONSE = "Write at least 20 characters.";
+/** The new error lines (G15): a response and resolution details may be any length, not empty. */
+export const RESPONSE_REQUIRED = "Write your response.";
+export const DETAILS_REQUIRED = "Add the resolution details.";
 export const NEED_REQUEST = "Describe what you need.";
 
 /** Order page (G13, from the call). */

@@ -1604,6 +1604,35 @@ await fundedByStripe(await dueNow(twill, twillTitle), CARD);
     desired: "Rework or replacement", amount_cents: null, document_ids: [],
   }), `open a dispute: ${title}`);
 }
+// 2c. A resolved dispute: Demo Brand opened a case on the delivery date,
+//    Demo Factory answered, and staff recorded a revised date and confirmed
+//    it was done, so both order pages list "Dispute resolved" under Order
+//    activity, with no case notice above the money strip.
+{
+  const title = "Washed chambray overshirt, AW27";
+  const order = await runningOrder({ title, brief: "150 washed chambray overshirts, garment-dyed.", quantity: 150, unitPrice: 2400 });
+  await funded(await dueNow(order, title), CARD);
+  const step = must(await admin.from("order_milestones").select("id")
+    .eq("order_id", order.id).eq("state", "active").order("sort").limit(1).single(), `open step: ${title}`);
+  const opened = must(await brand.client.rpc("open_order_dispute", {
+    target_order: order.id, acting_org: brandOrg.id, target_milestone: step.id,
+    reason: "Delivery delay",
+    details: "The fit sample is two weeks past the agreed date and we have had no new date.",
+    desired: "Revised delivery date", amount_cents: null, document_ids: [],
+  }), `open a dispute: ${title}`);
+  must(await factory.client.rpc("respond_to_order_dispute", {
+    target_dispute: opened.id, acting_org: factoryOrg.id,
+    body: "The fabric mill shipped late. The sample ships on Friday.", document_ids: [],
+  }), `respond: ${title}`);
+  must(await adminUser.client.rpc("admin_record_dispute_resolution", {
+    target_dispute: opened.id, outcome: "Revised delivery date",
+    details: "Demo Factory ships the fit sample by Friday; Demo Brand reviews it within 3 business days.",
+    amount_cents: null,
+  }), `record a resolution: ${title}`);
+  must(await adminUser.client.rpc("admin_complete_dispute", {
+    target_dispute: opened.id, note: "The fit sample arrived on the revised date.",
+  }), `complete the dispute: ${title}`);
+}
 // 3. Fit sample paid by bank before payments became card only, still
 //    clearing ("Processing"): how such a payment reads.
 const ribTitle = "Merino rib tank, AW27";

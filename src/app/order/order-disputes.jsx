@@ -29,6 +29,7 @@ import {
   CaseDialog,
   CaseNotice,
   OpenDisputeDialog,
+  ResolvedCaseLine,
   RespondDialog,
   SolutionDialog,
   SubmittedDialog,
@@ -135,7 +136,12 @@ export function useOrderDisputes({ orderId, order, org, isFactory, counterName, 
     />
   );
 
-  const notice = newest ? <CaseNotice dispute={newest} onView={() => openCaseDialog(newest.id)} /> : null;
+  // The notice above the money strip is for an open case only; a resolved one
+  // is a line in Order activity, with "View case" where the time would be.
+  const notice = openCase ? <CaseNotice dispute={openCase} onView={() => openCaseDialog(openCase.id)} /> : null;
+  const activityEntries = disputes
+    .filter((d) => !d.open && d.resolvedAt)
+    .map((d) => ({ at: d.resolvedAt, node: <ResolvedCaseLine dispute={d} onView={() => openCaseDialog(d.id)} key={d.id} /> }));
   const close = () => setDialog(null);
 
   let dialogs = null;
@@ -212,6 +218,8 @@ export function useOrderDisputes({ orderId, order, org, isFactory, counterName, 
     held: (milestoneId) => stepOnHold(openCase, milestoneId),
     renderOrderMenu,
     notice,
+    /** Resolved cases, for activityLines' `entries`. */
+    activityEntries,
     dialogs,
   };
 }

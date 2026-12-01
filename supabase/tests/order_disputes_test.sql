@@ -344,8 +344,10 @@ select pg_temp.act_as('03');
 set local role authenticated;
 select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(1)).id, 'd5b00000-0000-0000-0000-00000000000f',
   'Twenty characters or more here.') $$, '22023', 'This case is resolved.', 'no responses after resolved');
-select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(2)).id, 'd5b00000-0000-0000-0000-00000000000f', 'short') $$,
-  '22023', 'Write at least 20 characters.', 'a response needs 20 characters');
+select throws_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(2)).id, 'd5b00000-0000-0000-0000-00000000000f', '   ') $$,
+  '22023', 'Write your response.', 'an empty response is refused');
+select lives_ok($$ select public.respond_to_order_dispute((pg_temp.case_of(2)).id, 'd5b00000-0000-0000-0000-00000000000f', 'OK.') $$,
+  'a short response is any length');
 reset role;
 
 -- ===========================================================================
@@ -371,6 +373,8 @@ select lives_ok($$ select public.propose_dispute_solution((pg_temp.case_of(2)).i
 reset role;
 select pg_temp.act_as('06');
 set local role authenticated;
+select throws_ok($$ select public.admin_record_dispute_resolution((pg_temp.case_of(2)).id, 'No action required', ' ') $$,
+  '22023', 'Add the resolution details.', 'resolution details cannot be empty');
 select lives_ok($$ select public.admin_record_dispute_resolution((pg_temp.case_of(2)).id, 'No action required',
   'The deposit was approved before the case; nothing to change.') $$, 'staff record a resolution');
 select is((pg_temp.case_of(2)).status, 'awaiting_completion', 'awaiting completion');

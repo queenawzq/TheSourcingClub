@@ -22,8 +22,8 @@ const DISPUTE_COLUMNS = `
 
 /**
  * The database's own sentences for the case's rules are Queena's words
- * ("A dispute is already open on this order.", "Write at least 20
- * characters.", …), so they are shown as they are. Anything else goes
+ * ("A dispute is already open on this order.", "This case is resolved.",
+ * …), so they are shown as they are. Anything else goes
  * through the usual unwrap().
  */
 function shown(result, context) {

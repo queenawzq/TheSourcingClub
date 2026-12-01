@@ -124,7 +124,7 @@ export function orderFiles(rfqDocuments, updates, milestones) {
  * `paymentOnlySteps` (step titles): steps whose funding adds the money to the
  * factory's balance at once, never "held by TSC".
  */
-export function activityLines(rows, { order, viewerOrgId, now = Date.now(), limit = 5, chargedByStep = null, paymentOnlySteps = null }) {
+export function activityLines(rows, { order, viewerOrgId, now = Date.now(), limit = 5, chargedByStep = null, paymentOnlySteps = null, entries = [] }) {
   const names = {
     [order.brand_org_id]: order.brand?.name ?? "The brand",
     [order.factory_org_id]: order.factory?.name ?? "The factory",
@@ -166,8 +166,15 @@ export function activityLines(rows, { order, viewerOrgId, now = Date.now(), limi
     }
   };
 
-  return (rows ?? [])
+  // `entries` ({ at, node }) are lines drawn by the page itself (a resolved
+  // dispute with its "View case"), placed by time among the rest.
+  const all = entries.length
+    ? [...(rows ?? []), ...entries.map((entry) => ({ kind: "entry", at: entry.at, node: entry.node }))]
+      .sort((a, b) => new Date(b.at) - new Date(a.at))
+    : rows ?? [];
+  return all
     .map((row) => {
+      if (row.kind === "entry") return row.node;
       const text = sentence(row);
       if (!text) return null;
       // "Last message …" already says when; the rest get a short time stamp.
