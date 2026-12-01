@@ -146,6 +146,8 @@ export const DISPUTE_ZH = {
   "Select your preferred outcome.": "请选择希望的结果。",
   "Keep the description under 4,000 characters.": "描述请控制在 4,000 字符以内。",
   "Add up to 8 supporting files.": "最多可添加 8 个证明文件。",
+  "PDF, JPG, PNG, WebP, MP4 or MOV, up to 8 files": "PDF、JPG、PNG、WebP、MP4 或 MOV，最多 8 个文件",
+  "This case already has an agreed solution.": "此案件已有双方同意的解决方案。",
   "Use PDF, JPG, PNG, WebP, MP4 or MOV files, up to 20 MB each.": "请使用 PDF、JPG、PNG、WebP、MP4 或 MOV 文件，每个 20 MB 以内。",
   "Keep your response under 4,000 characters.": "回复请控制在 4,000 字符以内。",
   "That file has not finished uploading.": "该文件尚未上传完成。",

@@ -26,7 +26,20 @@ import {
   statusWord,
 } from "./words.mjs";
 import { DISPUTE_EVIDENCE_LIMIT_MB, DISPUTE_EVIDENCE_MAX_FILES, DISPUTE_EVIDENCE_TYPES } from "../private-bucket-types.mjs";
+import { DISPUTE_ZH } from "./words-zh.mjs";
 import "./disputes.css";
+
+/**
+ * A factory reading in 中文 (FactoryLanguageLayer sets <html lang="zh-CN">):
+ * the language layer never rewrites a <select>, whose text a form reads back,
+ * so the dispute pickers say their options themselves; the value stays English.
+ */
+const readsChinese = () => typeof document !== "undefined" && /^zh/i.test(document.documentElement.lang ?? "");
+const optionText = (text) => (readsChinese() ? DISPUTE_ZH[text] ?? text : text);
+/** A timeline time in the reader's language ("2026年12月1日 07:59" in 中文). */
+const timelineMoment = (at) => (at && readsChinese()
+  ? new Date(at).toLocaleString("zh-CN", { year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" })
+  : momentText(at));
 
 export const Icon = ({ name = "rfq" }) => <img className="dp-icon" src={`/assets/prototype-icons/${name}.svg`} alt="" />;
 const fileSize = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
@@ -225,14 +238,14 @@ export function OpenDisputeDialog({ order, steps, defaultStepId = "", onSubmit, 
             <Field error={fieldErrors.reason} id="dispute-reason-error">
               <span className="dp-label-text">Reason <Required /></span>
               <select name="reason" aria-invalid={Boolean(fieldErrors.reason)} aria-describedby={fieldErrors.reason ? "dispute-reason-error" : undefined} required value={reason} onChange={(e) => setReason(e.target.value)}>
-                <option value="">Select a reason</option>
-                {DISPUTE_REASONS.map((r) => <option key={r}>{r}</option>)}
+                <option value="">{optionText("Select a reason")}</option>
+                {DISPUTE_REASONS.map((r) => <option key={r} value={r}>{optionText(r)}</option>)}
               </select>
             </Field>
             <label className="factory-onboarding-field">
               <span className="dp-label-text">Affected stage <Required /></span>
               <select name="stage" value={stepId} onChange={(e) => setStepId(e.target.value)}>
-                <option value="">Whole order</option>
+                <option value="">{optionText("Whole order")}</option>
                 {steps.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
               </select>
             </label>
@@ -246,8 +259,8 @@ export function OpenDisputeDialog({ order, steps, defaultStepId = "", onSubmit, 
             <Field error={fieldErrors.desired} id="dispute-desired-error">
               <span className="dp-label-text">Preferred outcome <Required /></span>
               <select name="desired" aria-invalid={Boolean(fieldErrors.desired)} aria-describedby={fieldErrors.desired ? "dispute-desired-error" : undefined} required value={desired} onChange={(e) => setDesired(e.target.value)}>
-                <option value="">Select an outcome</option>
-                {DISPUTE_DESIRED.map((r) => <option key={r}>{r}</option>)}
+                <option value="">{optionText("Select an outcome")}</option>
+                {DISPUTE_DESIRED.map((r) => <option key={r} value={r}>{optionText(r)}</option>)}
               </select>
             </Field>
             <Field error={fieldErrors.amount} id="dispute-amount-error">
@@ -401,8 +414,8 @@ export function SolutionDialog({ action, dispute, otherName, maxCents, orderNumb
               {action === "counter" && <div className="dp-note"><strong>Responding to {latest.byName}’s proposal</strong><Terms proposal={latest} currency={dispute.currency} /></div>}
               <label>Solution <span className="onboarding-required-mark">*</span>
                 <select name="solution" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-                  <option value="">Select a solution</option>
-                  {SOLUTION_OUTCOMES.map((value) => <option key={value}>{value}</option>)}
+                  <option value="">{optionText("Select a solution")}</option>
+                  {SOLUTION_OUTCOMES.map((value) => <option key={value} value={value}>{optionText(value)}</option>)}
                 </select>
               </label>
               <label>Proposed actions <span className="onboarding-required-mark">*</span>
@@ -440,7 +453,7 @@ export function Timeline({ events }) {
   return (
     <ol className="dp-timeline">
       {events.map((e) => (
-        <li key={e.id}><span className="dp-dot" /><div><strong>{e.title}</strong><small>{momentText(e.at)}</small><p>{e.detail}</p></div></li>
+        <li key={e.id}><span className="dp-dot" /><div><strong>{e.title}</strong><small>{timelineMoment(e.at)}</small><p>{e.detail}</p></div></li>
       ))}
     </ol>
   );

@@ -360,7 +360,7 @@ select is((select count(*)::int from public.notifications where org_id = :B::uui
 select pg_temp.act_as('01');
 set local role authenticated;
 select throws_ok($$ select public.propose_dispute_solution((pg_temp.case_of(1)).id, 'd5b00000-0000-0000-0000-00000000000b',
-  'Full refund', 'Changed my mind') $$, '22023', 'This case already has a recorded resolution.', 'no proposals after an agreement');
+  'Full refund', 'Changed my mind') $$, '22023', 'This case already has an agreed solution.', 'no proposals after an agreement, said as an agreement');
 -- Agreed: the brand approves as usual; the money stays held until resolved.
 select lives_ok($$ select public.approve_milestone('d5e00001-0000-0000-0000-000000000001') $$,
   'after an agreement the brand approves the step');

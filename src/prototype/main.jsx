@@ -9172,7 +9172,7 @@ function MilestoneCommentModal({ milestone, onClose, onPost, live = null, mode =
         </label>
         <button className="milestone-comment-upload" type="button" onClick={live ? () => fileInput.current?.click() : undefined}>
           <strong>{isDispute ? "+ Upload supporting evidence" : "+ Upload photos"}</strong>
-          <span>{live && photos.length ? photos.map((file) => file.name).join(", ") : isDispute ? "JPG, PNG, or PDF, up to 10 files" : "JPG or PNG, up to 10 files"}</span>
+          <span>{live && photos.length ? photos.map((file) => file.name).join(", ") : isDispute ? "PDF, JPG, PNG, WebP, MP4 or MOV, up to 8 files" : "JPG or PNG, up to 10 files"}</span>
         </button>
         {live && (
           <input

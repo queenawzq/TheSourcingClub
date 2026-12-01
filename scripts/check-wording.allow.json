@@ -18,5 +18,11 @@
       "text": "rfqs-tabs admin-verification-tabs",
       "why": "Queena's own hunk (AdminQueueTabs): the same classes, joined to its className."
     }
+  ],
+  "src/prototype/main.jsx": [
+    {
+      "text": "JPG, PNG, or PDF, up to 10 files",
+      "why": "Decided change: the step Dispute hint says what dispute evidence accepts (the case's file types, 8 files)."
+    }
   ]
 }
