@@ -29,6 +29,11 @@ insert into public.orgs (id, type, name, slug) values
   ('e9120000-0000-0000-0000-0000000000f3', 'factory', 'P21 Unverified',  'pgtap21-unverified'),
   ('e9120000-0000-0000-0000-0000000000f4', 'factory', 'P21 Invited',     'pgtap21-invited');
 
+-- These brands act as signed-in people, so TSC has approved them (20261130400000).
+insert into public.brand_profiles (org_id, verification_status) values
+  ('e9120000-0000-0000-0000-00000000000b', 'verified')
+on conflict (org_id) do update set verification_status = 'verified';
+
 insert into public.org_members (org_id, user_id, role) values
   ('e9120000-0000-0000-0000-00000000000b', 'e9110000-0000-0000-0000-000000000001', 'owner'),
   ('e9120000-0000-0000-0000-0000000000f1', 'e9110000-0000-0000-0000-000000000002', 'owner'),

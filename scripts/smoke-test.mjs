@@ -654,6 +654,8 @@ let losingFactory = null;   // its own client: RPCs key on auth.uid(), so
   for (const id of orgs) {
     await admin.from("factory_profiles").update({ verification_status: "verified" }).eq("org_id", id);
   }
+  // The brand too: a company TSC has not approved awards nothing (20261130400000).
+  await admin.from("brand_profiles").update({ verification_status: "verified" }).eq("org_id", org.id);
 
   const { data: nowQuote, error: allowed } = await f2.client.from("quotes").insert({
     rfq_id: rfqId, factory_org_id: f2org.id, unit_price_cents: 1840,

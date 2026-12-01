@@ -24,6 +24,11 @@ insert into public.orgs (id, type, name, slug) values
   ('cb120000-0000-0000-0000-00000000000b', 'brand',   'P20 Brand',   'pgtap20-brand'),
   ('cb120000-0000-0000-0000-0000000000f1', 'factory', 'P20 Factory', 'pgtap20-factory');
 
+-- These brands act as signed-in people, so TSC has approved them (20261130400000).
+insert into public.brand_profiles (org_id, verification_status) values
+  ('cb120000-0000-0000-0000-00000000000b', 'verified')
+on conflict (org_id) do update set verification_status = 'verified';
+
 insert into public.org_members (org_id, user_id, role) values
   ('cb120000-0000-0000-0000-00000000000b', 'cb110000-0000-0000-0000-000000000001', 'owner'),
   ('cb120000-0000-0000-0000-0000000000f1', 'cb110000-0000-0000-0000-000000000003', 'owner');
