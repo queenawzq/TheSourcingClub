@@ -1180,7 +1180,8 @@ function useLiveVerification(orgId, enabled, changed) {
   return enabled ? { ...state, reload, actions: writes, fileUrl: actions.verificationFileUrl } : null;
 }
 
-export function VerificationDetail({ profile, submission, documents, onDocumentUrl, onBack, onDecision, onSuggestRequest, onDeleteFactory, onDeleteBrand, deciding = false, emailRefresh = 0, registryPanel = null, onRegistryChange = null, aiReview = null, aiSummary = null, aiRequestDraft = "" }) {
+export function VerificationDetail({ profile, submission, documents, onDocumentUrl, onBack, onDecision, onSuggestRequest, onDeleteFactory, onDeleteBrand, deciding = false, emailRefresh = 0, registryPanel = null, onRegistryChange = null, aiReview = null, aiSummary = null, aiRequestDraft = "", reviewHistory = null }) {
+  const [reviewTab, setReviewTab] = useState('review');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteName, setDeleteName] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -1339,7 +1340,22 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
           <StatusPill tone={profile.tone}>{profile.status}</StatusPill>
         </header>
 
-        <div className="admin-review-layout">
+        {reviewHistory && <nav className="rfqs-tabs admin-verification-tabs admin-review-tabs" role="tablist" aria-label="Profile review">
+          {['review', 'history'].map(tab => <button key={tab} id={`profile-${tab}-tab`} role="tab" type="button" className={reviewTab === tab ? 'active' : ''} aria-selected={reviewTab === tab} aria-controls={`profile-${tab}-panel`} onClick={() => setReviewTab(tab)}>{tab === 'review' ? 'Review' : 'History'}</button>)}
+        </nav>}
+        {reviewHistory && reviewTab === 'history' ? <div id="profile-history-panel" role="tabpanel" aria-labelledby="profile-history-tab">
+<section className="factory-dashboard-panel admin-panel admin-verification-history" aria-labelledby="review-history-title">
+              <header><h2 id="review-history-title">Review history</h2><span className="admin-history-count">{reviewHistory.length} events</span></header>
+              {reviewHistory.length ? <ol className="admin-history-list">
+                {reviewHistory.map(event => <li key={event.id}>
+                  <div className="admin-history-event-heading"><strong>{event.title}</strong><time dateTime={event.at}>{event.when}</time></div>
+                  <p className="admin-history-actor">{event.actor}</p>
+                  {event.details?.length > 0 && <ul>{event.details.map(detail => <li key={detail}>{detail}</li>)}</ul>}
+                </li>)}
+              </ol> : <p className="admin-rfq-empty-copy">No review activity recorded yet.</p>}
+            </section>
+        </div> : (
+        <div className="admin-review-layout" id="profile-review-panel" role={reviewHistory ? "tabpanel" : undefined} aria-labelledby={reviewHistory ? "profile-review-tab" : undefined}>
           <div className="admin-review-main">
             {profile.verification && <VerificationScoreCard key={profile.id} profile={profile} aiReview={aiReview} aiSummary={aiSummary ? false : null} companyPanel={companyPanel} onVendorKind={onVendorKind} />}
             {live && (
@@ -1511,6 +1527,7 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
             {actions.reviewEmailStatus && <ReviewEmailCard orgId={profile.id} companyName={profile.name} refreshKey={`${profile.status}-${emailRefresh}`} sending={deciding} />}
           </aside>
         </div>
+        )}
       </div>
       {deleteOpen && (
         <div className="approve-fund-modal-layer" role="presentation">
