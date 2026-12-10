@@ -29,7 +29,7 @@ import ReviewRequestPanel from "./ReviewRequestPanel.jsx";
 import { useUploadOnce } from "./upload-once.js";
 import { chooseUiLanguage, getUiLanguage } from "../../lib/ui-language.js";
 import { supabase, unwrap } from "../../lib/supabase.js";
-import { deleteDocument, listDocuments } from "../../lib/domain/documents.js";
+import { brokenDocuments, deleteDocument, listDocuments } from "../../lib/domain/documents.js";
 import {
   addCertification as claimCertification,
   attachCertificate,
@@ -47,6 +47,17 @@ import {
   normaliseAccessCode, normaliseRegistrationLetter, numberFromDocument, registrationCopy, registrationNumberProblem, registrationProblemText,
 } from "../../shared/registration-number.mjs";
 
+/**
+ * The registration files that can be opened. One stored empty (Oct 3) was
+ * listed as "Uploaded", so Next and Confirm went on without a new file and
+ * staff kept a file nobody could read. A broken one is left off the card,
+ * so the card asks for a file, and is replaced by the next one sent.
+ */
+async function listRegistrations(orgId) {
+  const all = await listDocuments(orgId, "business_registration");
+  const broken = await brokenDocuments(all).catch(() => []);
+  return { usable: all.filter((doc) => !broken.includes(doc)), broken };
+}
 
 /**
  * Where the designed cards sit: "You're all set" (the last), the profile review and the terms.
@@ -227,6 +238,8 @@ export default function LiveFactoryOnboarding({ org, user, onComplete, onSignOut
   const [error, setError] = useState(null);
   const [certifications, setCertifications] = useState([]);
   const [registrationFileName, setRegistrationFileName] = useState("");
+  // Registration files stored empty or cut short (listRegistrations).
+  const [brokenRegistrations, setBrokenRegistrations] = useState([]);
   // Files already in storage, keyed by the designed card's field name, so each
   // card can list them with a Delete that works.
   const [documents, setDocuments] = useState({});
@@ -250,13 +263,13 @@ export default function LiveFactoryOnboarding({ org, user, onComplete, onSignOut
 
     (async () => {
       try {
-        const [byKind, selected, existing, capacity, references, registrations, logos, samples, walkthroughs, photos, savedAddress] = await Promise.all([
+        const [byKind, selected, existing, capacity, references, { usable: registrations, broken: brokenRegistrations }, logos, samples, walkthroughs, photos, savedAddress] = await Promise.all([
           listTermsByKind(kinds),
           getSelectedTerms("factory_profile", org.id),
           supabase.from("factory_profiles").select("*").eq("org_id", org.id).maybeSingle(),
           getCapacity(org.id),
           supabase.from("profile_references").select("title, counterparty, sort").eq("org_id", org.id).order("sort"),
-          listDocuments(org.id, "business_registration"),
+          listRegistrations(org.id),
           listDocuments(org.id, "logo"),
           listDocuments(org.id, "product_image"),
           listDocuments(org.id, "walkthrough"),
@@ -275,6 +288,7 @@ export default function LiveFactoryOnboarding({ org, user, onComplete, onSignOut
         if (cancelled) return;
 
         setTerms(byKind);
+        setBrokenRegistrations(brokenRegistrations);
         setCertifications(certs);
         setRegistrationFileName(
           registrations?.length > 1 ? `${registrations.length} files uploaded` : registrations?.[0]?.file_name ?? "",
@@ -470,7 +484,7 @@ export default function LiveFactoryOnboarding({ org, user, onComplete, onSignOut
     uploads.forget(doc);
     const field = FIELD_FOR_KIND[doc.kind];
     if (!field) return;
-    const fresh = await listDocuments(org.id, doc.kind);
+    const fresh = doc.kind === "business_registration" ? (await listRegistrations(org.id)).usable : await listDocuments(org.id, doc.kind);
     setDocuments((current) => ({ ...current, [field]: fresh }));
     if (doc.kind === "business_registration") {
       setRegistrationFileName(fresh.length > 1 ? `${fresh.length} files uploaded` : fresh[0]?.file_name ?? "");
@@ -516,7 +530,10 @@ export default function LiveFactoryOnboarding({ org, user, onComplete, onSignOut
       for (const file of registrationFiles) {
         await uploads.upload({ orgId: org.id, kind: "business_registration", file });
       }
-      const stored = await listDocuments(org.id, "business_registration");
+      // The new file replaces any that cannot be opened.
+      for (const doc of brokenRegistrations) await deleteDocument(doc);
+      setBrokenRegistrations([]);
+      const { usable: stored } = await listRegistrations(org.id);
       setRegistrationFileName(stored.length > 1 ? `${stored.length} files uploaded` : stored[0]?.file_name ?? "");
       setDocuments((current) => ({ ...current, "business-registration": stored }));
     }
@@ -714,6 +731,10 @@ export default function LiveFactoryOnboarding({ org, user, onComplete, onSignOut
       // Staff asked for more information: finishing answers them, whether the
       // factory came in from the email or went back through the steps.
       const answering = resubmitting || review?.state === "needs_information";
+      // Sent back with only a file nobody can open, staff would review nothing.
+      if (answering && (step === REVIEW_STEP || step === LAST_STEP - 1) && brokenRegistrations.length && !(documents["business-registration"] ?? []).length) {
+        throw new Error(language === "zh" ? "请上传营业执照或注册证明" : "Upload your business registration certificate");
+      }
       if (step === REVIEW_STEP && answering && termsAcceptance && !signupUnfinished) {
         // Terms already signed: confirming the summary sends it back to staff
         // and opens the finish card, as a reload would.

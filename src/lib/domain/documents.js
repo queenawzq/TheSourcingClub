@@ -12,6 +12,7 @@
  */
 import { supabase, unwrap } from "../supabase.js";
 import { PRIVATE_BUCKET_LIMIT_MB, PRIVATE_BUCKET_TYPES } from "../../shared/private-bucket-types.mjs";
+import { isBrokenDocument, readPickedFile, storedSizeProblem } from "./upload-bytes.mjs";
 
 /**
  * Anything commercially sensitive is private. When adding a kind, the question
@@ -154,12 +155,28 @@ export async function uploadDocument({ orgId, kind, file, scopeId = null, title 
 
   const contentType = resolveContentType(file);
 
+  // The bytes, read once, are what is sent (upload-bytes.mjs): a file that can
+  // no longer be read fails here instead of being stored empty.
+  const picked = await readPickedFile(file);
+  if (!picked.file) {
+    console.error("upload", file.name, picked.problem, picked.error?.message);
+    throw new Error(`${file.name} could not be read. Choose the file again.`);
+  }
+
   const { error: uploadError } = await supabase.storage
     .from(bucket)
-    .upload(path, file, { cacheControl: "3600", upsert: false, contentType });
+    .upload(path, picked.file, { cacheControl: "3600", upsert: false, contentType });
 
   if (uploadError) {
     throw new Error(uploadFailureInWords(file, uploadError));
+  }
+
+  // Storage answers OK to an empty part, so what it holds is read back.
+  const { data: stored, error: infoError } = await supabase.storage.from(bucket).info(path);
+  const storedProblem = infoError ? "unknown" : storedSizeProblem(picked.file.size, stored);
+  if (storedProblem) {
+    await supabase.storage.from(bucket).remove([path]);
+    throw new Error(uploadFailureInWords(file, infoError ?? new Error(`stored ${storedProblem}`)));
   }
 
   try {
@@ -173,7 +190,7 @@ export async function uploadDocument({ orgId, kind, file, scopeId = null, title 
           storage_path: path,
           file_name: file.name,
           mime_type: contentType,
-          size_bytes: file.size,
+          size_bytes: picked.file.size,
           // A name and a line of description a profile card shows; most
           // uploads have neither.
           title: title || null,
@@ -190,6 +207,20 @@ export async function uploadDocument({ orgId, kind, file, scopeId = null, title 
     await supabase.storage.from(bucket).remove([path]);
     throw metadataError;
   }
+}
+
+/**
+ * The documents whose stored object is empty, missing, or not the size the
+ * row says: they cannot be opened by anyone. Only a definite answer from
+ * storage counts; a failed look leaves the document as it is.
+ */
+export async function brokenDocuments(documents) {
+  const checked = await Promise.all((documents ?? []).map(async (document) => {
+    const { data, error } = await supabase.storage.from(document.bucket).info(document.storage_path);
+    const missing = String(error?.statusCode) === "404" || error?.code === "NoSuchKey";
+    return isBrokenDocument(document, { info: error ? null : data, missing }) ? document : null;
+  }));
+  return checked.filter(Boolean);
 }
 
 export async function listDocuments(orgId, kind) {
