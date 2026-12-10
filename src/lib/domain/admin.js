@@ -234,6 +234,17 @@ export async function orgDocuments(orgId) {
   );
 }
 
+/**
+ * The review's History tab, staff only: submissions, terms, uploads, staff
+ * checks and decisions, newest first (admin_review_history, 20261210300000).
+ */
+export async function reviewHistory(orgId) {
+  return unwrap(
+    await supabase.rpc("admin_review_history", { target_org: orgId }),
+    "load the review history",
+  ) ?? [];
+}
+
 /** Take a review, or hand it to another admin. */
 export async function claimReview(orgId, assignTo = null) {
   return unwrap(

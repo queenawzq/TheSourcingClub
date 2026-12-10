@@ -46,6 +46,9 @@ const ALLOWED_ABSENT = {
   // Staff correcting a vendor's type and address (Nov 24): no design draws it.
   "admin:updateCompanyProfile:mock": "live only; Review details draws no Change type / Edit address without it",
   "admin:reviewChanges:mock": "live only; only called from Change type / Edit address, which needs updateCompanyProfile",
+  // The History tab (Dec 10): the design's example history is drawn by admin-ai-review-preview.html,
+  // which passes it as a prop; the prototype's review page draws no tabs, as in the design branch.
+  "admin:reviewHistory:mock": "live only; the review page draws no Review/History tabs without it",
   // Clearing test data deletes real rows; the prototype has none to clear.
   "admin:testData:mock": "live test builds only; Settings draws no test-data card without it",
   // Payment providers are switched on the live database; the prototype has none.

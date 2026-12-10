@@ -986,7 +986,26 @@ function useLiveVerification(orgId, enabled, changed) {
   return enabled ? { ...state, reload, actions: writes, fileUrl: actions.verificationFileUrl } : null;
 }
 
-function VerificationDetail({ profile, submission, documents, onDocumentUrl, onBack, onDecision, onSuggestRequest, onDeleteFactory, onDeleteBrand, deciding = false, emailRefresh = 0, registryPanel = null, onRegistryChange = null }) {
+// Live only (Dec 10): the History tab's events (actions.reviewHistory), read
+// again when the tab is switched or the review's status changes. The
+// prototype has no such action and draws no tabs.
+function useReviewHistory(orgId, companyName, load, refresh) {
+  const [events, setEvents] = useState(null);
+  useEffect(() => { setEvents(null); }, [orgId]);
+  useEffect(() => {
+    if (!load || !orgId) return undefined;
+    let cancelled = false;
+    load(orgId, companyName).then((rows) => { if (!cancelled) setEvents(rows); }, (error) => {
+      // Her markup has no error state: the tabs stay hidden, and the reason is logged.
+      console.error("Couldn't load the review history", error);
+    });
+    return () => { cancelled = true; };
+  }, [load, orgId, companyName, refresh]);
+  return events;
+}
+
+export function VerificationDetail({ profile, submission, documents, onDocumentUrl, onBack, onDecision, onSuggestRequest, onDeleteFactory, onDeleteBrand, deciding = false, emailRefresh = 0, registryPanel = null, onRegistryChange = null, aiReview: givenAiReview = null, aiSummary = null, aiRequestDraft = "", reviewHistory: givenHistory = null }) {
+  const [reviewTab, setReviewTab] = useState('review');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteName, setDeleteName] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -1001,6 +1020,7 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   // database refuses "Needs information" with no note, because a factory told
   // only "Needs information" has nothing to act on.
   const [requestNote, setRequestNote] = useState("");
+  useEffect(() => { if (aiRequestDraft) setRequestNote(aiRequestDraft); }, [aiRequestDraft]);
   const [requestSuggestionLoading, setRequestSuggestionLoading] = useState(false);
   const [requestSuggestionError, setRequestSuggestionError] = useState("");
   // Live only: why the note came from the checks rather than the model.
@@ -1009,6 +1029,8 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   const [fullProfileOpen, setFullProfileOpen] = useState(false);
   const [selectedCheck, setSelectedCheck] = useState(null);
   const actions = useActions();
+  const liveHistory = useReviewHistory(profile?.id, profile?.name, actions.reviewHistory, `${reviewTab}|${profile?.status}`);
+  const reviewHistory = givenHistory ?? liveHistory;
   const eligibility = submission?.trustEligibility ?? null;
   const isVendor = profile?.entityType === "Factory" || profile?.entityType === "Trading company";
   // Live only: why a vendor cannot be approved yet (no registry check that
@@ -1040,7 +1062,7 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
   // Live only: the AI's suggestions sit in the section each is about .
   const ai = useAiSuggestions(profile?.id, Boolean(actions.autoReview), `${profile?.entityType}|${profile?.submittedAt ?? ""}|${registryChanged}`);
   const aiGroups = (verification?.groups ?? []).map((group) => group.key).join();
-  const aiReview = useMemo(() => (actions.autoReview ? aiReviewFor(ai.state.result?.findings, ai.state.status === "loading", aiGroups ? aiGroups.split(",") : null) : null), [actions.autoReview, ai.state, aiGroups]);
+  const aiReview = useMemo(() => (actions.autoReview ? aiReviewFor(ai.state.result?.findings, ai.state.status === "loading", aiGroups ? aiGroups.split(",") : null) : givenAiReview), [actions.autoReview, ai.state, aiGroups, givenAiReview]);
   const approveBlocks = [live?.data ? live.data.approvalBlock : approveBlock].filter(Boolean);
   // The address the company typed, from the Address block (Nov 25: no longer a line in Review details).
   const saveCompanyField = async (change) => {
@@ -1152,9 +1174,24 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
           <StatusPill tone={profile.tone}>{profile.status}</StatusPill>
         </header>
 
-        <div className="admin-review-layout">
+        {reviewHistory && <nav className="rfqs-tabs admin-verification-tabs admin-review-tabs" role="tablist" aria-label="Profile review">
+          {['review', 'history'].map(tab => <button key={tab} id={`profile-${tab}-tab`} role="tab" type="button" className={reviewTab === tab ? 'active' : ''} aria-selected={reviewTab === tab} aria-controls={`profile-${tab}-panel`} onClick={() => setReviewTab(tab)}>{tab === 'review' ? 'Review' : 'History'}</button>)}
+        </nav>}
+        {reviewHistory && reviewTab === 'history' ? <div id="profile-history-panel" role="tabpanel" aria-labelledby="profile-history-tab">
+<section className="factory-dashboard-panel admin-panel admin-verification-history" aria-labelledby="review-history-title">
+              <header><h2 id="review-history-title">Review history</h2><span className="admin-history-count">{reviewHistory.length} events</span></header>
+              {reviewHistory.length ? <ol className="admin-history-list">
+                {reviewHistory.map(event => <li key={event.id}>
+                  <div className="admin-history-event-heading"><strong>{event.title}</strong><time dateTime={event.at}>{event.when}</time></div>
+                  <p className="admin-history-actor">{event.actor}</p>
+                  {event.details?.length > 0 && <ul>{event.details.map((detail, index) => <li key={`${index}-${detail}`}>{detail}</li>)}</ul>}
+                </li>)}
+              </ol> : <p className="admin-rfq-empty-copy">No review activity recorded yet.</p>}
+            </section>
+        </div> : (
+        <div className="admin-review-layout" id="profile-review-panel" role={reviewHistory ? "tabpanel" : undefined} aria-labelledby={reviewHistory ? "profile-review-tab" : undefined}>
           <div className="admin-review-main">
-            {profile.verification && <VerificationScoreCard key={profile.id} profile={profile} aiSummary={false} companyPanel={companyPanel} onVendorKind={onVendorKind} />}
+            {profile.verification && <VerificationScoreCard key={profile.id} profile={profile} aiReview={aiReview} aiSummary={false} companyPanel={companyPanel} onVendorKind={onVendorKind} />}
             {live && (
               <VerificationScoreCard
                 key={profile.id}
@@ -1238,7 +1275,7 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
             {profile.confidence != null && !showsScore && <ConfidenceCard score={profile.confidence} />}
             <section className="factory-profile-card admin-review-meta">
               <h2>Review details</h2>
-              {verification?.facts ? <VerificationFacts facts={verification.facts} /> : (<>
+              {verification?.facts ? <VerificationFacts facts={aiSummary ? aiSummary() : verification.facts} /> : (<>
               {submission && <ProfileDetailPair label="Submitted by" value={submitterName} />}
               {submission && <ProfileDetailPair label="Account email" value={submitterEmail} />}
               {(submission?.completion ?? profile.completion) != null && <ProfileDetailPair label="Profile completeness" value={`${submission?.completion ?? profile.completion}%`} />}
@@ -1323,6 +1360,7 @@ function VerificationDetail({ profile, submission, documents, onDocumentUrl, onB
             </section>
           </aside>
         </div>
+        )}
       </div>
       {deleteOpen && (
         <div className="approve-fund-modal-layer" role="presentation">

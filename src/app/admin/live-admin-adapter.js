@@ -38,6 +38,7 @@ import {
   latestReviewAssists,
   orgDocuments,
   orgSubmission,
+  reviewHistory,
   overviewMetrics,
   purgeTestData,
   quoteQueue,
@@ -61,6 +62,7 @@ import { termLabel } from "../../lib/domain/taxonomy.js";
 import { describeQuote } from "../quote/quote-view.js";
 import { monthLine, quantityLine } from "../rfq/resume-fields.js";
 import { productionCategories } from "./production-categories.mjs";
+import { historyEvents } from "./review-history.js";
 
 const MONTH_DAY = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
 
@@ -499,6 +501,8 @@ export function createAdminAdapter({ user, signOut }) {
       updateCompanyProfile: updateVendorProfile,
       setOrgType,
       reviewChanges,
+      /** The review page's History tab (Dec 10): [{ id, title, when, at, actor, details }], newest first. */
+      reviewHistory: async (orgId, companyName = "") => historyEvents(await reviewHistory(orgId), { companyName }),
 
 
       /**

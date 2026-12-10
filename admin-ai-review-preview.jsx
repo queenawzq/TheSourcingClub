@@ -1,0 +1,65 @@
+import React,{useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {VerificationDetail} from './src/admin-prototype/main.jsx';
+import {adminWorkspaceNav} from './src/app/admin/AdminWorkspaceShell.jsx';
+import {PrototypeSideNav} from './src/shared/ProfileShell.jsx';
+import {DataProvider} from './src/lib/data/DataProvider.jsx';
+import './admin-ai-review-preview.css';
+const profile={id:'ai-review-demo',name:'Kestrel Apparel',initials:'KA',entityType:'Factory',location:'Jaipur, India',submitted:'Nov 28, 2026',status:'Ready for review',tone:'info',completion:80,evidence:'Registration and 2 factory photos',risk:'Not set',summary:"Example garment factory in Jaipur, India, making shirts, dresses, light outerwear and small-batch apparel.",details:[['Submitted company name','Kestrel Apparel'],['Location','Jaipur, India'],['Year founded','2025'],['Website','Not provided'],['Profile status','Not verified'],['Decision','Not yet']],capabilityGroups:[{kind:'manufacturing_model',items:['CMT / cut, make & trim','Full package production (FPP)','OEM / made to specification']},{kind:'product_category',items:['Tops','Womenswear','Menswear','Outerwear']},{kind:'region',items:['Europe','India','United States']}],checks:[]};
+const submission={profile:{legal_name:profile.name,year_founded:2025,location:profile.location},members:[{name:'Arjun Mehra',email:'arjun.mehra@example.com',role:'owner'}]};
+const documents=[{id:'example-registration',kind:'business_registration',file_name:'AB1234567890123_RC01052026.pdf',mime_type:'application/pdf'},{id:'example-photo-1',kind:'product_image',file_name:'Factory photo 1',mime_type:'image/jpeg'},{id:'example-photo-2',kind:'product_image',file_name:'Factory photo 2',mime_type:'image/jpeg'}];
+const findings=[
+  {id:'name',target:'ai-registration',topic:'Clarify the registered legal name',summary:'Company name needs clarification',observation:'The submitted company name omits the legal suffix shown in the registration document. This may be a trading name; it needs confirmation.',evidence:[['Submitted company name','Kestrel Apparel'],['Name shown on the registration document','KESTREL APPAREL (OPC) PRIVATE LIMITED']],source:'Business registration · AB1234567890123_RC01052026.pdf',question:'Please confirm your full registered legal name, including the OPC and Private Limited suffix, and whether Kestrel Apparel is your trading name.'},
+  {id:'dates',target:'ai-company',topic:'Confirm operating and incorporation dates',summary:'Operating and registration dates need clarification',observation:'The profile lists 2025 as the founding year, while the registration file is dated 2026. An operating start date and a document date can differ; this is not a confirmed inconsistency.',evidence:[['Year founded in the profile','2025'],['Registration document date','2026'],['Incorporation date','Needs confirmation from the document']],source:'Submitted company information and registration document',question:'Please confirm the date of incorporation and the year the business began operating. If these differ, please explain the difference.'},
+  {id:'photos',target:'ai-photos',topic:'Factory photos await verification',summary:'2 factory photos are not checked yet',observation:"Neither photo has been reviewed as showing the company’s own facility. This is an outstanding reviewer check, not evidence that the photos are false.",evidence:[['Factory photo 1','Not checked yet'],['Factory photo 2','Not checked yet'],['Address check','Address not found on the map']],source:'Factory photo review status and address check',question:'Please provide current photos or a dated walkthrough showing your facility, with the company name and street address visible.'}
+];
+
+profile.summary="Kestrel Apparel is an example garment factory in Jaipur, India, used here as demo data. It makes shirts, dresses and light outerwear for small and mid-size labels. The team cuts, sews and finishes in one unit, with in-house pattern making, sampling and washing. Orders start at low minimums, and each order gets photo updates at fit sample, production and packing, so labels can follow the work from start to finish.";
+profile.details=[['Legal name','Kestrel Apparel'],['Website','—'],['Location','Jaipur, India'],['Profile status','Not verified'],['Decided','Not yet']];
+profile.capabilityGroups=[
+{kind:'manufacturing_model',items:['CMT / cut, make & trim','Full package production (FPP)','ODM / design + manufacture','OEM / made to specification','Private label / white label']},
+{kind:'production_type',items:['Bags / soft goods','Denim','Intimates / delicate garments','Wovens']},
+{kind:'product_category',items:['Bottoms','Childrenswear / baby','Dresses & jumpsuits','Menswear','Outerwear','Sleepwear / loungewear','Tops','Uniforms / workwear','Womenswear']},
+{kind:'make',items:['Button-down shirts','Canvas totes','Denim jackets','Lightweight jackets','Linen co-ords','Pleated skirts','Poplin blouses','Rib tops','Woven dresses']},
+{kind:'market_level',items:['Mid range ($50–$100)']},
+{kind:'specialty',items:['Embroidery / print','Fit sample + PP sample','Fit sample support','In-house pattern room','Low-MOQ sampling','Low-MOQ woven tops','QC photo updates','Small-batch export','Small-batch production','Trim sourcing','Wash development']},
+{kind:'design_service',items:['CMT only','Full package (FPP)','Grading','Pattern making','Sample development','Tech pack support']},
+{kind:'region',items:['Europe','India','Korea','United States']}];
+profile.verification={facts:[{label:'Terms signed',value:'Not signed',ok:false},{label:'Registration uploaded',value:'AB1234567890123_RC01052026.pdf',ok:true},{label:'Company details',value:'Legal name, location, team size, year founded and introduction only',ok:false},{label:'Company age',value:'Not on the licence'},{label:'Submitted by',value:'Arjun Mehra · arjun.mehra@example.com'}],groups:[
+{key:'business_registration',label:'Business registration',verdict:'Address: not found on the map',fields:[{key:'number',label:'Registration number',value:'U14101RJ2025OPC100001',copy:true},{key:'legalName',label:'Legal name',value:'KESTREL APPAREL (OPC) PRIVATE LIMITED',wide:true},{key:'documentDate',label:'Document date',value:'2026'},{key:'address',label:'Address',value:'Jaipur, India',wide:true}],evidencePane:false,checks:[{key:'licence',label:'Licence',weight:30,score:95,verdict:'Original · company registration number is 100001'},{key:'registry',label:'Registry',weight:30,score:90,verdict:'Found on Zaubacorp'},{key:'address',label:'Address',weight:15,score:0,verdict:'Not found on the map'}]},
+{key:'company_information',label:'Company information',verdict:'0 of 2 their own, 2 not checked yet',evidencePane:false,fields:[{key:'companyName',label:'Company name',value:'Kestrel Apparel'},{key:'year',label:'Year founded',value:'2025'},{key:'location',label:'Location',value:'Jaipur, India'}],checks:[{key:'scope',label:'Factory or trader',weight:10,score:100,verdict:'Factory · self declared factory'},{key:'photos',label:'Photos',weight:15,score:50,verdict:'0 of 2 their own, 2 not checked yet'}]},
+{key:'certification',label:'Certification evidence',verdict:'No certificate uploaded',fields:[],checks:[],evidencePane:false}]};
+// Local example activity only; production history must come from saved audit events.
+const exampleReviewHistory=[
+ {id:'resubmitted',title:'Updated profile submitted',at:'2026-12-05T14:40:00-05:00',when:'Dec 5, 2026 · 2:40 PM',actor:'Arjun Mehra · Company',details:['Added two factory photos and an updated business registration document.','Confirmed the operating start year as 2025. The registered legal name still needs clarification.']},
+ {id:'requested',title:'More information requested',at:'2026-12-04T10:15:00-05:00',when:'Dec 4, 2026 · 10:15 AM',actor:'TSC Operations · Administrator',details:['Confirm the full registered legal name and explain the incorporation and operating dates.','Provide current facility photos and the complete street address.']},
+ {id:'checks',title:'Verification checks recorded',at:'2026-12-03T11:20:00-05:00',when:'Dec 3, 2026 · 11:20 AM',actor:'TSC Operations · Administrator',details:['Licence and registry checks passed. The address could not be located.']},
+ {id:'submitted',title:'Profile submitted for review',at:'2026-11-28T09:30:00-05:00',when:'Nov 28, 2026 · 9:30 AM',actor:'Arjun Mehra · Company',details:['Submitted company information and business registration.']}
+];
+const adapter={actions:{termsBlock:async()=>"Approve needs: the company to sign the terms. Ask them with Request more information; they sign just before sending their profile back."}};
+const groupFor=f=>f.id==='name'?'business_registration':'company_information';
+// Same outlined information glyph used by the verification score’s InfoTip.
+function ReviewInfoIcon(){return <svg className="ai-review-info-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" strokeWidth="1.4"/><path d="M8 7.2v3.9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/><circle cx="8" cy="4.9" r="0.95" fill="currentColor"/></svg>;}
+const conciseSuggestions={
+ name:'“Kestrel Apparel” differs from “KESTREL APPAREL (OPC) PRIVATE LIMITED” on the registration document. Confirm the full legal name and whether the shorter name is a trading name.',
+ dates:'The profile lists 2025 as the founding year and the registration file is dated 2026. Confirm when the company was incorporated and began operating; a document date alone does not establish a discrepancy.',
+ photos:'Both factory photos are unchecked. Review them to confirm they show this company’s facility; unchecked photos are not a confirmed authenticity issue.'
+};
+function AISuggestionNotice({items}) {
+ return <div className="ai-notification-section"><div className="factory-onboarding-validation-message ai-suggestion-notification" data-shown="true" role="status"><ReviewInfoIcon/><div className="ai-notification-copy"><strong>AI {items.length===1?'suggestion':'suggestions'}</strong>{items.map(item=><p key={item.id}>{conciseSuggestions[item.id]}</p>)}</div></div></div>;
+}
+function App(){
+ const [collapsed,setCollapsed]=useState(false),[showAI,setShowAI]=useState(true),[notice,setNotice]=useState(''),[approvedExample,setApprovedExample]=useState(false);
+ const history=approvedExample?[{id:'approved',title:'Profile approved as Basic',at:'2026-12-06T10:00:00-05:00',when:'Dec 6, 2026 · 10:00 AM',actor:'TSC Operations · Administrator',details:['Approved for marketplace access with the Basic badge. A production walkthrough is still required for Verified status.']},{id:'terms',title:'Terms signed',at:'2026-12-06T09:20:00-05:00',when:'Dec 6, 2026 · 9:20 AM',actor:'Arjun Mehra · Company',details:['Accepted the marketplace terms before the final review.']},...exampleReviewHistory]:exampleReviewHistory;
+ const shownProfile=approvedExample?{...profile,status:'Approved',details:profile.details.map(([label,value])=>[label,label==='Profile status'?'Basic':label==='Decided'?'Dec 6, 2026':value])}:profile;
+ const aiReview=showAI?{count:key=>findings.filter(f=>groupFor(f)===key).length,render:key=><AISuggestionNotice items={findings.filter(f=>groupFor(f)===key)}/>} : null;
+ const summary=showAI?()=>[
+ {label:'Terms signed',value:approvedExample?'Signed Dec 6, 2026':'Not signed',ok:approvedExample},
+ {label:'Business registration',value:<><span className="ai-review-document-name">AB1234567890123_RC01052026.pdf</span><span>Legal name and company dates need clarification.</span></>,ok:false},
+ {label:'Facility checks',value:'Address could not be located; two factory photos await verification.',ok:false},
+ {label:'Submitted by',value:'Arjun Mehra · arjun.mehra@example.com'}
+ ]:null;
+ return <DataProvider adapter={adapter}><div className={`app-shell admin-app ${collapsed?'nav-collapsed':''}`}><PrototypeSideNav account={{initials:'TS',name:'TSC Operations',type:'Admin workspace'}} active="Verification" collapsed={collapsed} navItems={adminWorkspaceNav} ariaLabel="Admin workspace" onToggle={()=>setCollapsed(x=>!x)} onNav={()=>setNotice('Local verification preview')}/><VerificationDetail reviewHistory={history} profile={shownProfile} submission={submission} documents={documents} aiSummary={summary} aiReview={aiReview} onBack={()=>setNotice('Local verification preview')} onDecision={()=>setNotice('Example only; no changes sent.')} onSuggestRequest={async()=>({message:findings.map(f=>f.question).join('\n\n')})}/>
+ <div className="ai-preview-switch"><span>Local mockup</span><button type="button" className="text-link" onClick={()=>setApprovedExample(x=>!x)}>{approvedExample?'Show pending example':'Show approved example'}</button><button type="button" className="text-link" onClick={()=>setShowAI(x=>!x)}>{showAI?'Hide AI additions':'Show AI additions'}</button></div>{notice&&<div className="app-toast" role="status" onClick={()=>setNotice('')}>{notice}</div>}</div></DataProvider>;
+}
+createRoot(document.getElementById('root')).render(<App/>);
