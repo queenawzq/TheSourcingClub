@@ -995,7 +995,10 @@ function useReviewHistory(orgId, companyName, load, refresh) {
   useEffect(() => {
     if (!load || !orgId) return undefined;
     let cancelled = false;
-    load(orgId, companyName).then((rows) => { if (!cancelled) setEvents(rows); }, () => {});
+    load(orgId, companyName).then((rows) => { if (!cancelled) setEvents(rows); }, (error) => {
+      // Her markup has no error state: the tabs stay hidden, and the reason is logged.
+      console.error("Couldn't load the review history", error);
+    });
     return () => { cancelled = true; };
   }, [load, orgId, companyName, refresh]);
   return events;

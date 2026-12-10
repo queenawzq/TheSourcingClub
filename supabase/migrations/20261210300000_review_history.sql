@@ -11,7 +11,7 @@
 --   sent back for review         review_resubmission_email_outbox (rows are kept)
 --   first submission             onboarding_completed_at on the profile
 --   terms                        terms_acceptances
---   files                        documents (uploads and file reviews)
+--   files                        documents (only while the file exists)
 --   automatic registry checks    registry_checks
 --   staff photo results          verification_signals
 --   reasons, read corrections    verification_check_reasons, verification_field_edits
@@ -25,11 +25,16 @@
 --      the note in the decision row, and an approval's trust tier is added to
 --      it in the same transaction. Earlier decisions read their note from the
 --      notification the company received.
+--   3. What happened to the files. documents rows are deleted with the file,
+--      so a file the company removed vanished from the history, with any
+--      staff review of it. org_document_events records each upload, removal
+--      and staff file review of the evidence kinds when it happens; files
+--      already there are copied in once, at their upload time.
 --
 -- admin_review_history() reads it all, staff only: the is_platform_admin()
 -- test is its first statement, before any select.
 --
--- Additive: one new table, two new triggers, one replaced trigger function
+-- Additive: two new tables, new triggers, one replaced trigger function
 -- (same trigger, the note added to its details) and one new function. Safe
 -- with the old site live.
 -- ============================================================================
@@ -186,11 +191,85 @@ create trigger factory_profiles_approval_tier_history
   for each row execute function public.log_approval_tier();
 
 -- ---------------------------------------------------------------------------
--- 3. The history, newest first
+-- 3. What happened to the evidence files
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.org_document_events (
+  id            uuid primary key default gen_random_uuid(),
+  org_id        uuid not null references public.orgs (id) on delete cascade,
+  document_id   uuid not null,
+  event         text not null check (event in ('uploaded', 'removed', 'reviewed')),
+  document_kind text not null,
+  file_name     text not null,
+  status        text,
+  note          text,
+  actor         uuid references auth.users (id) on delete set null,
+  at            timestamptz not null default clock_timestamp()
+);
+create index if not exists org_document_events_org_idx on public.org_document_events (org_id, at);
+create index if not exists org_document_events_document_idx on public.org_document_events (document_id);
+alter table public.org_document_events enable row level security;
+revoke all on public.org_document_events from public, anon, authenticated;
+grant all on public.org_document_events to service_role;
+
+create or replace function public.is_evidence_kind(kind public.document_kind)
+returns boolean
+language sql
+immutable
+as $$ select kind::text in ('business_registration', 'certificate', 'authorisation', 'factory_photo', 'walkthrough') $$;
+
+create or replace function public.log_document_event()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if not public.is_evidence_kind(case when tg_op = 'DELETE' then old.kind else new.kind end) then
+    return null;
+  end if;
+  if tg_op = 'INSERT' then
+    insert into public.org_document_events (org_id, document_id, event, document_kind, file_name, actor, at)
+    values (new.org_id, new.id, 'uploaded', new.kind::text, new.file_name, coalesce(new.uploaded_by, auth.uid()), new.created_at);
+  elsif tg_op = 'DELETE' then
+    -- A company being deleted takes its files with it: nothing to record.
+    if exists (select 1 from public.orgs o where o.id = old.org_id) then
+      insert into public.org_document_events (org_id, document_id, event, document_kind, file_name, actor)
+      values (old.org_id, old.id, 'removed', old.kind::text, old.file_name, auth.uid());
+    end if;
+  elsif new.reviewed_at is not null and new.reviewed_at is distinct from old.reviewed_at then
+    insert into public.org_document_events (org_id, document_id, event, document_kind, file_name, status, note, actor, at)
+    values (new.org_id, new.id, 'reviewed', new.kind::text, new.file_name, new.status::text, new.review_note,
+            coalesce(new.reviewed_by, auth.uid()), new.reviewed_at);
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.log_document_event() from public, anon, authenticated;
+
+drop trigger if exists documents_history on public.documents;
+create trigger documents_history
+  after insert or delete or update of reviewed_at on public.documents
+  for each row execute function public.log_document_event();
+
+-- The files already there, once.
+insert into public.org_document_events (org_id, document_id, event, document_kind, file_name, actor, at)
+select d.org_id, d.id, 'uploaded', d.kind::text, d.file_name, d.uploaded_by, d.created_at
+  from public.documents d
+ where public.is_evidence_kind(d.kind)
+   and not exists (select 1 from public.org_document_events e where e.document_id = d.id and e.event = 'uploaded');
+insert into public.org_document_events (org_id, document_id, event, document_kind, file_name, status, note, actor, at)
+select d.org_id, d.id, 'reviewed', d.kind::text, d.file_name, d.status::text, d.review_note, d.reviewed_by, d.reviewed_at
+  from public.documents d
+ where public.is_evidence_kind(d.kind) and d.reviewed_at is not null
+   and not exists (select 1 from public.org_document_events e where e.document_id = d.id and e.event = 'reviewed');
+
+-- ---------------------------------------------------------------------------
+-- 4. The history, newest first
 -- ---------------------------------------------------------------------------
 -- [{ id, kind, at, actorName, actorRole, data }]
 --   kind       submitted | resubmitted | terms | decision | change | upload |
---              file_review | photo_check | check_reason | field_edit |
+--              removal | file_review | photo_check | check_reason | field_edit |
 --              type_change | registry_auto
 --   actorRole  company | staff | system; actorName null when not recorded.
 -- Staff-only content (notes, who checked what) never leaves this function for
@@ -264,32 +343,32 @@ begin
        where c.org_id = target_org and c.kind <> 'decision'
 
       union all
-      -- Evidence the company uploaded.
-      select d.id::text, 'upload', d.created_at, d.uploaded_by, 'company',
-             jsonb_build_object('documentKind', d.kind::text, 'fileName', d.file_name)
-        from public.documents d
-       where d.org_id = target_org
-         and d.kind::text in ('business_registration', 'certificate', 'authorisation', 'factory_photo', 'walkthrough')
-
-      union all
-      -- A file staff reviewed on its own (review_document).
-      select d.id::text || ':review', 'file_review', d.reviewed_at, d.reviewed_by, 'staff',
-             jsonb_strip_nulls(jsonb_build_object('documentKind', d.kind::text, 'fileName', d.file_name,
-                                                  'status', d.status::text, 'note', d.review_note))
-        from public.documents d
-       where d.org_id = target_org and d.reviewed_at is not null
+      -- Evidence uploaded and removed, and files staff reviewed on their own
+      -- (review_document): the log, which keeps a removed file's name.
+      select f.id::text,
+             case f.event when 'uploaded' then 'upload' when 'removed' then 'removal' else 'file_review' end,
+             f.at, f.actor, case when f.event = 'reviewed' then 'staff' else 'company' end,
+             jsonb_strip_nulls(jsonb_build_object('documentKind', f.document_kind, 'fileName', f.file_name,
+                                                  'status', f.status, 'note', f.note))
+        from public.org_document_events f
+       where f.org_id = target_org
 
       union all
       -- Staff's result on a photo.
       select v.id::text, 'photo_check', v.checked_at, v.checked_by, 'staff',
              jsonb_strip_nulls(jsonb_build_object('result', v.result, 'note', v.note,
-               'fileName', (select d.file_name from public.documents d where d.id = v.subject_id)))
+               'fileName', (select f.file_name from public.org_document_events f
+                             where f.org_id = target_org and f.document_id = v.subject_id
+                             order by f.at desc limit 1)))
         from public.verification_signals v
        where v.org_id = target_org and v.kind = 'photo' and not v.automatic
 
       union all
       select r.id::text, 'check_reason', r.reasoned_at, r.reasoned_by, 'staff',
-             jsonb_build_object('check', r.check_key, 'note', r.note)
+             jsonb_strip_nulls(jsonb_build_object('check', r.check_key, 'note', r.note,
+               'certificate', (select t.label_en from public.factory_certifications c
+                                 join public.taxonomy_terms t on t.id = c.term_id
+                                where c.org_id = target_org and c.id = r.subject_id)))
         from public.verification_check_reasons r
        where r.org_id = target_org
 

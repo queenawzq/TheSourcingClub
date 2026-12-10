@@ -115,3 +115,6 @@
 /* Compact the profile-to-tabs gap while keeping the standard tab underline. */
 .admin-review-header:has(+ .admin-review-tabs){padding-bottom:6px}
 .admin-review-shell:has(> .admin-review-tabs){row-gap:12px}
+/* Live: a decision's note, as it was sent (its own line breaks, no bullet). */
+.admin-history-list > li > ul > li:has(> .admin-history-note){list-style:none;margin-left:-16px}
+.admin-history-note{white-space:pre-line;overflow-wrap:anywhere}

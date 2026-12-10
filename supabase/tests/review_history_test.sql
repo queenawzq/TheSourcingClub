@@ -3,7 +3,7 @@
 -- with who did what. Fixtures prefixed pgtap1210-; every count filters on them.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(23);
+select plan(31);
 
 insert into auth.users (id, email) values
   ('c1210000-0000-0000-0000-000000000001', 'p1210-admin@example.com'),
@@ -113,6 +113,51 @@ select is((select jsonb_agg(jsonb_build_array(e ->> 'kind', e ->> 'actorName', e
   '[["decision", null, "declined", "The licence belongs to another company"]]'::jsonb,
   'a decision from before the log reads from the notification, with no name made up, and nothing from the other company');
 reset role;
+
+-- A removed file stays in the history -------------------------------------------------------
+insert into public.orgs (id, type, name, slug) values
+  ('d1210000-0000-0000-0000-0000000000f3', 'factory', 'P1210 Third Mill', 'pgtap1210-third');
+insert into public.org_members (org_id, user_id, role) values
+  ('d1210000-0000-0000-0000-0000000000f3', 'c1210000-0000-0000-0000-000000000002', 'owner');
+set local request.jwt.claims = '{"sub":"c1210000-0000-0000-0000-000000000002","role":"authenticated"}';
+insert into public.documents (id, org_id, kind, bucket, storage_path, file_name, uploaded_by, created_at) values
+  ('a1210000-0000-0000-0000-000000000031', 'd1210000-0000-0000-0000-0000000000f3', 'business_registration', 'org-private',
+   'd1210000-0000-0000-0000-0000000000f3/old-licence.pdf', 'old-licence.pdf', 'c1210000-0000-0000-0000-000000000002', now() - interval '2 days'),
+  ('a1210000-0000-0000-0000-000000000032', 'd1210000-0000-0000-0000-0000000000f3', 'factory_photo', 'org-public',
+   'd1210000-0000-0000-0000-0000000000f3/floor.jpg', 'floor.jpg', 'c1210000-0000-0000-0000-000000000002', now() - interval '2 days');
+select is((select count(*)::int from public.org_document_events where org_id = 'd1210000-0000-0000-0000-0000000000f3' and event = 'uploaded'
+            and actor = 'c1210000-0000-0000-0000-000000000002'), 2, 'each upload is logged with the person');
+-- Staff review the licence and record a result on the photo.
+set local request.jwt.claims = '{"sub":"c1210000-0000-0000-0000-000000000001","role":"authenticated"}';
+update public.documents set status = 'rejected', review_note = 'Unreadable', reviewed_by = 'c1210000-0000-0000-0000-000000000001', reviewed_at = now() - interval '1 day'
+ where id = 'a1210000-0000-0000-0000-000000000031';
+insert into public.verification_signals (org_id, kind, subject_id, result, checked_by, checked_at) values
+  ('d1210000-0000-0000-0000-0000000000f3', 'photo', 'a1210000-0000-0000-0000-000000000032', 'found_elsewhere',
+   'c1210000-0000-0000-0000-000000000001', now() - interval '1 day');
+-- The company removes both.
+set local request.jwt.claims = '{"sub":"c1210000-0000-0000-0000-000000000002","role":"authenticated"}';
+delete from public.documents where org_id = 'd1210000-0000-0000-0000-0000000000f3';
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"c1210000-0000-0000-0000-000000000001","role":"authenticated"}';
+create temp table pgtap1210_removed on commit drop as
+  select e.value as event from jsonb_array_elements(public.admin_review_history('d1210000-0000-0000-0000-0000000000f3')) e;
+reset role;
+select is((select string_agg(event -> 'data' ->> 'fileName', ',' order by event -> 'data' ->> 'fileName') from pgtap1210_removed where event ->> 'kind' = 'removal'),
+  'floor.jpg,old-licence.pdf', 'the removal is in the history, by file name');
+select is((select distinct event ->> 'actorName' from pgtap1210_removed where event ->> 'kind' = 'removal'),
+  'P1210 Owner', 'removed by the company''s person');
+select is((select count(*)::int from pgtap1210_removed where event ->> 'kind' = 'upload'), 2, 'the uploads are still there');
+select is((select (event -> 'data' ->> 'fileName') || ' / ' || (event -> 'data' ->> 'status') from pgtap1210_removed where event ->> 'kind' = 'file_review'),
+  'old-licence.pdf / rejected', 'the staff review of a removed file keeps its file name');
+select is((select event -> 'data' ->> 'fileName' from pgtap1210_removed where event ->> 'kind' = 'photo_check'),
+  'floor.jpg', 'and so does a photo result');
+
+-- Deleting a company with files still works, and takes its log with it.
+insert into public.documents (org_id, kind, bucket, storage_path, file_name) values
+  ('d1210000-0000-0000-0000-0000000000f3', 'certificate', 'org-private', 'd1210000-0000-0000-0000-0000000000f3/cert.pdf', 'cert.pdf');
+select lives_ok($$delete from public.orgs where id = 'd1210000-0000-0000-0000-0000000000f3'$$, 'a company with evidence files can be deleted');
+select is((select count(*)::int from public.org_document_events where org_id = 'd1210000-0000-0000-0000-0000000000f3'), 0, 'and its file log goes with it');
 
 select * from finish();
 rollback;
