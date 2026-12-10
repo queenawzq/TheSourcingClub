@@ -114,7 +114,7 @@ export default async function handler(request, response) {
   // waiting on staff for money. Never fails the job.
   const staff = { sent: 0, skipped: 0, failed: 0, more: false };
   if (mail) {
-    const started = Date.now();
+    // Same budget as the company emails, not on top of it.
     try {
       do {
         const batch = await sendDueAdminEmails(service, request, mail);
@@ -122,7 +122,7 @@ export default async function handler(request, response) {
         staff.skipped += batch.skipped;
         staff.failed += batch.failed;
         staff.more = batch.more;
-      } while (staff.more && Date.now() - started < 10_000);
+      } while (staff.more && Date.now() - drainStarted < DRAIN_BUDGET_MS);
     } catch (error) {
       console.error("cron-daily: staff emails", error?.message);
       staff.error = "the staff email queue could not be read";

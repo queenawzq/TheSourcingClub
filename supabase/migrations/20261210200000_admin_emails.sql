@@ -412,12 +412,21 @@ begin
      and e.org_id is not null
      and public.admin_email_test_company(e.org_id);
 
+  -- A sender that died on its fifth try leaves the row in `sending`: that
+  -- is the last try, not one more.
+  update public.admin_email_outbox o
+     set status = 'failed', claimed_at = null,
+         last_error = coalesce(o.last_error, 'the sender stopped while sending')
+   where o.status = 'sending'
+     and o.claimed_at < now() - interval '10 minutes'
+     and o.attempts >= 5;
+
   return query
   with due as (
     select o.id
       from public.admin_email_outbox o
      where (o.status = 'pending' and o.next_attempt_at <= now())
-        or (o.status = 'sending' and o.claimed_at < now() - interval '10 minutes')
+        or (o.status = 'sending' and o.claimed_at < now() - interval '10 minutes' and o.attempts < 5)
      order by o.next_attempt_at
      limit greatest(1, least(coalesce(max_rows, 25), 100))
      for update skip locked

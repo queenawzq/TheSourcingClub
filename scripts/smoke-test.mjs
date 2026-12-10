@@ -2179,6 +2179,13 @@ console.log("\nstaff emails (20261210200000)");
     ? ok("every staff email has a subject and opens its admin page; an unknown kind builds nothing")
     : fail(`staff emails built: ${JSON.stringify(built)}`);
 
+  const { isLiveMarketplace } = await import("../api/_admin-email-sender.js");
+  const live = { VERCEL_ENV: "production", SUPABASE_URL: "https://wxzliajdtwekqdvwzqfb.supabase.co" };
+  isLiveMarketplace(live) && !isLiveMarketplace({ ...live, VERCEL_ENV: "preview" })
+    && !isLiveMarketplace({ VERCEL_ENV: "production", SUPABASE_URL: "https://qa-project.supabase.co" }) && !isLiveMarketplace({})
+    ? ok("only production on the live database sends staff emails without \"[Test] \"")
+    : fail("the live-marketplace test for staff email subjects is wrong");
+
   // Through the real sender: a company created by a person is emailed to staff.
   const { data: staffUser } = await admin.auth.admin.createUser({ email: `staff-mail-${stamp}@example.com`, email_confirm: true });
   await admin.from("platform_admins").insert({ user_id: staffUser.user.id });
@@ -2212,8 +2219,8 @@ console.log("\nstaff emails (20261210200000)");
     }
     row?.status === "sent" ? ok("the sender delivers it to each admin") : fail(`the staff email is ${row?.status}`, row?.last_error);
     const search = await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:staff-mail-${stamp}@example.com`)}`).then((r) => r.json());
-    (search.messages ?? []).filter((message) => message.Subject === `New brand sign-up: Smoke Label ${stamp}`).length === 1
-      ? ok("and it arrives once, named for the company")
+    (search.messages ?? []).filter((message) => message.Subject === `[Test] New brand sign-up: Smoke Label ${stamp}`).length === 1
+      ? ok("and it arrives once, named for the company, marked as a test site's")
       : fail(`staff mail in Mailpit: ${JSON.stringify((search.messages ?? []).map((m) => m.Subject))}`);
   }
 }

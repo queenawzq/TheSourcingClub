@@ -400,13 +400,28 @@ export function toAdminUser(user) {
   };
 }
 
+/**
+ * A link that names a request by id (`rfq_id`, as the staff emails do) opens
+ * that request. The console finds a request by its short reference
+ * (`RFQ-` and 8 characters), the first match winning; when another request
+ * shares that reference, the linked one is put first so it is the match.
+ * Otherwise the list keeps its order. A link to a request that is not listed
+ * at all is sent to the RFQ list before the console mounts (console.jsx).
+ */
+export function linkedRfqFirst(rows, search = globalThis.location?.search ?? "") {
+  const id = new URLSearchParams(search).get("rfq_id");
+  const linked = id ? rows.find((row) => row.id === id) : null;
+  if (!linked || !rows.some((row) => row !== linked && row[0] === linked[0])) return rows;
+  return [linked, ...rows.filter((row) => row !== linked)];
+}
+
 export function createAdminAdapter({ user, signOut }) {
   return {
     viewer: { isAdmin: true, org: null, user },
 
     verificationQueue: () => Promise.all([verificationQueue(), adminRegistryStates()])
       .then(([rows, states]) => Promise.all(rows.map((row) => withLevel(withRegistry(toReviewProfile(row), states.get(row.orgId)))))),
-    adminRfqs: () => rfqQueue().then((rows) => rows.map(toRfqRow)),
+    adminRfqs: () => rfqQueue().then((rows) => linkedRfqFirst(rows.map(toRfqRow))),
     adminQuotes: () => quoteQueue().then((rows) => rows.map(toQuoteRow)),
     adminMetrics: async () => {
       const metrics = await overviewMetrics();

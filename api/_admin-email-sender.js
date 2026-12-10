@@ -1,5 +1,6 @@
 import { EMAIL_LOGO_URL } from "./_email-assets.js";
 import { emailTransport, publicAppUrl, sendOneEmail } from "./_notification-sender.js";
+import { supabaseServerEnv } from "./_supabase-env.js";
 // Vercel compiles api/*.js as CommonJS; import the ESM email builder lazily.
 const loadNotificationEmail = () => import("../scripts/generate-notification-email.mjs");
 
@@ -16,6 +17,19 @@ const loadNotificationEmail = () => import("../scripts/generate-notification-ema
  */
 
 const BATCH = 10;
+
+// The live marketplace's project (PRODUCTION_REF in api/admin-test-data.js,
+// not imported: that file is a route).
+const PRODUCTION_REF = "wxzliajdtwekqdvwzqfb";
+
+/**
+ * Whether these emails are about real customers: a Vercel production deploy
+ * on the live database. Local, previews and qa are test sites, and their
+ * staff emails say so in the subject.
+ */
+export function isLiveMarketplace(env = process.env) {
+  return env.VERCEL_ENV === "production" && String(supabaseServerEnv(env).supabaseUrl ?? "").includes(PRODUCTION_REF);
+}
 // Resend's free plan allows two requests a second.
 const RESEND_SPACING_MS = 550;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -32,6 +46,7 @@ export async function sendDueAdminEmails(service, request, mail = emailTransport
 
   const { adminEmail } = await loadNotificationEmail();
   const env = {
+    subjectPrefix: isLiveMarketplace() ? "" : "[Test] ",
     appUrl: publicAppUrl(request),
     logoUrl: EMAIL_LOGO_URL,
     supportEmail: process.env.SUPPORT_EMAIL ?? "operations@contact.sourcing-club.com",
@@ -39,13 +54,15 @@ export async function sendDueAdminEmails(service, request, mail = emailTransport
   };
 
   for (const [index, row] of (rows ?? []).entries()) {
-    const message = adminEmail(row, env);
-    if (!message) {
-      await service.rpc("skip_admin_email", { outbox_id: row.id, reason: `no email for ${row.kind}` });
-      result.skipped += 1;
-      continue;
-    }
     try {
+      // Built inside the try: a row the builder throws on is a failed try
+      // (retried, then given up), never one left in `sending`.
+      const message = adminEmail(row, env);
+      if (!message) {
+        await service.rpc("skip_admin_email", { outbox_id: row.id, reason: `no email for ${row.kind}` });
+        result.skipped += 1;
+        continue;
+      }
       if (mail.name === "resend" && index > 0) await wait(RESEND_SPACING_MS);
       const delivery = await sendOneEmail({ key: `admin-${row.id}`, to: row.recipient_email, message }, mail);
       if (!delivery.sent) {

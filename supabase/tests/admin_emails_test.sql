@@ -13,7 +13,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(46);
+select plan(53);
 
 insert into auth.users (id, email) values
   ('ad110000-0000-0000-0000-000000000001', 'admmail-staff-one@tsc-staff.com'),
@@ -21,7 +21,8 @@ insert into auth.users (id, email) values
   ('ad110000-0000-0000-0000-000000000003', 'admmail-brand@acme-apparel.com'),
   ('ad110000-0000-0000-0000-000000000004', 'admmail-factory@porto-knits.com'),
   ('ad110000-0000-0000-0000-000000000005', 'admmail-demo@example.com'),
-  ('ad110000-0000-0000-0000-000000000006', 'admmail-newco@new-label.com');
+  ('ad110000-0000-0000-0000-000000000006', 'admmail-newco@new-label.com'),
+  ('ad110000-0000-0000-0000-000000000007', 'admmail-broken@broken-queue.com');
 
 insert into public.platform_admins (user_id) values
   ('ad110000-0000-0000-0000-000000000001'),
@@ -231,6 +232,17 @@ select public.queue_admin_attention_emails();
 select is((select count(*)::int from public.admin_email_events where kind = 'refund_failed' and subject_id = (select id from admmail_paid)),
   1, 'a refused refund is one event, however often it is tried again');
 
+-- A Stripe withdrawal that stopped half-way: staff's after 15 minutes, not before.
+insert into public.stripe_withdrawals (id, org_id, stripe_account_id, request_key, request_id, amount_minor, currency, usd_cents, state, created_at) values
+  ('ad160000-0000-0000-0000-000000000001', 'ad120000-0000-0000-0000-0000000000f1', 'acct_admmail', 'admmail-old', gen_random_uuid(), 48000, 'USD', 48000, 'claimed', now() - interval '20 minutes'),
+  ('ad160000-0000-0000-0000-000000000002', 'ad120000-0000-0000-0000-0000000000f1', 'acct_admmail', 'admmail-new', gen_random_uuid(), 9000, 'USD', 9000, 'claimed', now() - interval '2 minutes');
+select public.queue_admin_attention_emails();
+select public.queue_admin_attention_emails();
+select is((select count(*)::int from public.admin_email_events where kind = 'payout_failed' and subject_id = 'ad160000-0000-0000-0000-000000000001'),
+  1, 'a Stripe withdrawal stopped for 20 minutes is one "payout not completed" event');
+select is((select count(*)::int from public.admin_email_events where subject_id = 'ad160000-0000-0000-0000-000000000002'),
+  0, 'one still running for 2 minutes is not staff''s yet');
+
 -- ---------------------------------------------------------------------------
 -- The sender: test companies are skipped, the rest claimed for the server
 -- ---------------------------------------------------------------------------
@@ -256,6 +268,36 @@ select ok((select count(*) from admmail_claimed c where c.org_id = 'ad120000-000
   'the real company''s are claimed for sending; the test company''s are not');
 select is((select owner_email from admmail_claimed where org_id = (select id from admmail_new) limit 1),
   'admmail-newco@new-label.com', 'a new company''s email names who signed up');
+
+-- A sender that died mid-send: the row is tried again until its fifth try,
+-- then given up, never claimed forever.
+create temporary table admmail_stuck as
+  select x.id from public.admin_email_outbox x join public.admin_email_events e on e.id = x.event_id
+   where e.dedupe_key = 'admmail-test:real' order by x.id limit 2;
+update public.admin_email_outbox set claimed_at = now() - interval '20 minutes', attempts = 5
+ where id = (select min(id::text)::uuid from admmail_stuck);
+update public.admin_email_outbox set claimed_at = now() - interval '20 minutes', attempts = 2
+ where id = (select max(id::text)::uuid from admmail_stuck);
+set local role service_role;
+create temporary table admmail_reclaimed as select * from public.claim_admin_emails(100);
+reset role;
+select is((select status from public.admin_email_outbox where id = (select min(id::text)::uuid from admmail_stuck)),
+  'failed', 'a row stuck sending on its fifth try is given up');
+select ok(exists (select 1 from admmail_reclaimed where id = (select max(id::text)::uuid from admmail_stuck))
+          and not exists (select 1 from admmail_reclaimed where id = (select min(id::text)::uuid from admmail_stuck)),
+  'one stuck on its second try is claimed again; the given-up one is not');
+
+-- The email is never worth the action: a queue that refuses still lets the
+-- company be created.
+alter table public.admin_email_events add constraint admmail_refuse_all check (false) not valid;
+set local request.jwt.claims = '{"sub":"ad110000-0000-0000-0000-000000000007","role":"authenticated"}';
+set local role authenticated;
+select lives_ok($$select public.create_org('Admmail Broken Queue', 'factory')$$, 'create_org succeeds while the staff queue refuses');
+reset role;
+select is((select count(*)::int from public.orgs where name = 'Admmail Broken Queue'), 1, 'the company is created');
+select is((select count(*)::int from public.admin_email_events e join public.orgs o on o.id = e.org_id where o.name = 'Admmail Broken Queue'),
+  0, 'and no staff event');
+alter table public.admin_email_events drop constraint admmail_refuse_all;
 
 select * from finish();
 rollback;

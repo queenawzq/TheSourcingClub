@@ -494,8 +494,9 @@ export function adminEmailContent(row, appUrl) {
         title: `New RFQ from ${company}: ${title}`,
         body: `${company} published “${title}”.`,
         cta: "Open the RFQ",
-        // The console names a request by its short reference (ref() in live-admin-adapter.js).
-        url: `${appUrl}/admin.html?screen=rfq-detail&rfq=RFQ-${encodeURIComponent(id.slice(0, 8))}`,
+        // The console names a request by its short reference (ref() in
+        // live-admin-adapter.js); rfq_id says which one when two share it.
+        url: `${appUrl}/admin.html?screen=rfq-detail&rfq=RFQ-${encodeURIComponent(id.slice(0, 8))}&rfq_id=${encodeURIComponent(id)}`,
       };
     }
     case "withdrawal_requested": {
@@ -547,9 +548,20 @@ export function adminEmail(row, env) {
   const greeting = name ? `Hi ${name},` : "Hi,";
   const why = "Sent to every platform admin of The Sourcing Club.";
   const text = [greeting, "", content.title, content.body, "", `${content.cta}: ${content.url}`, "", why].join("\n");
-  const html = emailHtml({
+  let html = emailHtml({
     locale: "en", title: content.title, eyebrow: content.eyebrow, greeting, body: content.body,
     url: content.url, cta: content.cta, why, questions: null,
   }, env);
-  return { subject: content.title, html, text };
+  // An order number never breaks at its hyphen on a phone. In the body only:
+  // <title> and the hidden preview line are text, not markup.
+  const order = String(row.data?.order_number ?? "").trim();
+  if (order) {
+    const hidden = html.indexOf('<div style="display:none');
+    const at = html.indexOf("</div>", hidden) + "</div>".length;
+    const shown = escapeHtml(order);
+    html = html.slice(0, at) + html.slice(at).replaceAll(shown, `<span style="white-space:nowrap;">${shown}</span>`);
+  }
+  // A test site's staff email says so, so nobody acts on it as a customer's.
+  const subject = `${env.subjectPrefix ?? ""}${content.title}`;
+  return { subject, html, text };
 }

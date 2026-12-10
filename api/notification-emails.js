@@ -79,7 +79,8 @@ export default async function handler(request, response) {
     } catch (error) {
       console.error("notification-emails: staff emails", error?.message);
     }
-    response.status(200).json({ ...result, more: result.more || Boolean(admin?.more), admin, error: null });
+    // Any signed-in company may kick, so staff's counts are told to the cron only.
+    response.status(200).json({ ...result, more: result.more || Boolean(admin?.more), ...(isCron ? { admin } : {}), error: null });
   } catch (error) {
     response.status(500).json({ sent: 0, error: error.message });
   }
