@@ -1184,7 +1184,7 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
                 {reviewHistory.map(event => <li key={event.id}>
                   <div className="admin-history-event-heading"><strong>{event.title}</strong><time dateTime={event.at}>{event.when}</time></div>
                   <p className="admin-history-actor">{event.actor}</p>
-                  {event.details?.length > 0 && <ul>{event.details.map(detail => <li key={detail}>{detail}</li>)}</ul>}
+                  {event.details?.length > 0 && <ul>{event.details.map((detail, index) => <li key={`${index}-${detail}`}>{detail}</li>)}</ul>}
                 </li>)}
               </ol> : <p className="admin-rfq-empty-copy">No review activity recorded yet.</p>}
             </section>
