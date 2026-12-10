@@ -7,10 +7,11 @@
  * - a picked file that can no longer be read (it throws, comes back empty, or
  *   comes back another size than picked) is refused before anything is sent;
  * - storage's answer about the stored object must match the bytes sent;
- * - a stored document whose object is empty, missing or cut short is broken,
- *   and a failed look at storage is not evidence of anything;
- * - uploadDocument sends the bytes it read and reads the object back, and
- *   onboarding leaves a broken registration off the card and replaces it.
+ * - a stored document whose object is empty or cut short is broken; a failed
+ *   look at storage, or "not found", is not evidence of anything;
+ * - uploadDocument sends the bytes it read and reads the object back;
+ *   onboarding, the factory's profile and the staff review treat a broken
+ *   registration as not uploaded, and a new one replaces it.
  * With a local stack running (`supabase start`), it also shows why the read
  * back is needed: storage stores an empty part and answers OK.
  */
@@ -28,12 +29,14 @@ const SIZE = 260785;
 /** A File as Safari hands it over: the size read at pick time, the bytes read now. */
 const picked = (read, size = SIZE) => ({ name: "registration.pdf", type: "application/pdf", size, lastModified: 1, arrayBuffer: read });
 
-await check("a whole file is read once and sent as those bytes", async () => {
+await check("a whole file is read once and sent as those bytes, one copy kept", async () => {
   const answer = await readPickedFile(new File([new Uint8Array(SIZE)], "registration.pdf", { type: "application/pdf" }));
   assert.equal(answer.problem, undefined);
-  assert.equal(answer.file.size, SIZE);
-  assert.equal(answer.file.name, "registration.pdf");
-  assert.equal(answer.file.type, "application/pdf");
+  assert.ok(answer.blob instanceof Blob);
+  assert.equal(answer.blob.size, SIZE);
+  assert.equal(answer.size, SIZE);
+  assert.equal(answer.blob.type, "application/pdf");
+  assert.equal(answer.buffer, undefined, "the read buffer is not handed on");
 });
 await check("a file gone since it was picked is refused (WebKit: NotFoundError)", async () => {
   const gone = picked(async () => { throw Object.assign(new Error("The object can not be found here."), { name: "NotFoundError" }); });
@@ -57,38 +60,63 @@ await check("the stored object must be the size sent", () => {
   assert.equal(storedSizeProblem(SIZE, { metadata: { size: SIZE } }), null);
 });
 
-await check("a stored document is broken only on a definite answer", () => {
+await check("a stored document is broken only on storage's answer about it", () => {
   const row = { size_bytes: SIZE };
-  assert.equal(isBrokenDocument(row, { info: { size: 0 } }), true, "Too Fabric's: row 260,785, object 0");
-  assert.equal(isBrokenDocument(row, { info: { size: 1000 } }), true);
-  assert.equal(isBrokenDocument(row, { missing: true }), true);
-  assert.equal(isBrokenDocument(row, { info: { size: SIZE } }), false);
-  assert.equal(isBrokenDocument(row, {}), false, "a failed look is not evidence");
-  assert.equal(isBrokenDocument({ size_bytes: null }, { info: { size: 500 } }), false, "no recorded size: only empty counts");
-  assert.equal(isBrokenDocument({ size_bytes: null }, { info: { size: 0 } }), true);
+  assert.equal(isBrokenDocument(row, { size: 0 }), true, "row 260,785, object 0");
+  assert.equal(isBrokenDocument(row, { size: 1000 }), true);
+  assert.equal(isBrokenDocument(row, { size: SIZE }), false);
+  assert.equal(isBrokenDocument(row, null), false, "a failed look, or not found, is not evidence");
+  assert.equal(isBrokenDocument({ size_bytes: null }, { size: 500 }), false, "no recorded size: only empty counts");
+  assert.equal(isBrokenDocument({ size_bytes: null }, { size: 0 }), true);
 });
 
 // The wiring. Without it the module above protects nothing.
-const documents = readFileSync(new URL("../src/lib/domain/documents.js", import.meta.url), "utf8");
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const documents = read("../src/lib/domain/documents.js");
 const upload = documents.slice(documents.indexOf("export async function uploadDocument"), documents.indexOf("export async function brokenDocuments"));
 await check("uploadDocument reads the file first and sends those bytes", () => {
   assert.match(upload, /await readPickedFile\(file\)/);
-  assert.match(upload, /\.upload\(path, picked\.file,/);
+  assert.match(upload, /\.upload\(path, picked\.blob,/);
   assert.doesNotMatch(upload, /\.upload\(path, file,/);
-  assert.match(upload, /size_bytes: picked\.file\.size/);
+  assert.match(upload, /size_bytes: picked\.size/);
+  assert.match(upload, /unreadable\.unreadableFile = file/);
 });
-await check("uploadDocument reads the stored object back and removes a bad one before any row", () => {
+await check("uploadDocument reads the object back (twice on a failed look) and removes a bad one before any row", () => {
   const infoAt = upload.indexOf(".info(path)");
+  const retryAt = upload.indexOf(".info(path)", infoAt + 1);
   const removeAt = upload.indexOf(".remove([path])");
   const insertAt = upload.indexOf('.from("documents")');
-  assert.ok(infoAt > 0 && removeAt > infoAt && insertAt > removeAt, "info, then remove on a problem, then the row");
+  assert.ok(infoAt > 0 && retryAt > infoAt && removeAt > retryAt && insertAt > removeAt, "info, info again, remove on a problem, then the row");
+  assert.match(upload, /if \(removeError\) console\.error/);
 });
-const onboarding = readFileSync(new URL("../src/app/onboarding/LiveFactoryOnboarding.jsx", import.meta.url), "utf8");
-await check("onboarding leaves a broken registration off the card and replaces it", () => {
+const broken = documents.slice(documents.indexOf("export async function brokenDocuments"), documents.indexOf("export async function listDocuments"));
+await check("not found is never called broken", () => {
+  assert.doesNotMatch(broken, /NoSuchKey|404/);
+});
+const onboarding = read("../src/app/onboarding/LiveFactoryOnboarding.jsx");
+await check("onboarding leaves a broken registration off the card and replaces it, never failing on clean-up", () => {
   assert.match(onboarding, /brokenDocuments\(all\)/);
   assert.doesNotMatch(onboarding, /listDocuments\(org\.id, "business_registration"\)/);
-  assert.match(onboarding, /for \(const doc of brokenRegistrations\) await deleteDocument\(doc\)/);
+  assert.match(onboarding, /for \(const doc of brokenRegistrations\) \{\n\s+try \{\n\s+await deleteDocument\(doc\);/);
   assert.match(onboarding, /answering && \(step === REVIEW_STEP \|\| step === LAST_STEP - 1\) && brokenRegistrations\.length/);
+});
+await check("an unreadable file leaves the onboarding cards (factory and brand)", () => {
+  for (const path of ["../src/app/onboarding/LiveFactoryOnboarding.jsx", "../src/app/onboarding/LiveBrandOnboarding.jsx"]) {
+    const live = read(path);
+    assert.match(live, /<UnreadableFiles\.Provider value=\{unreadable\}>/, path);
+    assert.match(live, /saveError\?\.unreadableFile/, path);
+  }
+  for (const path of ["../src/factory-prototype/main.jsx", "../src/prototype/main.jsx"]) {
+    assert.match(read(path), /useDropUnreadable\(files, publish\);/, path);
+  }
+});
+await check("the factory's profile treats a broken registration as not uploaded, and replaces it", () => {
+  assert.match(read("../src/app/profile/load-profile.js"), /listDocuments\(org\.id, "business_registration"\)\.then\(withoutBrokenDocuments\)/);
+  assert.match(read("../src/app/profile/factory-profile-files.js"), /await removeBrokenDocuments\(earlier\)/);
+});
+await check("staff see a broken registration as not uploaded", () => {
+  assert.match(read("../src/lib/domain/verification-score.js"), /urls \? await withoutBrokenRegistrations\(loaded\)/);
+  assert.match(read("../src/app/admin/live-admin-adapter.js"), /brokenDocuments\(\(rows \?\? \[\]\)\.filter\(\(row\) => row\.kind === "business_registration"\)\)/);
 });
 
 // Live, against a local stack when one is running: what storage does.

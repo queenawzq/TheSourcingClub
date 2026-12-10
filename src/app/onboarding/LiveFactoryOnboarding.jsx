@@ -27,6 +27,7 @@ import { ADDRESS_PLACE_NOTICE, addressMissesPlace } from "../../shared/company-a
 import { constraintInWords, constraintName } from "../../shared/constraint-words.mjs";
 import ReviewRequestPanel from "./ReviewRequestPanel.jsx";
 import { useUploadOnce } from "./upload-once.js";
+import { UnreadableFiles, fileKey } from "../../shared/unreadable-files.jsx";
 import { chooseUiLanguage, getUiLanguage } from "../../lib/ui-language.js";
 import { supabase, unwrap } from "../../lib/supabase.js";
 import { brokenDocuments, deleteDocument, listDocuments } from "../../lib/domain/documents.js";
@@ -240,6 +241,12 @@ export default function LiveFactoryOnboarding({ org, user, onComplete, onSignOut
   const [registrationFileName, setRegistrationFileName] = useState("");
   // Registration files stored empty or cut short (listRegistrations).
   const [brokenRegistrations, setBrokenRegistrations] = useState([]);
+  // Picked files a save could not read: the cards let go of them.
+  const [unreadable, setUnreadable] = useState([]);
+  const failed = (saveError) => {
+    if (saveError?.unreadableFile) setUnreadable((current) => [...current, fileKey(saveError.unreadableFile)]);
+    setError(inWords(saveError));
+  };
   // Files already in storage, keyed by the designed card's field name, so each
   // card can list them with a Delete that works.
   const [documents, setDocuments] = useState({});
@@ -531,7 +538,14 @@ export default function LiveFactoryOnboarding({ org, user, onComplete, onSignOut
         await uploads.upload({ orgId: org.id, kind: "business_registration", file });
       }
       // The new file replaces any that cannot be opened.
-      for (const doc of brokenRegistrations) await deleteDocument(doc);
+      // A failed clean-up is logged and never fails the save.
+      for (const doc of brokenRegistrations) {
+        try {
+          await deleteDocument(doc);
+        } catch (cleanupError) {
+          console.error("remove broken registration", doc.file_name, cleanupError?.message);
+        }
+      }
       setBrokenRegistrations([]);
       const { usable: stored } = await listRegistrations(org.id);
       setRegistrationFileName(stored.length > 1 ? `${stored.length} files uploaded` : stored[0]?.file_name ?? "");
@@ -775,7 +789,7 @@ export default function LiveFactoryOnboarding({ org, user, onComplete, onSignOut
       setStep((current) => current + 1);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (saveError) {
-      setError(inWords(saveError));
+      failed(saveError);
     } finally {
       setBusy(false);
     }
@@ -793,12 +807,13 @@ export default function LiveFactoryOnboarding({ org, user, onComplete, onSignOut
       await persist(partial);
       await onSignOut?.();
     } catch (saveError) {
-      setError(inWords(saveError));
+      failed(saveError);
       setBusy(false);
     }
   }
 
   return (
+    <UnreadableFiles.Provider value={unreadable}>
     <FactoryOnboarding
       extra={step === REVIEW_STEP ? <MatchingProfile org={org} subjectType="factory_profile" /> : null}
       companyType={companyType}
@@ -834,6 +849,9 @@ export default function LiveFactoryOnboarding({ org, user, onComplete, onSignOut
       onLogout={onSignOut}
       onEditSection={(target) => {
         if (typeof target !== "number") return;
+        // What the summary said ("Upload your business registration
+        // certificate") is what this edit is fixing.
+        setError(null);
         setReviewEditStep(target);
         setStep(target);
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -877,5 +895,6 @@ export default function LiveFactoryOnboarding({ org, user, onComplete, onSignOut
         },
       })}
     />
+    </UnreadableFiles.Provider>
   );
 }

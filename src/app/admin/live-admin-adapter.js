@@ -54,7 +54,7 @@ import {
   deleteFactory,
   deleteBrand,
 } from "../../lib/domain/admin.js";
-import { urlFor } from "../../lib/domain/documents.js";
+import { brokenDocuments, urlFor } from "../../lib/domain/documents.js";
 import { profileCompletion } from "./profile-completion.js";
 import { formatMoney, formatRange } from "../../lib/money.js";
 import { termLabel } from "../../lib/domain/taxonomy.js";
@@ -448,7 +448,13 @@ export function createAdminAdapter({ user, signOut }) {
        * minted per click: a private file's signed URL lives five minutes, so
        * one handed out at render time is usually dead before it is used.
        */
-      orgDocuments: (orgId) => orgDocuments(orgId),
+      // A registration stored empty reads as not uploaded, as on the
+      // factory's review (verificationScore), so staff ask for it again.
+      orgDocuments: async (orgId) => {
+        const rows = await orgDocuments(orgId);
+        const broken = await brokenDocuments((rows ?? []).filter((row) => row.kind === "business_registration")).catch(() => []);
+        return (rows ?? []).filter((row) => !broken.includes(row));
+      },
       // Completeness is loaded the way the company's own profile page loads
       // it, which needs its name and kind: those come from the submission
       // just read. They used to come from a cache of the last queue read,

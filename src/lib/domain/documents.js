@@ -158,25 +158,34 @@ export async function uploadDocument({ orgId, kind, file, scopeId = null, title 
   // The bytes, read once, are what is sent (upload-bytes.mjs): a file that can
   // no longer be read fails here instead of being stored empty.
   const picked = await readPickedFile(file);
-  if (!picked.file) {
+  if (!picked.blob) {
     console.error("upload", file.name, picked.problem, picked.error?.message);
-    throw new Error(`${file.name} could not be read. Choose the file again.`);
+    const unreadable = new Error(`${file.name} could not be read. Choose the file again.`);
+    // A card that still lists it lets go of it (src/shared/unreadable-files.jsx).
+    unreadable.unreadableFile = file;
+    throw unreadable;
   }
 
   const { error: uploadError } = await supabase.storage
     .from(bucket)
-    .upload(path, picked.file, { cacheControl: "3600", upsert: false, contentType });
+    .upload(path, picked.blob, { cacheControl: "3600", upsert: false, contentType });
 
   if (uploadError) {
     throw new Error(uploadFailureInWords(file, uploadError));
   }
 
-  // Storage answers OK to an empty part, so what it holds is read back.
-  const { data: stored, error: infoError } = await supabase.storage.from(bucket).info(path);
-  const storedProblem = infoError ? "unknown" : storedSizeProblem(picked.file.size, stored);
+  // Storage answers OK to an empty part, so what it holds is read back. A look
+  // that fails is tried once more: a blip must not refuse a good upload.
+  let look = await supabase.storage.from(bucket).info(path);
+  if (look.error) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    look = await supabase.storage.from(bucket).info(path);
+  }
+  const storedProblem = look.error ? "unknown" : storedSizeProblem(picked.size, look.data);
   if (storedProblem) {
-    await supabase.storage.from(bucket).remove([path]);
-    throw new Error(uploadFailureInWords(file, infoError ?? new Error(`stored ${storedProblem}`)));
+    const { error: removeError } = await supabase.storage.from(bucket).remove([path]);
+    if (removeError) console.error("upload: remove", path, removeError.message);
+    throw new Error(uploadFailureInWords(file, look.error ?? new Error(`stored ${storedProblem}`)));
   }
 
   try {
@@ -190,7 +199,7 @@ export async function uploadDocument({ orgId, kind, file, scopeId = null, title 
           storage_path: path,
           file_name: file.name,
           mime_type: contentType,
-          size_bytes: picked.file.size,
+          size_bytes: picked.size,
           // A name and a line of description a profile card shows; most
           // uploads have neither.
           title: title || null,
@@ -210,17 +219,42 @@ export async function uploadDocument({ orgId, kind, file, scopeId = null, title 
 }
 
 /**
- * The documents whose stored object is empty, missing, or not the size the
- * row says: they cannot be opened by anyone. Only a definite answer from
- * storage counts; a failed look leaves the document as it is.
+ * The documents whose stored object is empty or not the size the row says:
+ * nobody can open them. Only storage's answer about the object counts; a
+ * failed look, or "not found" (also what a reader who may not see the file
+ * is told), leaves the document as it is (upload-bytes.mjs).
  */
 export async function brokenDocuments(documents) {
   const checked = await Promise.all((documents ?? []).map(async (document) => {
     const { data, error } = await supabase.storage.from(document.bucket).info(document.storage_path);
-    const missing = String(error?.statusCode) === "404" || error?.code === "NoSuchKey";
-    return isBrokenDocument(document, { info: error ? null : data, missing }) ? document : null;
+    return isBrokenDocument(document, error ? null : data) ? document : null;
   }));
   return checked.filter(Boolean);
+}
+
+/**
+ * Delete the broken ones among `documents`, once a good file has replaced
+ * them. A failed clean-up never fails the save that replaced them: it is
+ * logged, and the next save tries again.
+ */
+export async function removeBrokenDocuments(documents) {
+  const broken = await brokenDocuments(documents).catch((error) => {
+    console.error("remove broken documents", error?.message);
+    return [];
+  });
+  for (const document of broken) {
+    try {
+      await deleteDocument(document);
+    } catch (error) {
+      console.error("remove broken document", document.file_name, error?.message);
+    }
+  }
+}
+
+/** `documents` without the ones whose stored object cannot be opened. */
+export async function withoutBrokenDocuments(documents) {
+  const broken = await brokenDocuments(documents).catch(() => []);
+  return (documents ?? []).filter((document) => !broken.includes(document));
 }
 
 export async function listDocuments(orgId, kind) {

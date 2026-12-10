@@ -15,9 +15,11 @@
  */
 
 /**
- * The picked file's bytes as a new File, or `{ problem }` when it cannot be
- * read whole: the read throws (moved, deleted, no longer allowed), comes back
- * empty, or comes back a different size from the one picked.
+ * The picked file's bytes as a Blob (`{ blob, size }`), or `{ problem }` when
+ * it cannot be read whole: the read throws (moved, deleted, no longer
+ * allowed), comes back empty, or comes back a different size from the one
+ * picked. The buffer is not kept: once the Blob holds the bytes only one copy
+ * stays alive, which matters on a phone sending a long video.
  */
 export async function readPickedFile(file) {
   let buffer;
@@ -26,9 +28,12 @@ export async function readPickedFile(file) {
   } catch (error) {
     return { problem: "unreadable", error };
   }
-  if (!buffer.byteLength) return { problem: "empty" };
-  if (buffer.byteLength !== file.size) return { problem: "size_changed" };
-  return { file: new File([buffer], file.name, { type: file.type, lastModified: file.lastModified }) };
+  const size = buffer.byteLength;
+  if (!size) return { problem: "empty" };
+  if (size !== file.size) return { problem: "size_changed" };
+  const blob = new Blob([buffer], { type: file.type });
+  buffer = null;
+  return { blob, size };
 }
 
 /**
@@ -44,12 +49,12 @@ export function storedSizeProblem(sentBytes, info) {
 }
 
 /**
- * A stored document whose object is empty, missing, or not the size its row
- * says. Only a definite answer counts: `info` null with no `missing` (a
- * network failure) is not evidence of anything.
+ * A stored document whose object is empty or not the size its row says.
+ * Only storage's answer about the object counts (`info`, null when it gave
+ * none). "Not found" is no evidence: storage says the same to a reader who
+ * may not see the file, so a missing object is never called broken here.
  */
-export function isBrokenDocument(document, { info = null, missing = false } = {}) {
-  if (missing) return true;
+export function isBrokenDocument(document, info) {
   if (!info) return false;
   const recorded = document.size_bytes == null ? null : Number(document.size_bytes);
   const problem = storedSizeProblem(recorded ?? Number(info.size ?? info.metadata?.size), info);
