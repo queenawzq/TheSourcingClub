@@ -256,8 +256,14 @@ select is(public.enqueue_admin_email('rfq_published', 'admmail-test:real', 'ad12
 select ok(public.admin_email_test_company('ad120000-0000-0000-0000-0000000000d1'), 'a company whose people all use a test domain is test data');
 select ok(not public.admin_email_test_company('ad120000-0000-0000-0000-0000000000b1'), 'a real company is not');
 
+-- Rows queued before this test (another suite, a populated stack) wait for
+-- tomorrow, and the claim has no practical cap: what is claimed is only this
+-- file's (every event here is created in this transaction, at now()).
+update public.admin_email_outbox x set next_attempt_at = now() + interval '1 day'
+  from public.admin_email_events e
+ where e.id = x.event_id and x.status = 'pending' and e.created_at < now();
 set local role service_role;
-create temporary table admmail_claimed as select * from public.claim_admin_emails(100);
+create temporary table admmail_claimed as select * from public.claim_admin_emails(100000);
 reset role;
 
 select is((select count(*)::int from public.admin_email_outbox x join public.admin_email_events e on e.id = x.event_id
@@ -274,12 +280,12 @@ select is((select owner_email from admmail_claimed where org_id = (select id fro
 create temporary table admmail_stuck as
   select x.id from public.admin_email_outbox x join public.admin_email_events e on e.id = x.event_id
    where e.dedupe_key = 'admmail-test:real' order by x.id limit 2;
-update public.admin_email_outbox set claimed_at = now() - interval '20 minutes', attempts = 5
+update public.admin_email_outbox set status = 'sending', claimed_at = now() - interval '20 minutes', attempts = 5
  where id = (select min(id::text)::uuid from admmail_stuck);
-update public.admin_email_outbox set claimed_at = now() - interval '20 minutes', attempts = 2
+update public.admin_email_outbox set status = 'sending', claimed_at = now() - interval '20 minutes', attempts = 2
  where id = (select max(id::text)::uuid from admmail_stuck);
 set local role service_role;
-create temporary table admmail_reclaimed as select * from public.claim_admin_emails(100);
+create temporary table admmail_reclaimed as select * from public.claim_admin_emails(100000);
 reset role;
 select is((select status from public.admin_email_outbox where id = (select min(id::text)::uuid from admmail_stuck)),
   'failed', 'a row stuck sending on its fifth try is given up');
