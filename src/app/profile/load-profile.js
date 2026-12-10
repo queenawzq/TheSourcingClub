@@ -18,7 +18,7 @@ import { brandProfileForFactory, listRfqs, listSavedBrands } from "../../lib/dom
 import { listThreads } from "../../lib/domain/message.js";
 import { listTermsByKind, termLabel } from "../../lib/domain/taxonomy.js";
 import { getCapacity } from "../../lib/domain/capacity-store.js";
-import { listDocuments, urlFor } from "../../lib/domain/documents.js";
+import { listDocuments, urlFor, withoutBrokenDocuments } from "../../lib/domain/documents.js";
 import { loadCertifications } from "../../lib/domain/certifications.js";
 import { listOrders } from "../../lib/domain/order.js";
 import { supabase, unwrap } from "../../lib/supabase.js";
@@ -72,7 +72,8 @@ export async function loadOwnProfile(org) {
     getSelectedTerms("factory_profile", org.id),
     getCapacity(org.id),
     references(org.id, "load your client references"),
-    listDocuments(org.id, "business_registration"),
+    // A registration stored empty is not uploaded: the card offers a new one.
+    listDocuments(org.id, "business_registration").then(withoutBrokenDocuments),
     publicMedia(org.id),
     listOrders(org.id),
   ]);

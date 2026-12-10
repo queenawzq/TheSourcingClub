@@ -28,6 +28,7 @@ import { listTermsByKind, setLinks, termLabel } from "../../lib/domain/taxonomy.
 import { completeOnboarding, getSelectedTerms, resubmitForReview, saveBrandProfile } from "../../lib/domain/profile.js";
 import { reviewCompletion } from "./review-completion.js";
 import { useUploadOnce } from "./upload-once.js";
+import { UnreadableFiles, fileKey } from "../../shared/unreadable-files.jsx";
 import { useOnboardingStep } from "./onboarding-step.js";
 import ReviewRequestPanel from "./ReviewRequestPanel.jsx";
 import { inviteMember } from "../../lib/domain/org.js";
@@ -91,6 +92,12 @@ export default function LiveBrandOnboarding({ org, user, onComplete, onSignOut, 
   const [termsAcceptance, setTermsAcceptance] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // Picked files a save could not read: the cards let go of them.
+  const [unreadable, setUnreadable] = useState([]);
+  const failed = (saveError) => {
+    if (saveError?.unreadableFile) setUnreadable((current) => [...current, fileKey(saveError.unreadableFile)]);
+    setError(saveError);
+  };
   const signable = useSignableTerms("terms_brand");
   const uploads = useUploadOnce(step);
 
@@ -341,7 +348,7 @@ export default function LiveBrandOnboarding({ org, user, onComplete, onSignOut, 
       setStep((current) => current + 1);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (saveError) {
-      setError(saveError);
+      failed(saveError);
     } finally {
       setBusy(false);
     }
@@ -359,12 +366,13 @@ export default function LiveBrandOnboarding({ org, user, onComplete, onSignOut, 
       await persist(partial);
       await onSignOut?.();
     } catch (saveError) {
-      setError(saveError);
+      failed(saveError);
       setBusy(false);
     }
   }
 
   return (
+    <UnreadableFiles.Provider value={unreadable}>
     <BrandOnboarding
       extra={step === REVIEW_STEP ? <MatchingProfile org={org} subjectType="brand_profile" /> : null}
       step={step}
@@ -418,5 +426,6 @@ export default function LiveBrandOnboarding({ org, user, onComplete, onSignOut, 
         },
       })}
     />
+    </UnreadableFiles.Provider>
   );
 }

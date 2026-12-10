@@ -8,7 +8,7 @@
  * file lands in is decided by its kind in documents.js, never here: the
  * registration and certificates stay private, the rest is what brands see.
  */
-import { deleteDocument, updateDocumentDetails, uploadDocument, urlFor } from "../../lib/domain/documents.js";
+import { deleteDocument, listDocuments, removeBrokenDocuments, updateDocumentDetails, uploadDocument, urlFor } from "../../lib/domain/documents.js";
 import { addCertification, attachCertificate, certificationTerm, removeCertification } from "../../lib/domain/certifications.js";
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
@@ -87,10 +87,15 @@ export async function editProfileFile(org, editor, document, file, details) {
 
 export const removeProfileFile = (document) => deleteDocument(document);
 
-/** A business registration goes to TSC's review queue as pending, as onboarding's does. */
+/**
+ * A business registration goes to TSC's review queue as pending, as
+ * onboarding's does, and replaces one stored empty, as onboarding's does.
+ */
 export async function uploadRegistration(org, file) {
   checkFile(file, DOCUMENT_TYPES, 50 * MB);
+  const earlier = await listDocuments(org.id, "business_registration").catch(() => []);
   await uploadDocument({ orgId: org.id, kind: "business_registration", file });
+  await removeBrokenDocuments(earlier);
 }
 
 export async function claimCertification(org, name, certificationTerms) {

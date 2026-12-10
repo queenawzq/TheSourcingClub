@@ -5,6 +5,7 @@ import { useOrders, useRfqs } from "../lib/data/DataProvider.jsx";
 import { AuthScreen } from "../shared/AuthScreen.jsx";
 import { ProfileCardHeader, ProfileChipSection, ProfileCompletionSummaryRow, ProfileDetailPair, ProfileOwnerBar, ProfilePerformanceCard, ProjectCardActions, PrototypeSideNav } from "../shared/ProfileShell.jsx";
 import { TermsDialog } from "../shared/TermsDialog.jsx";
+import { useDropUnreadable } from "../shared/unreadable-files.jsx";
 import { archiveActionFor, cancelActionFor, filterOrders, OrderCardMenu, ProjectStepRail, rowsForTab, withArchivedTab } from "../shared/production-order-parts.jsx";
 import { clock, dateIn, dayLabel, sameClock, theirTime, whenIn, zonedTime, zoneLabel } from "../shared/call-time.mjs";
 import "./styles.css";
@@ -3969,6 +3970,8 @@ function BrandAssetUploadCard({ title, helper, accept, fileAccept = "image/*,.pd
     if (inputRef.current) inputRef.current.files = transfer.files;
     setFiles(next);
   };
+  // Live only: a picked file the save could not read leaves the list.
+  useDropUnreadable(files, publish);
 
   const addFiles = (fileList) => {
     const incomingFiles = Array.from(fileList || []).map((file) => ({

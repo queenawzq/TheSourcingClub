@@ -10,6 +10,7 @@ import { supabase, unwrap } from "../supabase.js";
 import { reverseImageLinks } from "../../shared/certificate-lookups.mjs";
 import { scoreVerification } from "../../shared/verification-score.mjs";
 import { runPhotoCheck } from "./registration.js";
+import { brokenDocuments } from "./documents.js";
 
 /** A refusal in the database's own short words, keeping its code. */
 function plain(result, context) {
@@ -31,6 +32,22 @@ async function signed(file, seconds) {
   return data?.signedUrl ?? null;
 }
 
+/**
+ * The input without registrations whose stored object is empty or the wrong
+ * size. Staff read the private bucket, so storage's answer is a verdict here;
+ * any failed look keeps the file (brokenDocuments).
+ */
+async function withoutBrokenRegistrations(input) {
+  const files = input?.extra?.registrationFiles ?? [];
+  if (!files.length) return input;
+  const { data: rows } = await supabase.from("documents").select("id, size_bytes").in("id", files.map((file) => file.id));
+  const sizes = new Map((rows ?? []).map((row) => [row.id, row.size_bytes]));
+  const asDocuments = files.map((file) => ({ id: file.id, bucket: file.bucket, storage_path: file.path, size_bytes: sizes.get(file.id) ?? null }));
+  const broken = new Set((await brokenDocuments(asDocuments).catch(() => [])).map((doc) => doc.id));
+  if (!broken.size) return input;
+  return { ...input, extra: { ...input.extra, registrationFiles: files.filter((file) => !broken.has(file.id)) } };
+}
+
 /** The records the score reads (staff only). */
 export async function verificationScoreInput(orgId) {
   return plain(await supabase.rpc("admin_verification_score_input", { target_org: orgId }), "load the verification score");
@@ -41,7 +58,10 @@ export async function verificationScoreInput(orgId) {
  * files and photos (an hour); the queue passes `{ urls: false }`.
  */
 export async function verificationScore(orgId, { urls = true, timeZone } = {}) {
-  const input = await verificationScoreInput(orgId);
+  const loaded = await verificationScoreInput(orgId);
+  // The review page shows a registration stored empty as not uploaded, so
+  // staff know to ask for it (the queue does not look: one call per file).
+  const input = urls ? await withoutBrokenRegistrations(loaded) : loaded;
   const verification = scoreVerification(input, { timeZone });
   if (!urls) return verification;
   const seconds = 60 * 60;

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { AuthScreen } from "../shared/AuthScreen.jsx";
 import { ProfileCardHeader, ProfileChipSection, ProfileCompletionSummaryRow, ProfileDetailPair, ProfileOwnerBar, ProfilePerformanceCard, ProjectCardActions, PrototypeSideNav } from "../shared/ProfileShell.jsx";
 import { TermsDialog } from "../shared/TermsDialog.jsx";
+import { useDropUnreadable } from "../shared/unreadable-files.jsx";
 import { archiveActionFor, cancelActionFor, filterOrders, OrderCardMenu, ProjectStepRail, rowsForTab, withArchivedTab } from "../shared/production-order-parts.jsx";
 import "../prototype/styles.css";
 import "./styles.css";
@@ -9133,6 +9134,8 @@ function OnboardingAssetUploadCard({
     if (inputRef.current) inputRef.current.files = transfer.files;
     setFiles(next);
   };
+  // Live only: a picked file the save could not read leaves the list.
+  useDropUnreadable(files, publish);
 
   const addFiles = (fileList) => {
     const incomingFiles = Array.from(fileList || []).map((file) => ({

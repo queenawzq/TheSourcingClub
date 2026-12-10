@@ -54,6 +54,7 @@
     "check:bank-number": "node scripts/check-bank-number.mjs",
     "check:e2e-exit": "node scripts/check-e2e-exit.mjs",
     "check:registration": "node scripts/check-registration-number.mjs",
+    "check:upload": "node scripts/check-upload-bytes.mjs",
     "check:address": "node scripts/check-address.mjs",
     "check:address-structure": "node scripts/check-address-structure.mjs",
     "check:screen": "node scripts/check-message-screen.mjs",
