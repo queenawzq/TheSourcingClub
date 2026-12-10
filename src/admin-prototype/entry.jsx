@@ -107,8 +107,9 @@ const mockAdapter = {
       user_metadata: { full_name: "TSC Operations" },
     },
   },
-  // A company that has not finished signing up is not in the queue (Nov 26); Users still lists its people.
-  verificationQueue: () => profiles.filter((profile) => profile.signupFinished !== false),
+  // A company that sent its registration without finishing signup is under the queue's
+  // "Signup not finished" tab; it is never in Active or the overview's figures.
+  verificationQueue: () => profiles,
   adminRfqs: () => rfqs,
   adminQuotes: () => quotes,
   adminMetrics: () => ({

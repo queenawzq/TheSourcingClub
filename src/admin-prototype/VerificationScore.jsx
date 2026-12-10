@@ -20,7 +20,7 @@
  */
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  groupTip, groupWeight, RECORD_RESULTS, photoCaption, recordedCheck, scoreGroup, scoreOverall, standingFor, tierFor, weakestCheck, withPhotoCheck, withReason,
+  aiGroupKey, groupTip, groupWeight, RECORD_RESULTS, photoCaption, recordedCheck, scoreGroup, scoreOverall, standingFor, tierFor, weakestCheck, withPhotoCheck, withReason,
 } from "./verification-scoring.js";
 import { holderCompareName, holderDiffersFrom, overrideCheck, siteDifferences } from "../shared/verification-score.mjs";
 import { companyNamesMatch, normaliseRegistrationNumber, registrationNumberProblem, registrationProblemText, sameRegistrationNumber } from "../shared/registration-number.mjs";
@@ -28,6 +28,7 @@ import { WEB_ADDRESS_WORDS, webAddress } from "../shared/web-address.mjs";
 import { AddressDialog } from "./CompanyOverride.jsx";
 import { SiteCombobox } from "./SiteCombobox.jsx";
 import "./verification-score.css";
+import "./ai-review.css";
 
 function useCountUp(value, duration = 700) {
   const [shown, setShown] = useState(value);
@@ -374,6 +375,9 @@ export function VerificationScoreCard({ aiReview = null, aiSummary = null, profi
       {aiSummary === false ? <header className="factory-profile-completion-hero ai-verification-hero">
         <div className="ai-verification-explanation">
           <h2 id="vr-card-title">Profile verification</h2>
+          {error && (
+            <p className="vr-card-alert" role="alert">Couldn't refresh <button className="vr-text-action" type="button" onClick={onRetry}>Try again</button></p>
+          )}
           <div className="ai-verification-summary">
             <p>{supportingChecks.length ? `${supportingChecks.map(check => check.key === 'scope' ? 'factory classification' : check.label.toLowerCase()).join(', ').replace(/^./, char => char.toUpperCase())} checks passed.` : 'No checks have passed yet.'}</p>
             <h3 className="ai-outstanding-heading">Still needs verification</h3>
@@ -391,14 +395,10 @@ export function VerificationScoreCard({ aiReview = null, aiSummary = null, profi
           <Score value={anyPending && overall != null ? null : overall} size="hero" />
           {anyPending ? <span className="vr-standing vr-tier-none">{groups.some((group) => groupWeight(group) && isChecking(group)) ? "Checking…" : "Not scored"}</span> : <StandingPill score={overall} groups={groups} />}
         </div>
-        {aiSummary === false ? <div className="ai-score-explanation">
-          <p>The licence and registry checks support the score. The address could not be located, and two factory photos still await verification, so further review is needed.</p>
-        </div> : aiSummary ? aiSummary({ weakest }) : (
         <p className="vr-overall-line">
           {/* "Factory: …" / "Not a factory: …" names its check already, so it stands alone. */}
           {weakest ? <><span>Weakest:</span> {/^((Not a )?[Ff]actory|Trading company):/.test(weakest.verdict) ? weakest.verdict : <>{weakest.label}, {weakest.verdict.charAt(0).toLowerCase()}{weakest.verdict.slice(1)}</>}</> : null}
         </p>
-        )}
       </div>
 </>}
 
@@ -917,7 +917,7 @@ function SubCheck({ check, groupKey, legalName, canReason: canReasonGiven, actio
           <span>{line}</span>
         </div>
         <div className="vr-sub-score">
-          <StandingPill score={check.unchecked ? null : check.score} />
+          {check.info ? null : <StandingPill score={check.unchecked ? null : check.score} />}
         </div>
         {hasBody ? <Chevron /> : <span aria-hidden="true" />}
       </div>
@@ -1663,5 +1663,41 @@ export function VerificationFacts({ facts }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * AI suggestions inside the section they refer to. Live: each
+ * grounded finding from the review assist is filed under the section whose
+ * evidence it is about, and drawn at the top of that section's window.
+ */
+export { aiGroupKey };
+
+export function aiReviewFor(findings, loading = false, groupKeys = null) {
+  const list = Array.isArray(findings) ? findings : [];
+  const keys = groupKeys ? new Set(groupKeys) : null;
+  const forGroup = (key) => list.filter((finding) => aiGroupKey(finding, keys) === key);
+  return {
+    loading,
+    render: (key) => {
+      const items = forGroup(key);
+      // While the review runs, a small spinner at the top of the section's window (never on the row).
+      if (!items.length) return loading ? <div className="ai-notification-section ai-section-loading" role="status"><Spinner ink /><span className="admin-visually-hidden">Running AI review</span></div> : null;
+      return <AISuggestionNotice items={items} />;
+    },
+  };
+}
+
+function AISuggestionNotice({ items }) {
+  return (
+    <div className="ai-notification-section">
+      <div className="factory-onboarding-validation-message ai-suggestion-notification" data-shown="true" role="status">
+        <svg className="ai-review-info-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M8 7.2v3.9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /><circle cx="8" cy="4.9" r="0.95" fill="currentColor" /></svg>
+        <div className="ai-notification-copy">
+          <strong>AI {items.length === 1 ? "suggestion" : "suggestions"}</strong>
+          {items.map((item, index) => <p key={`${item.topic}-${index}`}>{item.observation}</p>)}
+        </div>
+      </div>
+    </div>
   );
 }

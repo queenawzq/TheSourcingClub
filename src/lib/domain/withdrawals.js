@@ -10,6 +10,7 @@ const REFUSALS = {
   withdrawal_not_waiting: "This withdrawal isn't waiting any more. Reload the board.",
   withdrawal_reason: "Say why, in a sentence the factory will read.",
   withdrawal_over_balance: "The factory's balance no longer covers this. Decline it with a reason.",
+  withdrawal_dispute_open: "A dispute is open on this payment.",
   withdrawal_provider: "This one is paid through its provider: use Review and pay.",
   reference_required: "Enter the bank's reference for this transfer.",
   reference_holds_number: "The factory reads this, so it can't hold the account number.",

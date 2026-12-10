@@ -44,6 +44,8 @@ import { useRouter } from "../../lib/router.jsx";
 import { supabase } from "../../lib/supabase.js";
 import { BrandSchedule } from "./ScheduleBuilder.jsx";
 import CancelNotice from "./CancelNotice.jsx";
+import { useOrderDisputes } from "./order-disputes.jsx";
+import { DISPUTE_IN_PROGRESS, ON_HOLD } from "../../shared/disputes/words.mjs";
 import useOrderCancel from "./useOrderCancel.jsx";
 import {
   activityLines,
@@ -542,6 +544,13 @@ export default function LiveOrderDetail({ org, orderId, isFactory, isOwner = fal
     }
   }
 
+  // Disputes (Queena's pop-ups; the database decides who may do what): the
+  // menu items, the case notice, the pop-ups, and which steps are on hold.
+  const disputes = useOrderDisputes({
+    orderId, order, org, isFactory, milestones, navigate, refreshOrder: load,
+    counterName: isFactory ? order?.brand?.name ?? "" : (order?.factory?.name ? vendorNames.text(order.factory_org_id, order.factory.name) : ""),
+  });
+
   if (!order || waitingForChinese) {
     return error
       ? <main className="rfqs-page"><p className="composer-error" role="alert">{error.message}</p></main>
@@ -573,7 +582,10 @@ export default function LiveOrderDetail({ org, orderId, isFactory, isOwner = fal
 
   const shaped = milestones.map((milestone) => {
     const stepUpdates = updates.filter((update) => update.milestone_id === milestone.id);
-    const hasDispute = stepUpdates.some((update) => update.kind === "dispute");
+    // An open case on this step, or on the whole order, holds it.
+    const held = disputes.held(milestone.id);
+    // Disputed before cases existed: the badge and no second Dispute, as before.
+    const hasDispute = disputes.oldStepDispute(milestone.id, stepUpdates);
     const posted = stepUpdates.some((update) => update.author_org_id === order.factory_org_id);
     const reminder = isFactory
       ? { canRemind: running && waitingOnOther(milestone, true, posted), reminderReason: "" }
@@ -598,10 +610,13 @@ export default function LiveOrderDetail({ org, orderId, isFactory, isOwner = fal
       // still clearing, and the gap between those two is exactly where
       // someone starts work unpaid.
       meta: [
-        statusLine(milestone, { ...viewer, posted }),
+        held && ["active", "submitted"].includes(milestone.state) ? ON_HOLD : statusLine(milestone, { ...viewer, posted }),
         milestone.due_on ? `due ${day(milestone.due_on)}` : null,
       ].filter(Boolean).join(" · "),
-      ...(hasDispute ? { dueStatus: "Dispute opened", dueTone: "danger" } : dueBadge(milestone)),
+      // While a case holds the step: "Dispute in progress", the step's red status
+      // (decided change); its normal due badge once resolved.
+      ...(held ? { dueStatus: DISPUTE_IN_PROGRESS, dueTone: "danger" + " dp-step-dispute" }
+        : hasDispute ? { dueStatus: "Dispute opened", dueTone: "danger" } : dueBadge(milestone)),
       amount: milestone.amount_cents ? money(charged?.steps.get(milestone.id) ?? milestone.amount_cents) : "",
       // Approving releases the step amount to the factory; the fee stays with TSC.
       // Less the factory's part of a refund made before approval: what approving adds.
@@ -626,7 +641,7 @@ export default function LiveOrderDetail({ org, orderId, isFactory, isOwner = fal
         && milestone.state !== "cancelled"
         && milestone.kind !== "payment_only",
       updateDisabledReason: noUpdatePermission ? "Needs the Add update permission" : "",
-      canDispute: running && !hasDispute && (milestone.state === "active" || milestone.state === "submitted"),
+      canDispute: running && !disputes.hasOpenCase && !hasDispute && (milestone.state === "active" || milestone.state === "submitted"),
       ...next,
       // Approval ends the work, not its history. Keep existing comments and
       // attachments visible on completed steps for both participants.
@@ -704,7 +719,10 @@ export default function LiveOrderDetail({ org, orderId, isFactory, isOwner = fal
     ? () => cancel.propose({ id: order.id, title: header.title, counterparty: other })
     : null;
   const cancelBanner = (
-    <CancelNotice order={order} isFactory={isFactory} counterparty={other} title={header.title} store={cancel} />
+    <>
+      <CancelNotice order={order} isFactory={isFactory} counterparty={other} title={header.title} store={cancel} />
+      {disputes.notice}
+    </>
   );
 
   const openRow = isFactory && openMilestone ? shaped.find((row) => row.id === openMilestone.id) : null;
@@ -745,7 +763,7 @@ export default function LiveOrderDetail({ org, orderId, isFactory, isOwner = fal
           onOpenProfile: () => navigate(`/brands/${order.brand_org_id}?from=order`),
         }}
         onMessage={() => navigate(`/orders/${orderId}/messages`)}
-        activity={activityLines(activity, { order: namedOrder, viewerOrgId: org.id, paymentOnlySteps })}
+        activity={activityLines(activity, { order: namedOrder, viewerOrgId: org.id, paymentOnlySteps, entries: disputes.activityEntries })}
         files={orderFiles(requestFiles, namedUpdates, milestones)}
         onOpenFile={openFile}
         contract={contract}
@@ -762,9 +780,11 @@ export default function LiveOrderDetail({ org, orderId, isFactory, isOwner = fal
           : undefined}
         banner={cancelBanner}
         onCancelOrder={proposeCancel}
+        renderOrderMenu={disputes.renderOrderMenu}
       />
       {stepPopup}
       {cancel.dialog}
+      {disputes.dialogs}
       </>
     );
   }
@@ -806,7 +826,7 @@ export default function LiveOrderDetail({ org, orderId, isFactory, isOwner = fal
           onOpenProfile: () => navigate(`/factories/${order.factory_org_id}?from=order`),
         }}
         onMessage={() => navigate(`/orders/${orderId}/messages`)}
-        activity={activityLines(activity, { order: namedOrder, viewerOrgId: org.id, chargedByStep, paymentOnlySteps })}
+        activity={activityLines(activity, { order: namedOrder, viewerOrgId: org.id, chargedByStep, paymentOnlySteps, entries: disputes.activityEntries })}
         files={orderFiles(requestFiles, namedUpdates, milestones)}
         onOpenFile={openFile}
         contract={contract}
@@ -826,9 +846,11 @@ export default function LiveOrderDetail({ org, orderId, isFactory, isOwner = fal
         onDialogClose={() => setDialogError(null)}
         banner={cancelBanner}
         onCancelOrder={proposeCancel}
+        renderOrderMenu={disputes.renderOrderMenu}
       />
       {stepPopup}
       {cancel.dialog}
+      {disputes.dialogs}
     </main>
   );
 }

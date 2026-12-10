@@ -254,7 +254,7 @@ npm run seed:demo     # demo companies with fixed logins; run again to reset the
 
 Put the local URL and publishable key in `.env.local` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; `app.html` shows a setup message rather than crashing when they are absent.
 
-**Demo data.** `npm run seed:demo` (`scripts/seed-demo.mjs`) fills the database with demo companies, requests, quotes and orders behind fixed logins, all with the password `demo password 8`: `demo-brand@example.com`, `demo-brand-member@example.com` (Demo Brand, Approve samples only), `demo-factory@example.com`, `demo-factory-member@example.com` (Demo Factory, Add update only), `demo-factory-two@example.com` (a competing quote), `demo-factory-new@example.com` (waiting for verification), `demo-brand-new@example.com` (a brand with nothing yet, so its dashboard recommends factories), `demo-brand-two@example.com` (Maple Row Studio: five open requests and nothing paid, so Browse RFQs' filters have requests to tell apart), `demo-trading@example.com` (a trading company, paid by Payoneer), `demo-lakeside@example.net` (a factory on another email domain: inviting it shows "already has an account", since every other login shares `example.com` and the guard refuses a company's own domain first), `demo-switcher@example.com` (one person in Demo Brand, Fresh Thread Studio and Demo Factory, to switch between their dashboards) and `demo-admin@example.com` (platform admin, `/admin.html`). Each run deletes the demo companies and every order one of them is part of, then builds them again, so running it again is the reset. It only targets a local stack unless given `--remote` with `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_KEY` for a test database, and it refuses the production project. A PR that adds a state a tester needs to see adds it here. **A scenario that needs an account of its own** (a role or company state none of the logins has) adds the login to `src/shared/demo-logins.mjs` and its setup to the seed; the seed stops if a listed login has no setup. `demo-factory-zh@example.com` is a verified factory whose whole profile is in Chinese (the brand reads it translated), quoting on Brand two's "Organic baby rompers"; `npm run seed:demo:zh-factory` (`-- --remote` for a test database) adds just that company to a database already seeded, touching no other, and does nothing if it is already there. That list is also what the test sites' one-click sign-in shows: on test builds only (the dev server, PR previews and the qa site: `__DEMO_SIGN_IN__` in `vite.config.js`), the sign-in screens offer a button per login (`src/shared/DemoSignIn.jsx`). A production build leaves that code and the list out, and the buttons hide themselves when connected to the production database.
+**Demo data.** `npm run seed:demo` (`scripts/seed-demo.mjs`) fills the database with demo companies, requests, quotes and orders behind fixed logins, all with the password `demo password 8`: `demo-brand@example.com`, `demo-brand-member@example.com` (Demo Brand, Approve samples only), `demo-factory@example.com`, `demo-factory-member@example.com` (Demo Factory, Add update only), `demo-factory-two@example.com` (a competing quote), `demo-factory-new@example.com` (waiting for verification), `demo-factory-unsigned@example.com` and `demo-brand-unsigned@example.com` (finished signup, never signed the terms, waiting for review), `demo-brand-new@example.com` (a brand with nothing yet, so its dashboard recommends factories), `demo-brand-two@example.com` (Maple Row Studio: five open requests and nothing paid, so Browse RFQs' filters have requests to tell apart), `demo-trading@example.com` (a trading company, paid by Payoneer), `demo-lakeside@example.net` (a factory on another email domain: inviting it shows "already has an account", since every other login shares `example.com` and the guard refuses a company's own domain first), `demo-switcher@example.com` (one person in Demo Brand, Fresh Thread Studio and Demo Factory, to switch between their dashboards) and `demo-admin@example.com` (platform admin, `/admin.html`). Each run deletes the demo companies and every order one of them is part of, then builds them again, so running it again is the reset. It only targets a local stack unless given `--remote` with `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_KEY` for a test database, and it refuses the production project. A PR that adds a state a tester needs to see adds it here. **A scenario that needs an account of its own** (a role or company state none of the logins has) adds the login to `src/shared/demo-logins.mjs` and its setup to the seed; the seed stops if a listed login has no setup. `demo-factory-zh@example.com` is a verified factory whose whole profile is in Chinese (the brand reads it translated), quoting on Brand two's "Organic baby rompers"; `npm run seed:demo:zh-factory` (`-- --remote` for a test database) adds just that company to a database already seeded, touching no other, and does nothing if it is already there. That list is also what the test sites' one-click sign-in shows: on test builds only (the dev server, PR previews and the qa site: `__DEMO_SIGN_IN__` in `vite.config.js`), the sign-in screens offer a button per login (`src/shared/DemoSignIn.jsx`). A production build leaves that code and the list out, and the buttons hide themselves when connected to the production database.
 
 **PR previews get their own database.** Supabase branching (GitHub integration, "Supabase changes only") creates a database branch when a PR that changes `supabase/` is opened, runs its migrations and `seed.sql`, and writes the branch's details into Vercel for that PR's preview. It deletes the branch when the PR is merged or closed. It writes its own variable names, so on a Vercel **preview** build only:
 - `vite.config.js` bakes `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` into `__PREVIEW_SUPABASE__`, which `src/lib/supabase.js` prefers;
@@ -278,6 +278,7 @@ Migrations are numbered and immutable once pushed. **Merging to `main` applies t
 - **Capacity maths exists in two places by design** — `capacity_monthly_units()` in migration 003 and `src/lib/domain/capacity.js`. They must stay identical, or a factory sees one number while the brand ranking it sees another. The prototypes have four copies, one of which hardcodes 18 min/piece for every category and so overstates a sweater factory by ~2.3x.
 - **Taxonomy is the identity, labels are not.** Terms carry `label_en` and `label_zh`, so vocabulary never goes near machine translation. Match on slug, never on displayed text.
 - **Every amount is minor units plus a currency code.** Only USD is offered, but RMB is coming and adding currency to a populated payments table later is invasive.
+- **A notification's words are the server's** (`20261130300000`, audit TSC-17). Signed-in users may update only `read_at` on `notifications`. The bell and every email show `data.message_text` in place of the body, so while `data` was writable any member could put any sentence under a genuine title, in the bell and in TSC's emails not yet sent. A new column on `notifications` needs adding to that grant to be user-writable.
 - **Two storage buckets, and the split is effectively irreversible.** Logos and product shots go in `org-public`; business registrations and certificates go in `org-private` and are reachable only by signed URL. A private document that lands in the public bucket may be cached or indexed long after the mistake is noticed.
 
 ### Brand onboarding
@@ -467,6 +468,14 @@ a company-level verdict and a file-level one cannot contradict each other.
   Queena, Nov 7); reveals of an account number are still recorded. A Wise or
   PayPal payout underway sits under Processing, which names each row's
   provider.
+- **A company that has not finished signup is reviewable** (`20261127200000`)
+  once it has sent a registration document: the queue's last tab, "Signup not
+  finished" (the Users page's status), never Active. Staff may ask for more or
+  decline or approve (`20261129100000`: no terms rule; approving also finishes
+  its signup and publishes a factory, and sends no "profile submitted" email). `admin_verification_queue()` still
+  returns finished companies only, so the overview's figures leave these out;
+  the screen reads `admin_verification_queue_all()`. Signing the terms at the
+  end of signup also sends the profile back when staff had asked for more.
 - **Signing up never makes anyone staff** (`20261124700000`). "Confirm email"
   is off, so a new account's address proves nothing: the old allowlist
   (`admin_emails`) made whoever registered a listed address first an admin.
@@ -498,9 +507,10 @@ a company-level verdict and a file-level one cannot contradict each other.
   set up, key refused, out of credits, busy, model unavailable, timed out),
   never one "try again". What staff were shown is kept in staff-only
   `org_review_assists`. Both routes use `OPENROUTER_REVIEW_MODEL` ?? Haiku
-  5.5 with an 8 s budget (Opus took 12). The check asks for at most five short
-  findings and caps the answer at 1,000 tokens, because the old long answer
-  ran 5-8.5 s; the note turns Haiku's thinking off, which otherwise spent its
+  5.5 with an 8 s budget (Opus took 12). The check asks for at most four findings,
+  each one line of about 12 words (the section window shows that line only,
+  cut at 120 characters), and caps the answer at 700 tokens, because the old
+  long answer ran 5-8.5 s; the note turns Haiku's thinking off, which otherwise spent its
   350 tokens. OpenRouter sends headers at once and the body when the answer
   is done, so the timeout usually fires while reading the body: read it
   inside the `try`, or a timeout is reported as an unreadable answer.
@@ -614,12 +624,36 @@ the form behind it only saves.
   it invites. Any `rfq_invitations` row makes `can_see_rfq()` true, so a
   writable `rfq_id` let a vendor invite itself to another brand's private
   request and tech pack.
+- **A question stays on its request, and an answered sensitive question stays
+  sensitive** (`20261201950000`, audit TSC-22). `quote_answers_read` lets a
+  competing factory read an answer once its question is not sensitive and
+  visible to it, so moving a question onto an open request and unmarking it
+  published every factory's confidential answer. No question moves to another
+  request, and nobody (owners and the server key included) unmarks a sensitive
+  question a factory has answered. **A permission guard checks where a row
+  comes from as well as where it goes**: `guard_rfq_permission()`,
+  `guard_quote_line_permission()` and `guard_rfq_subject_permission()` all
+  checked only the second, so someone restricted in one company who runs
+  another could move the first's question, colour split, draft quote lines and
+  answers, or request tags and matching details into the second. The app
+  deletes and inserts these rows, or saves them in place, so it is unaffected;
+  a new guard must check both ends.
 - **A factory creates a quote only as a plain draft** (`20261125700000`).
   `quotes_factory_insert` requires status `draft`, version 1, no sent or
   decided time and no `supersedes_quote_id`; before it, a factory could insert
   a quote already "submitted" and skip the charge and every check. Sent,
   revised and accepted come only from `submit_quote`, `revise_quote` and the
   award.
+- **A company TSC has not approved starts no business** (`20261130400000`,
+  audit TSC-25). The screens were the only gate. Now a signed-in person acting
+  for a company that is not `verified` (by its current type's profile,
+  `org_is_approved()`) cannot create, publish or open to all a request, invite,
+  open a new request conversation, message or start a call where no order
+  exists (`thread_has_contract`), or award. What is under way carries on: an
+  order's conversation, steps and payments are not checked, so a company sent
+  back for more information keeps its orders. One trigger,
+  `guard_company_approved()`, on the six tables those write; the server key is
+  not checked. A test or script acting as a company approves it first.
 - **`saved_rfqs` is the vendor's own list** — the brand whose request it is
   cannot see that it was saved, and neither can another vendor.
 - **`rfq_views` records the brand looking at its own request**, one row per
@@ -627,6 +661,15 @@ the form behind it only saves.
   `rfq_last_brand_view()`; the table itself is unreadable to it. A vendor
   opening a request is not "the brand looked at it", and `record_rfq_view()`
   ignores anyone but the owning brand.
+- **A published request never goes back to draft, and only one nobody has
+  seen is deleted** (`20261201960000`, audit TSC-23). Everything under a
+  request cascades on delete, and the delete policy trusts `status = 'draft'`,
+  which the brand could set back, so unpublishing then deleting erased every
+  factory's quote and every conversation. `guard_rfq_lifecycle()` refuses a
+  signed-in person both moves: closing a request is `cancel_rfq`, and a
+  request is deleted only if `published_at` is null and it has no quote and
+  no conversation. A company deleted by staff takes its requests with it
+  (the cascade from `orgs` is not checked); the server key is not checked.
 - **`saved_rfqs` made the `rfqs` → `orgs` embed ambiguous**, so every such
   embed names its foreign key (`orgs!rfqs_brand_org_id_fkey`). PostgREST
   refuses an ambiguous embed rather than guessing.
@@ -648,6 +691,11 @@ hand-written line.
 - **Only staff change `verification_status`** (`guard_verification_status`).
   Members could update it on their own row before; with credits attached
   that would have minted them.
+- **A company's type is fixed** (`20261127100000`). Signed-in users hold no
+  UPDATE on `orgs` (renames go through `rename_factory` and
+  `save_account_settings`): an owner who set its factory to brand was approved
+  with no registry check, then set it back. The registry guard also checks any
+  company with a factory profile, whatever its type.
 - **Invites are `referrals`**, sent through `/api/send-invite` (the caller's
   token inserts the row, so RLS and the guard decide; then one email through
   the notification transport). Clients may insert only `referrer_org_id`,
@@ -659,8 +707,14 @@ hand-written line.
   earns 500 (`referral_grant`). **Brand invites earn nothing yet**: the $50
   brand discount is not decided.
 - **Staff adjust credits** with `admin_adjust_credits` (factories only, a
-  reason the company sees, never below zero), from a live-only card on the
-  admin review page.
+  reason the company sees, never below zero). No screen calls it: the review
+  page's Credits card was removed (Nov 27), since every grant and charge is
+  automatic. The rare fix (an invite that did not link because the factory
+  signed up with another address, a goodwill refund) is a developer running
+  `select admin_adjust_credits('<org id>', <+/-credits>, '<reason>');` as
+  staff, which keeps the reason, the ledger line and the company's notice.
+  On a real database never insert into `credit_ledger` by hand (only test
+  setup does, as e2e's invite run).
 - The factory's Payments → Credits tab (`/payout?tab=credits`) reads the
   ledger through `creditHistory()`, with invites still waiting shown as
   Pending.
@@ -709,8 +763,15 @@ Roles & access): brand `rfqFlow` (Quote flow), `approve`, `releaseFunds`,
   `invited_by`, takes no permission the inviter lacks (no inviting your own
   second address with more), refuses team members, staff addresses and more
   than 20 a day per PERSON. `api/send-team-invite.js` inserts with the
-  caller's token, then emails (`teamInviteEmail`); Resend extends the
-  expiry, and the idempotency key carries it, so Resend never replays.
+  caller's token, then emails (`teamInviteEmail`).
+- **Resend claims the email before it is sent** (`20261127300000`, audit
+  TSC-11). `resend_invitation` sets `email_claimed_at` and writes a
+  server-only `org_invitation_sends` row under the invitation's row lock, so
+  resends pressed at once send one email. Ten minutes between emails, 3
+  resends per invitation, 20 resends a day per person, 10 invitation emails a
+  day per address (new invitations too, from every company). The email's key
+  is the claim; the server gives a claim back only when nothing could have
+  been sent (`release_invitation_email`).
 - **`org_members` is in the Realtime publication.** `AuthProvider` listens
   to the person's own rows: a permission change reaches open screens, and a
   removal shows "You no longer have access to …".

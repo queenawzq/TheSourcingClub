@@ -288,12 +288,18 @@ console.log("brands (Nov 13)");
   check(a.groups.map((g) => g.key).join() === "business_registration,company_information,brand_evidence", "brand groups: registration, company information, brand evidence");
   check(!JSON.stringify(a).includes("Contact domain") && !JSON.stringify(a).includes("Shares a legal name"), "no contact domain, no duplicate company signal");
   check(P.groupWeight(br) === 0 && P.scoreGroup(br) == null && P.tierFor(P.scoreGroup(br)) === "none" && !P.redCheck(a.groups) && br.verdict === "Not uploaded (optional for brands)", "an unregistered brand: registration shown, not counted, never red");
-  check(P.scoreOverall(a.groups) === Math.round(((Math.round(83 * 0.7 + 100 * 0.3)) * 50 + 100 * 30) / 80), `unregistered overall from company information 50 + evidence 30 (${P.scoreOverall(a.groups)})`);
+  check(P.scoreOverall(a.groups) === Math.round((83 * 50 + 100 * 30) / 80), `unregistered overall from company information 50 + evidence 30; the terms are shown, not counted (${P.scoreOverall(a.groups)})`);
   check(!a.facts.find((f) => f.key === "registration").ok && a.facts.find((f) => f.key === "registration").ok !== false && a.facts.find((f) => f.key === "terms").value === "Ava Brooks, Nov 11", "facts: registration missing is information, not a gap; terms signer and day");
   const b = of("registered");
   check(P.groupWeight(b.groups[0]) === 20 && P.scoreGroup(b.groups[0]) === 80 && b.groups[2].verdict === "Only 2 files uploaded", `a registered brand: registration counts 20 (${P.scoreOverall(b.groups)})`);
+  {
+    // Staff may approve without signed terms: unsigned terms never lower the status or read as an issue.
+    const unsigned = brandVerification({ checks: [["Business registration", "Missing", 0, ""], ["Company details", "Clear", 100, "Every profile field asked for is filled in."], ["Terms accepted", "Missing", 0, ""], ["Brand evidence", "Clear", 100, "4 files"]], timeZone: "UTC" });
+    const ci = unsigned.groups[1];
+    check(P.scoreGroup(ci) === 100 && ci.verdict === "Details complete" && ci.checks.find((x) => x.key === "terms").weight === 0 && ci.checks.find((x) => x.key === "terms").info === true && ci.checks.find((x) => x.key === "terms").score == null && unsigned.facts.find((f) => f.key === "terms").value === "Not signed" && !("ok" in unsigned.facts.find((f) => f.key === "terms")), `an unsigned brand with complete details: terms shown, not counted (${ci.verdict}, ${P.scoreGroup(ci)})`);
+  }
   const c = of("nothing");
-  check(P.standingFor(P.scoreOverall(c.groups), c.groups).word === "Issue identified" && c.groups[1].verdict === "Terms not signed" && c.facts.find((f) => f.key === "details").value === "Not filled in: Legal name, Website", `a brand with nothing is Issue identified (${c.groups[1].verdict})`);
+  check(P.standingFor(P.scoreOverall(c.groups), c.groups).word === "Issue identified" && c.groups[1].verdict === "Details missing: Legal name, Website" && c.facts.find((f) => f.key === "details").value === "Not filled in: Legal name, Website", `a brand with nothing is Issue identified (${c.groups[1].verdict})`);
   check(a.groups.every((g) => g.reasons === false && g.rerunnable === false), "brand rows have no reasons and no Run again");
   check(a.groups.find((g) => g.key === "company_information").evidencePane === false, "a brand's Company information has no file pane");
   const twice = [{ id: "1", kind: "product_image", file_name: "shirt.jpg", size_bytes: 2048, created_at: "2026-11-13T10:00:00Z" }, { id: "2", kind: "product_image", file_name: "shirt.jpg", size_bytes: 2048, created_at: "2026-11-13T10:01:00Z" }];

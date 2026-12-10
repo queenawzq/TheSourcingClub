@@ -18,6 +18,12 @@ insert into public.org_members(org_id,user_id,role) values
  ('b9900000-0000-0000-0000-000000000002','a9900000-0000-0000-0000-000000000002','owner'),
  ('b9900000-0000-0000-0000-000000000003','a9900000-0000-0000-0000-000000000003','owner');
 insert into public.brand_profiles(org_id) values('b9900000-0000-0000-0000-000000000001'),('b9900000-0000-0000-0000-000000000003');
+
+-- These brands act as signed-in people, so TSC has approved them (20261130400000).
+insert into public.brand_profiles (org_id, verification_status) values
+  ('b9900000-0000-0000-0000-000000000001', 'verified'),
+  ('b9900000-0000-0000-0000-000000000003', 'verified')
+on conflict (org_id) do update set verification_status = 'verified';
 insert into public.factory_profiles(org_id,country_code,moq,typical_lead_days,sample_lead_days,published_at) values('b9900000-0000-0000-0000-000000000002','PT',100,10,5,now());
 insert into public.factory_matching_facts(org_id,moq_per_colour,usual_order_min,usual_order_max) values('b9900000-0000-0000-0000-000000000002',50,200,500);
 insert into public.taxonomy_terms(id,kind,slug,label_en) values

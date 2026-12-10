@@ -414,6 +414,18 @@ assert.deepEqual(withdrawReach(null), { stripe: null, balance: null, estimated: 
   assert.equal(earningStatus(disputed), ON_HOLD);
   assert.equal(earningStatus(disputed, null, new Map([["d1", new Set(["pending"])]])), ON_HOLD);
   assert.equal(owedClearingNote(disputed, new Map([["d1", new Set(["pending"])]])), null, "no date for held money");
+  // Order dispute cases (20261201200000): only a case hold marks a payment held;
+  // a card chargeback's rows stay as on main.
+  const chargebackRows = { rows: [{ payment_id: "d1", figure: "pending", amount_cents: 500, held: true, held_reason: "disputed" }] };
+  assert.deepEqual([...figuresByPayment(chargebackRows).get("d1")], ["pending"], "a chargeback adds no case marker");
+  const caseRows = { rows: [{ payment_id: "k1", figure: "pending", amount_cents: 500, held: true, held_reason: "dispute" }] };
+  const caseHeld = pay("k1", 500, "confirmed", { ...APPROVED, funds_available_at: "2099-01-05T12:00:00Z" });
+  assert.equal(earningStatus(caseHeld, null, figuresByPayment(caseRows)), ON_HOLD, "money a case holds is On hold, never Available <day>");
+  assert.equal(owedClearingNote(caseHeld, figuresByPayment(caseRows)), null, "and no date");
+  const clearingChargeback = pay("d2", 500, "confirmed", { ...APPROVED, disputed_at: "2026-11-20T00:00:00Z" });
+  const clearing = new Map([["d2", 1900000000]]);
+  assert.equal(earningStatus(clearingChargeback, clearing, figuresByPayment({ rows: [{ payment_id: "d2", figure: "pending", amount_cents: 500, held: true, held_reason: "disputed" }] })),
+    earningStatus(clearingChargeback, clearing, new Map([["d2", new Set(["pending"])]])), "a clearing chargeback reads as it did on main");
   // M4: a step all withdrawn reads Paid, whichever road took it.
   const sentByStripe = pay("s1", 6500, "released", { ...APPROVED, stripe_transfer_id: "tr_1", released_note: "Withdrawn", payment_takes: [{ status: "sent" }] });
   assert.equal(earningStatus(sentByStripe), "Paid", "a step a Stripe withdrawal took and sent is paid");

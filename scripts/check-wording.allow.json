@@ -1,0 +1,28 @@
+{
+  "src/app/order/LiveOrderDetail.jsx": [
+    {
+      "text": "Dispute opened",
+      "why": "Decided change: the disputed step reads \"Dispute in progress\" (red, the step's dueStatus) while a case is open, and its normal words once resolved."
+    },
+    {
+      "text": "dispute",
+      "why": "The step's dispute is no longer read from a posted update of kind dispute: a case is open on the order (order_disputes), and that is what holds the step and what stops a second Dispute."
+    }
+  ],
+  "src/admin-prototype/main.jsx": [
+    {
+      "text": "admin-table",
+      "why": "Queena's own hunk (DataTable takes a className): the class is still there, joined to it."
+    },
+    {
+      "text": "rfqs-tabs admin-verification-tabs",
+      "why": "Queena's own hunk (AdminQueueTabs): the same classes, joined to its className."
+    }
+  ],
+  "src/prototype/main.jsx": [
+    {
+      "text": "JPG, PNG, or PDF, up to 10 files",
+      "why": "Decided change: the step Dispute hint says what dispute evidence accepts (the case's file types, 8 files)."
+    }
+  ]
+}

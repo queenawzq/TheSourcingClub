@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { reviewNoteHtml } from "../src/shared/review-note.mjs";
+import { splitDraftGreeting } from "../src/shared/review-email-templates.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outputDir = path.join(root, "email-templates");
@@ -141,7 +142,13 @@ function reviewDecisionEmail({
   const t = (needsInformation ? needsInformationCopy : declined ? declinedCopy : copy)[locale === "zh" ? "zh" : "en"];
   // The sentence's own full stop: Chinese ends in 。, English in "."
   const stop = locale === "zh" ? "。" : ".";
-  const safeNote = String(note ?? "").trim();
+  // Queena's drafts (review-email-templates.mjs) open with their own "Hi {name} team," and close with their own
+  // sign-off. For those three her greeting takes the layout's place, first under the title, and the note
+  // goes on from the line after it: hers arrives once, and opens the email.
+  const draft = declined ? { greeting: "", rest: String(note ?? "").trim() } : splitDraftGreeting(note);
+  const noteGreets = Boolean(draft.greeting);
+  const safeNote = draft.rest;
+  const greetingLine = noteGreets ? draft.greeting : t.greeting(recipientName);
   // The note is the card on a request or a decline, and a box of its own on an approval.
   const noteInCard = needsInformation || declined;
   const badge = BADGE[decision] ?? BADGE.approved;
@@ -192,7 +199,7 @@ function reviewDecisionEmail({
                 </tr></table>
                 <p style="margin:22px 0 10px;font-size:12px;line-height:16px;font-weight:700;color:#5A6B87;text-transform:uppercase;">${escapeHtml(t.eyebrow)}</p>
                 <h1 class="email-title" style="margin:0 0 14px;font-size:34px;line-height:39px;font-weight:800;color:#0B1020;">${escapeHtml(t.title)}</h1>
-                <p style="margin:0 0 8px;font-size:15px;line-height:23px;color:#0B1020;">${escapeHtml(t.greeting(recipientName))}</p>
+                <p style="margin:0 0 8px;font-size:15px;line-height:23px;color:#0B1020;">${escapeHtml(greetingLine)}</p>
                 ${t.intro ? `<p style="margin:0;font-size:15px;line-height:23px;color:#5A6B87;">${escapeHtml(t.intro(companyName))}</p>` : ""}
               </td></tr>
 ${declined && !safeNote ? "" : `              <tr><td class="email-pad" style="padding:0 40px 24px;">
@@ -230,7 +237,7 @@ ${declined && !safeNote ? "" : `              <tr><td class="email-pad" style="p
   const noteHeading = needsInformation ? t.cardEyebrow(companyName) : noteInCard ? t.cardTitle : t.noteTitle;
   const noteText = safeNote ? `${noteHeading}:\n${safeNote}` : "";
   const opening = [t.intro?.(companyName), noteText].filter(Boolean).join("\n\n");
-  const text = `${t.greeting(recipientName)}\n\n${opening}\n\n${t.nextTitle}\n${t.nextCopy}\n\n${t.cta}: ${loginUrl}\n\n${t.help} ${supportEmail}${stop}\nThe Sourcing Club · ${companyAddress}`;
+  const text = `${greetingLine}\n\n${opening}\n\n${t.nextTitle}\n${t.nextCopy}\n\n${t.cta}: ${loginUrl}\n\n${t.help} ${supportEmail}${stop}\nThe Sourcing Club · ${companyAddress}`;
   return { subject: t.subject, html, text };
 }
 

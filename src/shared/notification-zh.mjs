@@ -119,6 +119,33 @@ const evidence = (label) => String(label)
  * Titles, by kind. Each pattern is the English the database writes, anchored
  * at both ends; the function gets the captured values.
  */
+/** Order disputes (20261129300000): the case's fixed words, from Queena's design. */
+const DISPUTE_WORDS = {
+  "Quality or workmanship": "质量或做工",
+  "Delivery delay": "交货延迟",
+  "Items missing or incorrect": "货品缺失或有误",
+  "Payment or release issue": "付款或放款问题",
+  "Requirements or scope changed": "需求或范围变更",
+  "Communication breakdown": "沟通中断",
+  "Other": "其他",
+  "Rework or replacement": "返工或更换",
+  "Revised delivery date": "修改交货日期",
+  "Partial refund": "部分退款",
+  "Full refund": "全额退款",
+  "Payment release": "放款",
+  "Cancel order by agreement": "协商取消订单",
+  "Partial refund agreed": "已同意部分退款",
+  "Full refund agreed": "已同意全额退款",
+  "Release payment agreed": "已同意放款",
+  "No action required": "无需处理",
+};
+/** "Partial refund · $300.00" → "部分退款 · $300.00"; null when the outcome is not ours. */
+const disputeOutcomeZh = (line) => {
+  const match = /^(.+?)(?: · ((?:\$|[A-Z]{3} )[\d,]+\.\d\d))?$/.exec(String(line));
+  const word = match && DISPUTE_WORDS[match[1]];
+  return word ? `${word}${match[2] ? ` · ${match[2]}` : ""}` : null;
+};
+
 const TITLES = [
   ["team_member_joined", /^(.+) joined (.+)$/, (who, org) => `${who} 已加入 ${org}`],
   ["team_member_left", /^(.+) left (.+)$/, (who, org) => `${who} 已离开 ${org}`],
@@ -213,6 +240,20 @@ const TITLES = [
   ["call_cancelled", /^(.+) cancelled the call about (.+)$/, (who, about) => `${who} 取消了关于${inner(about)}的通话`],
   ["call_cancelled", /^(.+) ended the call about (.+)$/, (who, about) => `${who} 结束了关于${inner(about)}的通话`],
   ["call_started", /^(.+) started a call about (.+)$/, (who, about) => `${who} 发起了关于${inner(about)}的通话`],
+  // Order disputes (20261129300000)
+  ["dispute_opened", /^(.+) opened a dispute on (.+)$/, (who, order) => `${lead(who)}就${inner(order)}发起了争议`],
+  // 20261129300100's titles; the older ones below stay for notices already stored.
+  ["dispute_solution_proposed", /^(.+) proposed a solution on (.+)$/, (who, order) => `${lead(who)}就${inner(order)}提出了方案`],
+  ["dispute_solution_declined", /^(.+) declined the solution on (.+)$/, (who, order) => `${lead(who)}拒绝了${inner(order)}的方案`],
+  ["dispute_solution_accepted", /^(.+) accepted the solution on (.+)$/, (who, order) => `${lead(who)}接受了${inner(order)}的方案`],
+  ["dispute_resolution_recorded", /^Our team recorded a resolution on (.+)$/, (order) => `我们的团队已记录${inner(order)}的解决结果`],
+  ["dispute_solution_proposed", /^(.+) made an offer on (.+)$/, (who, order) => `${lead(who)}就${inner(order)}提出了方案`],
+  ["dispute_response", /^(.+) replied on (.+)$/, (who, order) => `${lead(who)}就${inner(order)}作出了回复`],
+  ["dispute_solution_declined", /^(.+) declined the offer on (.+)$/, (who, order) => `${lead(who)}拒绝了${inner(order)}的方案`],
+  ["dispute_response_requested", /^Our team asked for your response on (.+)$/, (order) => `我们的团队请你就${inner(order)}作出回复`],
+  ["dispute_solution_accepted", /^(.+) dispute: (.+)$/, (order, line) => (disputeOutcomeZh(line) ? `${order} 争议：${disputeOutcomeZh(line)}` : null)],
+  ["dispute_resolution_recorded", /^(.+) dispute: (.+)$/, (order, line) => (disputeOutcomeZh(line) ? `${order} 争议：${disputeOutcomeZh(line)}` : null)],
+  ["dispute_resolved", /^(.+) dispute resolved$/, (order) => `${order} 争议已解决`],
 ];
 
 /**
@@ -439,6 +480,11 @@ const SENTENCES = [
   [/^Brands see it when they choose who to invite, so add it from your dashboard\.$/, () => "品牌在选择邀请对象时会看到它，请在工作台中添加。"],
   [/^Brands see it when they choose who to invite, so update it from your dashboard\.$/, () => "品牌在选择邀请对象时会看到它，请在工作台中更新。"],  // Why a payout failed, and the rest of the payout words (PAYOUT_WORDS_ZH).
   [/^(.+)$/, (sentence) => (Object.hasOwn(PAYOUT_WORDS_ZH, sentence) ? PAYOUT_WORDS_ZH[sentence] : null)],
+  // Order disputes (20261129300000)
+  [/^(.+) · Respond by .+$/, (reason, ctx) => (DISPUTE_WORDS[reason] && ctx.day ? `${DISPUTE_WORDS[reason]} · 请于${ctx.day}前回复` : null)],
+  [/^Respond by .+$/, (ctx) => (ctx.day ? `请于${ctx.day}前回复` : null)],
+  [/^Awaiting completion$/, () => "等待完成"],
+  [/^(.+)$/, (line) => disputeOutcomeZh(line)],
 ];
 
 /**
@@ -597,7 +643,7 @@ export function zhNotificationBody(notification, ctx = {}) {
 }
 
 /** Kinds whose body is what a person wrote (or a call's title), not ours. */
-const TYPED_BODY_KINDS = /^(verification_(approved|declined|needs_information)|matching_evidence_[a-z_]+|cancellation_(proposed|declined)|order_cancelled|milestone_update|milestone_dispute|milestone_approved|message_rejected|payment_rejected|credits_adjusted|rfq_cancelled|call_[a-z]+|message)$/;
+const TYPED_BODY_KINDS = /^(verification_(approved|declined|needs_information)|matching_evidence_[a-z_]+|cancellation_(proposed|declined)|order_cancelled|milestone_update|milestone_dispute|dispute_solution_declined|dispute_response|milestone_approved|message_rejected|payment_rejected|credits_adjusted|rfq_cancelled|call_[a-z]+|message)$/;
 
 /** Every kind with a Chinese title; check:dates renders a sample of each. */
 export const ZH_TITLE_KINDS = [...new Set(TITLES.map(([kind]) => kind))];

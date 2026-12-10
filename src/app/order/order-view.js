@@ -124,7 +124,7 @@ export function orderFiles(rfqDocuments, updates, milestones) {
  * `paymentOnlySteps` (step titles): steps whose funding adds the money to the
  * factory's balance at once, never "held by TSC".
  */
-export function activityLines(rows, { order, viewerOrgId, now = Date.now(), limit = 5, chargedByStep = null, paymentOnlySteps = null }) {
+export function activityLines(rows, { order, viewerOrgId, now = Date.now(), limit = 5, chargedByStep = null, paymentOnlySteps = null, entries = [] }) {
   const names = {
     [order.brand_org_id]: order.brand?.name ?? "The brand",
     [order.factory_org_id]: order.factory?.name ?? "The factory",
@@ -166,15 +166,20 @@ export function activityLines(rows, { order, viewerOrgId, now = Date.now(), limi
     }
   };
 
-  return (rows ?? [])
+  const lines = (rows ?? [])
     .map((row) => {
       const text = sentence(row);
       if (!text) return null;
       // "Last message …" already says when; the rest get a short time stamp.
-      return row.kind === "message" ? text : `${text} · ${relativeTime(row.at, now)}`;
+      return { at: row.at, line: row.kind === "message" ? text : `${text} · ${relativeTime(row.at, now)}` };
     })
-    .filter(Boolean)
-    .slice(0, limit);
+    .filter(Boolean);
+  if (!entries.length) return lines.slice(0, limit).map((item) => item.line);
+  // `entries` ({ at, node }) are lines drawn by the page itself (a resolved
+  // dispute with its "View case"): always kept, placed by time among the rest.
+  return [...lines.slice(0, Math.max(0, limit - entries.length)), ...entries.map((entry) => ({ at: entry.at, line: entry.node }))]
+    .sort((a, b) => new Date(b.at) - new Date(a.at))
+    .map((item) => item.line);
 }
 
 /**

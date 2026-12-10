@@ -1,4 +1,4 @@
--- Approve waits for the signed terms (20261124310000). Fixtures prefixed
+-- The signed-terms read (20261124310000). Approve no longer waits for it (20261129100000). Fixtures prefixed
 -- pgtap2431-; every count filters on its own ids.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -40,8 +40,8 @@ reset role;
 set local request.jwt.claims = '{"sub":"c2431000-0000-0000-0000-000000000001","role":"authenticated"}';
 set local role authenticated;
 select is(public.admin_terms_signed('d2431000-0000-0000-0000-0000000000f1'), false, 'staff read: not signed');
-select throws_ok($$select public.admin_review_decision('d2431000-0000-0000-0000-0000000000f1', 'approved')$$, '22023',
-  'the company has not signed the current terms: it signs them at the end of onboarding', 'Approve is refused without terms');
+select lives_ok($$select public.admin_review_decision('d2431000-0000-0000-0000-0000000000f1', 'approved')$$,
+  'Approve goes through without signed terms (20261129100000)');
 select lives_ok($$select public.admin_review_decision('d2431000-0000-0000-0000-0000000000f1', 'needs_information', 'Please sign the terms')$$,
   'other decisions are not held up');
 reset role;
@@ -53,8 +53,8 @@ insert into public.terms_acceptances (org_id, terms_version, signature, accepted
 select 'd2431000-0000-0000-0000-0000000000b1', 'terms_factory v1', 'P2431 Brand', 'c2431000-0000-0000-0000-000000000003', d.id
   from public.legal_documents d where d.kind = 'terms_factory' order by d.version desc limit 1;
 set local role authenticated;
-select throws_ok($$select public.admin_review_decision('d2431000-0000-0000-0000-0000000000b1', 'approved')$$, '22023', null,
-  'a brand needs the brand terms');
+select lives_ok($$select public.admin_review_decision('d2431000-0000-0000-0000-0000000000b1', 'approved')$$,
+  'and so does a brand with the wrong terms');
 reset role;
 
 -- Signed: allowed -----------------------------------------------------------------
@@ -88,8 +88,8 @@ values ('terms_factory', 99, 'P2431 summary', 'P2431 full text');
 insert into public.legal_documents (kind, version, onboarding_en, full_en)
 values ('terms_trading', 99, 'P2431 summary', 'P2431 full text');
 select is(public.org_signed_current_terms('d2431000-0000-0000-0000-0000000000f2'), false, 'after a new version the old signature no longer counts');
-select throws_ok($$insert into public.org_reviews (org_id, state) values ('d2431000-0000-0000-0000-0000000000f2', 'approved')$$, '22023', null,
-  'and approval is refused again, on any write');
+select lives_ok($$insert into public.org_reviews (org_id, state) values ('d2431000-0000-0000-0000-0000000000f2', 'approved')$$,
+  'and approval is no longer held up by it');
 select lives_ok($$update public.org_reviews set note = 'kept' where org_id = 'd2431000-0000-0000-0000-0000000000f1'$$,
   'a company already approved is not held up by a later version');
 

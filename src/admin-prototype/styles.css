@@ -216,6 +216,14 @@
   grid-template-columns: 44px minmax(0, 1fr) 160px;
 }
 
+/* A row with no tags gives its name the tag column's room. */
+.admin-verification-row > .admin-entity-identity:not(:has(.admin-factory-tags .tag)) {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+.admin-verification-row > .admin-entity-identity:not(:has(.admin-factory-tags .tag)) > .admin-factory-tags {
+  display: none;
+}
+
 .admin-entity-identity > .admin-factory-tags {
   display: flex;
   flex-wrap: wrap;
@@ -236,7 +244,8 @@
   justify-content: flex-start;
 }
 
-@media (max-width: 760px) {
+/* Up to 900px the row is too narrow for a 160px tag column: the tags sit under the name. */
+@media (max-width: 900px) {
   .admin-verification-row > .admin-entity-identity {
     grid-template-columns: 44px minmax(0, 1fr);
   }

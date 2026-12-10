@@ -6,6 +6,7 @@
  * module only finds the queue and calls it.
  */
 import { countedQueue } from "../../shared/payments-board-sections.mjs";
+import { orgTypeRefusal } from "../../shared/org-type-words.mjs";
 import { signupFinished } from "../../shared/signup-finished.mjs";
 import { supabase, unwrap } from "../supabase.js";
 import { readByIds, readEveryPage } from "../read-pages.js";
@@ -109,7 +110,8 @@ function queueOrder(a, b) {
 }
 
 /**
- * Every company waiting on, or already carrying, a decision.
+ * Every company waiting on, or already carrying, a decision, and every company
+ * that sent its registration without finishing signup (`signupFinished` false).
  *
  * `verificationChecks` and `verificationScore` arrive on the row rather than
  * from a second call. The designed screen loads this queue once and hands the
@@ -125,7 +127,7 @@ export async function verificationQueue() {
   // A page at a time by org_id, then back in the queue's own order: see
   // queueOrder below.
   const rows = (await readEveryPage(
-    () => supabase.rpc("admin_verification_queue").order("org_id"),
+    () => supabase.rpc("admin_verification_queue_all").order("org_id"),
     "load the verification queue",
     "org_id",
   )).sort(queueOrder);
@@ -183,6 +185,9 @@ export async function verificationQueue() {
     makes: [...(makesByOrg.get(row.org_id) ?? categoriesByOrg.get(row.org_id) ?? [])].sort(),
     capabilityGroups: Object.entries(capabilitiesByOrg.get(row.org_id) ?? {}).map(([kind, labels]) => ({ kind, items: [...labels].sort() })),
     decidedAt: row.decided_at,
+    // False for a company that sent its registration but has not finished
+    // signup (signed the terms): its own queue tab, never Active.
+    signupFinished: row.signup_finished !== false,
   }));
 }
 
@@ -253,7 +258,7 @@ const NOTIFIES_COMPANY = new Set(["approved", "needs_information", "declined"]);
  * email: a company that never opens the app would otherwise never learn its
  * review moved, which defeats the one decision that asks them to act.
  */
-export async function decideReview(orgId, decision, note = null, risk = null, tier = null) {
+export async function decideReview(orgId, decision, note = null, risk = null, tier = null, expectedType = null) {
   const review = unwrap(
     await supabase.rpc("admin_review_decision_with_tier", {
       target_org: orgId,
@@ -261,6 +266,7 @@ export async function decideReview(orgId, decision, note = null, risk = null, ti
       note,
       risk,
       tier,
+      expected_type: expectedType,
     }),
     `record the ${decision.replace(/_/g, " ")} decision`,
   );
@@ -295,6 +301,16 @@ async function sendReviewEmails(orgId, { decision = null, resend = false } = {})
   }
 }
 
+/** Staff: switch a company between brand and factory, before approval. */
+export { orgTypeRefusal };
+
+export async function setOrgType(orgId, type) {
+  const result = await supabase.rpc("admin_set_org_type", { target_org: orgId, new_type: type });
+  const words = result.error ? orgTypeRefusal(result.error.message) : null;
+  if (words) throw new Error(words);
+  return unwrap(result, "change the type");
+}
+
 /** "Resend email" on the review page: the current decision's failed or unsent emails. */
 export function resendReviewEmails(orgId) {
   return sendReviewEmails(orgId, { resend: true });
@@ -317,7 +333,7 @@ export async function reviewEmailStatus(orgId) {
  * that records or sends anything. Without the model the note is built from
  * the incomplete checks, and `notice` says so and why.
  */
-export async function suggestReviewRequest({ orgId, companyName, entityType, gaps }) {
+export async function suggestReviewRequest({ orgId, companyName, entityType, gaps, reader = null }) {
   try {
     const { data: { session } } = await supabase.auth.getSession();
     const response = await fetch("/api/suggest-review-request", {
@@ -326,7 +342,7 @@ export async function suggestReviewRequest({ orgId, companyName, entityType, gap
         "Content-Type": "application/json",
         Authorization: `Bearer ${session?.access_token ?? ""}`,
       },
-      body: JSON.stringify({ orgId, companyName, entityType, gaps }),
+      body: JSON.stringify({ orgId, companyName, entityType, gaps, reader }),
     });
     const result = await response.json();
     return {
@@ -645,7 +661,16 @@ export async function reviewAssist(action, orgId, { topics = [], hint = "" } = {
   });
 }
 
-/** The last suggestions staff were shown for this company, if any. */
+/** Starts the automatic review of the company's latest submission: { state: 'done' | 'busy' | 'failed' | 'capped' }. Never throws. */
+export async function autoReview(orgId) {
+  try {
+    return await staffRoute("/api/admin-review-assist", { body: { action: "auto", orgId }, failure: "the suggestions could not be loaded" });
+  } catch {
+    return { state: "failed" };
+  }
+}
+
+/** The stored suggestions for this company's latest submission, and where its run stands: { check, run }. */
 export async function latestReviewAssists(orgId) {
   return unwrap(
     await supabase.rpc("admin_review_assists", { target_org: orgId }),
@@ -672,31 +697,6 @@ export async function purgeTestData(orgIds, userIds) {
     body: { orgIds, userIds },
     failure: "the test data could not be deleted",
   });
-}
-
-/** A factory's credit balance and its latest ledger lines, for the review page. */
-export async function companyCredits(orgId, limit = 5) {
-  const [balance, lines] = await Promise.all([
-    unwrap(await supabase.rpc("credit_balance", { org: orgId }), "load the credit balance"),
-    unwrap(
-      await supabase
-        .from("credit_ledger")
-        .select("id, delta, reason, note, created_at")
-        .eq("org_id", orgId)
-        .order("created_at", { ascending: false })
-        .limit(limit),
-      "load the credit history",
-    ),
-  ]);
-  return { balance: Number(balance) || 0, lines: lines ?? [] };
-}
-
-/** Add (positive) or remove (negative) credits, with a reason the company sees. */
-export async function adjustCredits(orgId, amount, reason) {
-  return unwrap(
-    await supabase.rpc("admin_adjust_credits", { target_org: orgId, amount, reason }),
-    "adjust the credits",
-  );
 }
 
 /**

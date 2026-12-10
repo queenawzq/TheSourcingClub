@@ -71,28 +71,94 @@ check("bell text: dashes become bullets", reviewNoteText("Welcome.\n\n- Add phot
 check("bell text: numbered stays numbered", reviewNoteText("1. One\n2. Two") === "1. One\n2. Two");
 check("bell text: a sentence is unchanged", reviewNoteText("Order 30 - 40 units.") === "Order 30 - 40 units.");
 check("bell text: empty is empty", reviewNoteText(null) === "");
-const { suggestedApprovalMessage, readsChinese } = await import("../src/shared/approval-message.mjs");
-const hasChinese = (text) => /[\u4e00-\u9fff]/.test(text);
+const { needMoreInformationDraft, factoryApprovedDraft, brandApprovedDraft } = await import("../src/shared/review-email-templates.mjs");
+const { suggestedApprovalMessage, readsChinese, draftLanguage } = await import("../src/shared/approval-message.mjs");
 for (const [reader, expected] of [
   [{ countryCode: "CN" }, true], [{ countryCode: "hk" }, true], [{ countryCode: "TW" }, true], [{ countryCode: "MO" }, true],
   [{ countryCode: "TR" }, false], [{ countryCode: "PT", locales: ["en"] }, false], [{}, false],
   [{ countryCode: "GB", locales: ["en", "zh"] }, true], [{ countryCode: null, locales: ["zh-CN"] }, true],
 ]) check(`reads Chinese: ${JSON.stringify(reader)}`, readsChinese(reader) === expected);
+const hasChinese = (text) => /[\u4e00-\u9fff]/.test(text);
+// The items are the checks' own English; the rest of a draft is one language.
+const proseOf = (text) => text.split("\n").filter((line) => !line.startsWith("- ")).join("\n");
+const hasLatinProse = (text) => /[A-Za-z]{4,}/.test(proseOf(text).replace(/The Sourcing Club/g, "").replace(/Acme/g, ""));
+// One language when every member (no choice is English) and the company agree; else English, then Chinese.
+for (const [reader, expected] of [
+  [{ countryCode: "CN", locales: ["zh"] }, "zh"], [{ countryCode: "CN", locales: ["zh-CN", "zh"] }, "zh"],
+  [{ countryCode: "TR", locales: ["en", null] }, "en"], [{ countryCode: "US", locales: [] }, "en"],
+  [{ countryCode: "HK", locales: ["en"] }, "both"], [{ countryCode: "CN", locales: [null] }, "both"],
+  [{ countryCode: "GB", locales: ["en", "zh"] }, "both"], [{ countryCode: "GB", locales: ["zh-CN"] }, "both"],
+]) check(`draft language ${JSON.stringify(reader)}: ${expected}`, draftLanguage(reader) === expected, draftLanguage(reader));
 for (const type of ["Brand", "Factory", "Trading company"]) {
-  for (const reader of [{ countryCode: "CN" }, { countryCode: "TR" }]) {
-    const message = suggestedApprovalMessage(type, reader);
-    const label = `${type} (${reader.countryCode})`;
+  for (const reader of [{ countryCode: "CN", locales: ["zh"] }, { countryCode: "TR", locales: ["en"] }, { countryCode: "HK", locales: ["en"] }]) {
+    const message = suggestedApprovalMessage(type, { companyName: "Acme", ...reader });
+    const language = draftLanguage(reader);
+    const label = `${type} (${reader.countryCode}/${reader.locales})`;
+    const of = (lang) => (type === "Brand" ? brandApprovedDraft("Acme", lang) : factoryApprovedDraft("Acme", lang));
+    const draft = language === "both" ? `${of("en")}\n\n${of("zh")}` : of(language);
     check(`${label}'s suggested message has no "TSC"`, !/\bTSC\b/.test(message));
-    check(`${label}'s suggested message has Chinese only for a vendor in China`, hasChinese(message) === (type !== "Brand" && reader.countryCode === "CN"));
+    check(`${label}'s message is Queena's template, ${language}`, message === draft
+      && (language === "zh" ? !hasLatinProse(message) && hasChinese(message) : language === "en" ? !hasChinese(message) : message.startsWith("Hi Acme team,") && hasChinese(message)));
+  }
+}
+check("an empty company name greets \"Hi there,\" / \"你好，\"", suggestedApprovalMessage("Brand", { companyName: " ", countryCode: "US" }).startsWith("Hi there,\n")
+  && suggestedApprovalMessage("Brand", { companyName: "", countryCode: "CN", locales: ["zh"] }).startsWith("你好，\n")
+  && !/your team|your 团队/.test(needMoreInformationDraft("", ["x"], "en") + needMoreInformationDraft("", ["x"], "zh")));
+for (const language of ["en", "zh"]) {
+  const request = needMoreInformationDraft("Acme", ["Upload your licence (Verification)."], language);
+  check(`the request draft (${language}) is one language, the list kept`, language === "zh" ? hasChinese(request) && !hasLatinProse(request) : !hasChinese(request));
+  for (const [label, build, note] of [
+    ["Need more information", needsInformationEmail, request],
+    ["factory approved", accountApprovedEmail, factoryApprovedDraft("Acme", language)],
+    ["brand approved", accountApprovedEmail, brandApprovedDraft("Acme", language)],
+  ]) {
     for (const locale of ["en", "zh"]) {
-      const email = accountApprovedEmail({ ...options, locale, note: message });
-      const first = message.split("\n\n")[0];
-      check(`${label}'s message is in the ${locale} approval email`, email.html.includes(first.replaceAll("'", "&#039;")) && email.text.includes(first));
+      const email = build({ ...options, locale, note });
+      check(`${label} (${language} draft, ${locale} layout): the draft's own words arrive once`, email.text.split(note.split("\n")[0]).length === 2);
     }
   }
 }
+// Exactly one greeting in each of the three emails whose note is Queena's text (hers; the layout adds none).
+const count = (text, part) => text.split(part).length - 1;
+for (const language of ["en", "zh"]) {
+  const own = language === "zh" ? "Acme团队你好，" : "Hi Acme team,";
+  for (const [label, build, note] of [
+    ["Need more information", needsInformationEmail, needMoreInformationDraft("Acme", ["Upload your licence (Verification)."], language)],
+    ["factory approved", accountApprovedEmail, factoryApprovedDraft("Acme", language)],
+    ["brand approved", accountApprovedEmail, brandApprovedDraft("Acme", language)],
+  ]) {
+    for (const locale of ["en", "zh"]) {
+      const email = build({ ...options, locale, recipientName: "Pat", note });
+      const layoutOwn = (text) => count(text, "Hi Pat,") + count(text, "Pat 你好，");
+      check(`${label} (${language} draft, ${locale} layout): exactly one greeting, the draft's own`,
+        count(email.text, own) === 1 && count(email.html, own.replace("'", "&#039;")) === 1 && layoutOwn(email.text) === 0 && layoutOwn(email.html) === 0, email.text.slice(0, 120));
+      // It opens the email: the first line of the text, and right under the title in the page, before the intro and the note.
+      const body = email.html.slice(email.html.indexOf("</h1>"));
+      const next = note.split("\n\n")[1].split("\n")[0];
+      check(`${label} (${language} draft, ${locale} layout): the greeting opens the email`,
+        email.text.startsWith(`${own}\n\n`) && body.indexOf(own) > 0 && body.indexOf(own) < body.indexOf(next.replace("'", "&#039;")) && body.indexOf(own) < body.indexOf("<table"), email.text.slice(0, 80));
+    }
+  }
+}
+// In the app (bell, onboarding request, finish card) a draft reads without its letter's greeting and sign-off.
+{
+  const { noteOnScreen } = await import("../src/shared/review-email-templates.mjs");
+  for (const language of ["en", "zh"]) {
+    for (const draft of [needMoreInformationDraft("Acme", ["Upload your licence (Verification)."], language), factoryApprovedDraft("Acme", language), brandApprovedDraft("", language)]) {
+      const shown = noteOnScreen(draft);
+      check(`on screen (${language}): no greeting, no sign-off, the rest kept`, !/Hi (Acme team|there),|团队你好，|^你好，|Best regards|祝好/m.test(shown) && shown.length > 40 && draft.includes(shown.split("\n\n")[0]), shown.slice(0, 80));
+    }
+  }
+  check("on screen: a note staff typed is untouched", noteOnScreen("Hi Acme team, please send the licence.\n\n- Licence") === "Hi Acme team, please send the licence.\n\n- Licence");
+  for (const [file, use] of [["src/app/home/use-activity.jsx", "noteOnScreen(notificationBody("], ["src/app/onboarding/ReviewRequestPanel.jsx", "noteOnScreen(note)"], ["src/app/onboarding/review-completion.js", "noteOnScreen(note)"]]) {
+    check(`${file} shows the note without the letter's greeting and sign-off`, readFileSync(new URL(`../${file}`, import.meta.url), "utf8").includes(use));
+  }
+}
+// A note staff edited down to no greeting keeps the layout's own.
+check("an edited note with no greeting keeps the layout's greeting", accountApprovedEmail({ ...options, recipientName: "Pat", note: "Welcome aboard." }).html.includes("Hi Pat,"));
+check("a decline keeps the layout's greeting", declinedEmail({ ...options, recipientName: "Pat", note: "Hi Acme team, we could not." }).html.includes("Hi Pat,"));
 check("the brand's message works in the bell too (no \"this email\")", !/this email/i.test(suggestedApprovalMessage("Brand")));
-check("Test emails sends the factory's suggested message, with Chinese in the 中文 sample", /"review-approved-message"[\s\S]{0,400}suggestedApprovalMessage\("Factory", \{ countryCode: locale === "zh" \? "CN" : null \}\)/.test(readFileSync(new URL("../api/send-test-email.js", import.meta.url), "utf8")));
+check("Test emails sends the factory's suggested message", /"review-approved-message"[\s\S]{0,400}suggestedApprovalMessage\("Factory"/.test(readFileSync(new URL("../api/send-test-email.js", import.meta.url), "utf8")));
 
 // Test emails: its sample is parsed from the file, so importing it needs no keys.
 const testEmails = readFileSync(new URL("../api/send-test-email.js", import.meta.url), "utf8");
@@ -105,11 +171,10 @@ check("Test emails sends the sample for a request", /needs_information", locale,
 
 const suggest = await import("../api/suggest-review-request.js");
 const ITEMS = ["Upload your licence (Verification)."];
-const answer = await suggest.shapeSuggestion("Hello,\n\nNearly there.\n\n1. A list it was told not to write\n\nWe look forward to it.\n\nWarm regards,\nThe Sourcing Club", ITEMS);
-check("the list is ours; the greeting, its list and the sign-off go", answer === "Nearly there.\n\n- Upload your licence (Verification).\n\nWe look forward to it.", answer);
-check("a missing summary and close are filled", (await suggest.shapeSuggestion("- Licence", ITEMS)) === "We need a few more details to finish reviewing your profile.\n\n- Upload your licence (Verification).\n\nWe look forward to receiving these.");
-const summaryKept = await suggest.shapeSuggestion("Hi team, your licence could not be read.\n\nThanks for this.", ITEMS);
-check("a summary that starts with Hi stays", summaryKept.startsWith("Hi team, your licence could not be read."), summaryKept);
+const draft = needMoreInformationDraft("Acme", ITEMS);
+check("the request draft is Queena's template, with the name and the list", draft.startsWith("Hi Acme team,\n\nWe're excited to share that The Sourcing Club is ready to launch!") && draft.includes("make these updates in your profile:\n\n- Upload your licence (Verification).\n\nOnce you've saved the required updates") && draft.endsWith("Best regards,\nThe Sourcing Club Admin Team"), draft);
+check("the factory approved draft is her template", factoryApprovedDraft("Acme").includes("Your factory profile has been approved, and you can now access your dashboard.") && factoryApprovedDraft("Acme").startsWith("Hi Acme team,"));
+check("the brand approved draft is her template", brandApprovedDraft("Acme").includes("Your brand profile has been approved!") && brandApprovedDraft("Acme").startsWith("Hi Acme team,"));
 
 // F15: a company under review sees only its onboarding steps, so nothing else may be asked.
 const asked = (label, result, detail, type = "Factory") => suggest.requestItem({ label, result, detail }, type);
@@ -125,6 +190,15 @@ for (const [why, item] of [
 check("a missing website is asked for", /website.*Factory details/.test(asked("Contact domain", "Missing", "No website was given, so member addresses cannot be compared against one.")));
 check("a brand is sent to its own sections", /Trust/.test(asked("Business registration", "Missing", "", "Brand")));
 check("a trading company has no walkthrough section", !/walkthrough/i.test(asked("Production evidence", "Missing", "0 files", "Trading company")));
+// The AI truth test (Dec 1): a missing licence is asked for, never put under "Not asked".
+{
+  const licence = suggest.requestItems([{ label: "Licence", result: "No licence uploaded", detail: "Business registration" }], "Factory", "zh");
+  check("a missing licence is asked for, in the draft's language", licence.items.length === 1 && /商业登记证书/.test(licence.items[0]) && !licence.notAsked.includes("Licence"), licence);
+  const en = suggest.requestItem({ label: "Licence", result: "No licence uploaded", detail: "Business registration" }, "Factory");
+  check("and in English", /Upload a clear scan or photo of your original business registration certificate/.test(en ?? ""), en);
+  const screen = readFileSync(new URL("../src/admin-prototype/main.jsx", import.meta.url), "utf8");
+  check("a vendor's blank profile fields reach the draft", /label === "Company details" && !\["Verified", "Clear"\]\.includes\(result\)/.test(screen));
+}
 check("missing fields are named", /Fill in your website, MOQ/.test(asked("Company details", "Review", "Not filled in: website, MOQ.")));
 check("one missing field reads as one", asked("Company details", "Review", "Not filled in: website.") === 'Fill in your website: your profile marks it "Not added yet".', asked("Company details", "Review", "Not filled in: website."));
 check("several missing fields read as several", /marks each one/.test(asked("Company details", "Review", "Not filled in: MOQ, website. Onboarding was never submitted.")));
@@ -167,7 +241,7 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
   ];
   const brand = suggest.requestItems(brandRequestGaps(willow), "Brand");
   check("a brand is asked to fill in its missing details", brand.items.some((item) => /Fill in your business email, website, year founded/.test(item)), brand.items);
-  check("a brand is asked to sign the terms", brand.items.some((item) => /Sign the terms/.test(item)), brand.items);
+  check("a brand is no longer asked to sign the terms", !brand.items.some((item) => /terms/i.test(item)) && !brand.notAsked.includes("Terms accepted"), brand);
   check("a brand is asked for images of its products", brand.items.some((item) => /images or a video showing your own products/.test(item)), brand.items);
   check("a brand is never asked for its optional registration", !brand.items.some((item) => /registration/i.test(item)) && !brand.notAsked.length, brand);
   const done = suggest.requestItems(brandRequestGaps([["Business registration", "Missing", 0, ""], ["Company details", "Clear", 100, "Every profile field asked for is filled in."], ["Terms accepted", "Clear", 100, "Signed"], ["Brand evidence", "Clear", 100, "4 files"]]), "Brand");
@@ -175,12 +249,26 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
   const rejected = suggest.requestItems(brandRequestGaps([["Business registration", "Rejected", 0, "The most recent registration was rejected."]]), "Brand");
   check("a rejected registration is still asked for again", /new business registration certificate.*Trust/.test(rejected.items[0] ?? ""), rejected.items);
   check("the score card's optional registration row asks nothing", asked("Registration document", "Not uploaded (optional for brands)", "Business registration", "Brand") === null);
-  const note = suggest.fromChecks(brand.items, "AI suggestions aren't set up on this site.");
-  check("without an OpenRouter key the note lists the brand's asks and says why", /- Fill in your/.test(note.message) && /- Sign the terms/.test(note.message) && !/registration/i.test(note.message) && /built from the checks/.test(note.notice), note);
+  const note = needMoreInformationDraft("Willow", brand.items);
+  check("the brand's draft lists its asks in Queena's template", /- Fill in your/.test(note) && !/Sign the terms/.test(note) && !/registration/i.test(note.split("profile:")[1] ?? ""), note);
 }
 
-const invented = await suggest.shapeSuggestion("We also need a team member email address on the acme.com domain.\n\nWe look forward to it.", ITEMS);
-check("a sentence asking for what the company cannot do goes", !/team member/.test(invented), invented);
+// A Chinese draft is Chinese all through: its items too (the profile's own field names stay as they are).
+{
+  const gapsZh = [
+    { label: "Business registration", result: "Missing", detail: "" },
+    { label: "Company details", result: "Review", detail: "Not filled in: website, MOQ." },
+    { label: "Certification evidence", result: "Review", detail: "2 claimed, 0 with a document" },
+    { label: "Production evidence", result: "Missing", detail: "" },
+  ];
+  for (const type of ["Factory", "Brand", "Trading company"]) {
+    const zh = suggest.requestItems(gapsZh, type, "zh").items;
+    const en = suggest.requestItems(gapsZh, type, "en").items;
+    check(`${type}: every item has a Chinese version, and no English words`, zh.length === en.length && zh.length > 0 && zh.every((item) => /[\u4e00-\u9fff]/.test(item) && !/[A-Za-z]{3,}/.test(item)), zh);
+    const draft = needMoreInformationDraft("Acme", zh, "zh");
+    check(`${type}: the Chinese request draft has no English prose`, !/[A-Za-z]{4,}/.test(draft.replace(/The Sourcing Club/g, "").replace(/Acme/g, "")), draft);
+  }
+}
 
 if (failures) {
   console.error(`\ncheck:review-email: ${failures} failed`);

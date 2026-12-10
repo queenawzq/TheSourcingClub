@@ -17,6 +17,7 @@ import {
 } from "../../lib/domain/notifications.js";
 import { supabase } from "../../lib/supabase.js";
 import { reviewNoteText } from "../../shared/review-note.mjs";
+import { noteOnScreen } from "../../shared/review-email-templates.mjs";
 import { useRouter } from "../../lib/router.jsx";
 import "../notifications.css";
 
@@ -35,7 +36,7 @@ function toActivityItem(notification, locale = "en") {
     title: notificationTitle(notification, { locale }),
     meta: !WORDS_MATTER.test(notification.kind) ? ""
       // A staff note on a review decision, with its "- " lines as bullets, like its email.
-      : String(notification.kind ?? "").startsWith("verification_") ? reviewNoteText(notificationBody(notification, { locale }))
+      : String(notification.kind ?? "").startsWith("verification_") ? reviewNoteText(noteOnScreen(notificationBody(notification, { locale })))
         : notificationBody(notification, { locale }),
     time: timeAgo(notification.created_at, locale),
     unread: !notification.read_at,

@@ -94,6 +94,7 @@ const factory = await demoUser(LOGINS.factory);
 const secondFactory = await demoUser(LOGINS.secondFactory);
 const pendingBrand = await demoUser(LOGINS.pendingBrand);
 const unsignedBrand = await demoUser(LOGINS.unsignedBrand);
+const unsignedFactory = await demoUser(LOGINS.unsignedFactory);
 const newFactory = await demoUser(LOGINS.newFactory);
 const returnedFactory = await demoUser(LOGINS.returnedFactory);
 const turkeyFactory = await demoUser(LOGINS.turkeyFactory);
@@ -124,7 +125,7 @@ const COUNTRY_CASES = {
   verifyHk: { name: "Kowloon Bay Garments", email: "demo-verify-hk@example.com" },
 };
 for (const [key, login] of Object.entries(COUNTRY_CASES)) callUsers[key] = await demoUser(login);
-const demoUsers = { ...callUsers, switcher, brand, brandMember, factory, factoryMember, secondFactory, pendingBrand, unsignedBrand, newFactory, returnedFactory, turkeyFactory, newBrand, secondBrand, tradingCompany, otherDomainFactory, chinaNewFactory, zhFactory, admin: adminUser };
+const demoUsers = { ...callUsers, switcher, brand, brandMember, factory, factoryMember, secondFactory, pendingBrand, unsignedBrand, unsignedFactory, newFactory, returnedFactory, turkeyFactory, newBrand, secondBrand, tradingCompany, otherDomainFactory, chinaNewFactory, zhFactory, admin: adminUser };
 // Every login in the shared list gets a sign-in button on the test sites, so
 // one with no setup here would be a button that fails.
 const unseeded = Object.keys(LOGINS).filter((key) => !demoUsers[key]);
@@ -463,6 +464,24 @@ must(await admin.from("brand_profiles").upsert({
   onboarding_completed_at: new Date().toISOString(),
   verification_status: "pending",
 }), "unsigned brand profile");
+
+// A factory that finished signup and never signed, waiting for review. Staff may approve it;
+// approving also finishes nothing here (it already finished). The signing pass leaves it out.
+const unsignedFactoryOrg = must(await unsignedFactory.client.rpc("create_org", { org_name: LOGINS.unsignedFactory.name, org_kind: "factory" }), "create unsigned factory org");
+must(await admin.from("factory_profiles").upsert({
+  org_id: unsignedFactoryOrg.id,
+  legal_name: "Calder Valley Mills Ltd",
+  country_code: "GB",
+  location: "Huddersfield, UK",
+  founded_year: 2009,
+  employee_count: 40,
+  moq: 200,
+  typical_lead_days: 35,
+  intro: "Woven shirting and outerwear fabrics, cut and sewn in West Yorkshire.",
+  onboarding_completed_at: new Date().toISOString(),
+  verification_status: "pending",
+  published_at: new Date().toISOString(),
+}), "unsigned factory profile");
 
 // A factory waiting for a decision, for the same finish-card check.
 const newFactoryOrg = must(await newFactory.client.rpc("create_org", { org_name: LOGINS.newFactory.name, org_kind: "factory" }), "create new factory org");
@@ -1583,6 +1602,56 @@ const twill = await runningOrder({ title: twillTitle, brief: "140 cotton twill o
 // A real test charge, because Demo Factory is the one Stripe pays: approving this
 // must pay it out, and a payment with no charge can't be.
 await fundedByStripe(await dueNow(twill, twillTitle), CARD);
+// 2b. An open dispute (20261129300000): Demo Brand opened a case on the
+//    funded fit sample, so the step reads On hold and its money is held,
+//    and Demo Factory has a case to answer. Opened through the brand's own
+//    function, as the order menu does. Funded with no Stripe charge: nothing
+//    is paid out while the case is open.
+{
+  const title = "Linen poplin shirt, AW27";
+  const order = await runningOrder({ title, brief: "120 linen poplin shirts, boxy fit.", quantity: 120, unitPrice: 2700 });
+  await funded(await dueNow(order, title), CARD);
+  const step = must(await admin.from("order_milestones").select("id")
+    .eq("order_id", order.id).eq("state", "active").order("sort").limit(1).single(), `open step: ${title}`);
+  must(await factory.client.rpc("post_milestone_update", {
+    target_milestone: step.id, body: "Fit sample is sewn and photographed.", document_ids: [],
+  }), `factory update: ${title}`);
+  must(await brand.client.rpc("open_order_dispute", {
+    target_order: order.id, acting_org: brandOrg.id, target_milestone: step.id,
+    reason: "Quality or workmanship",
+    details: "The collar stitching on the fit sample is uneven and the buttons differ from the approved trims.",
+    desired: "Rework or replacement", amount_cents: null, document_ids: [],
+  }), `open a dispute: ${title}`);
+}
+// 2c. A resolved dispute: Demo Brand opened a case on the delivery date,
+//    Demo Factory answered, and staff recorded a revised date and confirmed
+//    it was done, so both order pages list "Dispute resolved" under Order
+//    activity, with no case notice above the money strip.
+{
+  const title = "Washed chambray overshirt, AW27";
+  const order = await runningOrder({ title, brief: "150 washed chambray overshirts, garment-dyed.", quantity: 150, unitPrice: 2400 });
+  await funded(await dueNow(order, title), CARD);
+  const step = must(await admin.from("order_milestones").select("id")
+    .eq("order_id", order.id).eq("state", "active").order("sort").limit(1).single(), `open step: ${title}`);
+  const opened = must(await brand.client.rpc("open_order_dispute", {
+    target_order: order.id, acting_org: brandOrg.id, target_milestone: step.id,
+    reason: "Delivery delay",
+    details: "The fit sample is two weeks past the agreed date and we have had no new date.",
+    desired: "Revised delivery date", amount_cents: null, document_ids: [],
+  }), `open a dispute: ${title}`);
+  must(await factory.client.rpc("respond_to_order_dispute", {
+    target_dispute: opened.id, acting_org: factoryOrg.id,
+    body: "The fabric mill shipped late. The sample ships on Friday.", document_ids: [],
+  }), `respond: ${title}`);
+  must(await adminUser.client.rpc("admin_record_dispute_resolution", {
+    target_dispute: opened.id, outcome: "Revised delivery date",
+    details: "Demo Factory ships the fit sample by Friday; Demo Brand reviews it within 3 business days.",
+    amount_cents: null,
+  }), `record a resolution: ${title}`);
+  must(await adminUser.client.rpc("admin_complete_dispute", {
+    target_dispute: opened.id, note: "The fit sample arrived on the revised date.",
+  }), `complete the dispute: ${title}`);
+}
 // 3. Fit sample paid by bank before payments became card only, still
 //    clearing ("Processing"): how such a payment reads.
 const ribTitle = "Merino rib tank, AW27";
@@ -1793,7 +1862,7 @@ console.log("signed terms");
   const northgateSigner = await demoUser({ email: "demo-northgate-former-owner@example.com", name: "Northgate Goods (former owner)" });
   const northgate = must(await admin.from("orgs").select("id").eq("slug", "demo-no-contact").single(), "Northgate Goods");
   const seededMembers = must(await admin.from("org_members").select("org_id, user_id, role, created_at").in("user_id", demoUserIds).order("created_at"), "seeded companies");
-  const orgIds = [...new Set([...seededMembers.map((member) => member.org_id), northgate.id])].filter((id) => id !== unsignedBrandOrg.id);
+  const orgIds = [...new Set([...seededMembers.map((member) => member.org_id), northgate.id])].filter((id) => id !== unsignedBrandOrg.id && id !== unsignedFactoryOrg.id);
   const orgs = must(await admin.from("orgs").select("id, type, name").in("id", orgIds), "seeded company kinds");
   const finishedFactories = must(await admin.from("factory_profiles").select("org_id, vendor_kind").in("org_id", orgIds).not("onboarding_completed_at", "is", null), "finished factories");
   const finishedBrands = must(await admin.from("brand_profiles").select("org_id").in("org_id", orgIds).not("onboarding_completed_at", "is", null), "finished brands");
@@ -1815,6 +1884,7 @@ console.log("signed terms");
   // A company signed already (the verification cases) keeps its signature.
   must(await admin.from("terms_acceptances").upsert(rows, { onConflict: "org_id,terms_version", ignoreDuplicates: true }), "sign the terms");
   console.log(`  ${rows.length} companies signed; ${LOGINS.unsignedBrand.name} left unsigned`);
+
 }
 
 // A bell reading 79 says the seed was busy, not that anything needs looking at.
@@ -1874,7 +1944,8 @@ done. Every login uses the password "${PASSWORD}".
   factory member  ${LOGINS.factoryMember.email}   (Demo Factory, Add update only)
   second factory  ${LOGINS.secondFactory.email}   (a competing quote)
   pending brand   ${LOGINS.pendingBrand.email}   (waiting for verification)
-  unsigned brand  ${LOGINS.unsignedBrand.email}   (waiting for verification, terms not signed: Approve waits)
+  unsigned brand  ${LOGINS.unsignedBrand.email}   (waiting for verification, terms not signed)
+  unsigned factory ${LOGINS.unsignedFactory.email}   (waiting for verification, terms not signed)
   new factory     ${LOGINS.newFactory.email}   (waiting for verification)
   returned factory ${LOGINS.returnedFactory.email}   (asked for more information, a long note)
   Turkish factory ${LOGINS.turkeyFactory.email}   (waiting for review, VKN, nothing checked)

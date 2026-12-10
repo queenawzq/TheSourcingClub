@@ -49,10 +49,10 @@ const TEMPLATES = {
   "onboarding-trading-company": async (locale) => (await loadOnboardingEmail())("trading-company", sampleOnboarding("Sample Trading Co.", "/app.html?portal=factory", locale)),
   "review-approved": (locale, name) => review("approved", locale, name, ""),
   // The approval pop-up's suggested message for a factory, as a company would get it unedited:
-  // the 中文 sample is a factory in China's, with the Chinese after the English.
+  // Queena's factory template; the 中文 sample is a factory in China's, with the earlier Chinese after the English.
   "review-approved-message": async (locale, name) => {
     const { suggestedApprovalMessage } = await import("../src/shared/approval-message.mjs");
-    return review("approved", locale, name, suggestedApprovalMessage("Factory", { countryCode: locale === "zh" ? "CN" : null }));
+    return review("approved", locale, name, suggestedApprovalMessage("Factory", { companyName: name, countryCode: locale === "zh" ? "CN" : null }));
   },
   "review-needs-information": (locale, name) => review("needs_information", locale, name, SAMPLE_REQUEST[locale === "zh" ? "zh" : "en"]),
   "review-declined": (locale, name) => review("declined", locale, name, SAMPLE_NOTE),

@@ -54,6 +54,7 @@ import LiveFund from "./order/LiveFund.jsx";
 import "./live-quiet.css";
 import PayoutDetails from "./order/PayoutDetails.jsx";
 import AdminPayments from "./admin/AdminPayments.jsx";
+const AdminDisputes = lazy(() => import("./admin/AdminDisputes.jsx"));
 import LiveMessages from "./message/LiveMessages.jsx";
 import LiveHome from "./home/LiveHome.jsx";
 import LiveComposer from "./rfq/LiveComposer.jsx";
@@ -1162,7 +1163,7 @@ function Shell() {
     const load = isFactory ? getFactoryProfile : getBrandProfile;
     load(activeOrg.id)
       .then(async (loaded) => {
-        const waiting = loaded?.onboarding_completed_at && loaded.verification_status !== "verified";
+        const waiting = loaded && loaded.verification_status !== "verified";
         // A failed read leaves the designed card, never a blank page.
         setReview(waiting ? await getMyReview(activeOrg.id).catch(() => null) : null);
         setProfile(loaded);
@@ -1205,7 +1206,7 @@ function Shell() {
 
   if (!profile?.onboarding_completed_at) {
     const Onboarding = isFactory ? FactoryOnboarding : BrandOnboarding;
-    return <Onboarding org={activeOrg} user={user} onComplete={loadProfile} onSignOut={signOut} />;
+    return <Onboarding org={activeOrg} user={user} onComplete={loadProfile} onSignOut={signOut} review={review} signupUnfinished />;
   }
 
   if (profile.verification_status !== "verified") {
@@ -1880,6 +1881,8 @@ function AdminGate({ children, noOrg = false }) {
 function AdminRoutes() {
   return useRoute([
     { path: "/admin/payments", render: () => <AdminPayments /> },
+    { path: "/admin/disputes", render: () => <Suspense fallback={null}><AdminDisputes /></Suspense> },
+    { path: "/admin/disputes/:id", render: ({ id }) => <Suspense fallback={null}><AdminDisputes id={id} /></Suspense> },
     { render: () => <AdminConsoleRedirect /> },
   ]);
 }
