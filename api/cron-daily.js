@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServerEnv } from "./_supabase-env.js";
 import { emailTransport, sendDueNotificationEmails, serviceClient } from "./_notification-sender.js";
+import { sendDueAdminEmails } from "./_admin-email-sender.js";
 import { sendResubmissionAlerts, sendReviewDecisionEmails } from "./_review-decision-sender.js";
 import { refundCancelledOrders, stripeFrom } from "./_stripe.js";
 import { sweepProviderPayouts } from "./payout-sync.js";
@@ -10,7 +11,8 @@ import { sweepCheckingMessages } from "./_message-sweep.js";
  * The daily job: capacity reminders and steps due soon
  * (run_daily_notifications), then every email still queued: notifications,
  * review decisions that failed or never went (at most five attempts each, the
- * company's current decision only), and staff alerts for profiles sent back.
+ * company's current decision only), staff alerts for profiles sent back, and
+ * the emails to every platform admin (api/_admin-email-sender.js).
  *
  * Vercel's cron calls it once a day (vercel.json) with GET and
  * `Authorization: Bearer $CRON_SECRET`. Test sites have no crons, so platform
@@ -108,6 +110,25 @@ export default async function handler(request, response) {
     }
   }
 
+  // Staff's own emails (api/_admin-email-sender.js), and what is newly
+  // waiting on staff for money. Never fails the job.
+  const staff = { sent: 0, skipped: 0, failed: 0, more: false };
+  if (mail) {
+    const started = Date.now();
+    try {
+      do {
+        const batch = await sendDueAdminEmails(service, request, mail);
+        staff.sent += batch.sent;
+        staff.skipped += batch.skipped;
+        staff.failed += batch.failed;
+        staff.more = batch.more;
+      } while (staff.more && Date.now() - started < 10_000);
+    } catch (error) {
+      console.error("cron-daily: staff emails", error?.message);
+      staff.error = "the staff email queue could not be read";
+    }
+  }
+
   // Review emails retry here; staff can also resend one from the review page.
   const reviews = { sent: 0, skipped: 0, failed: 0, unconfirmed: 0, alerts: 0 };
   if (mail) {
@@ -134,5 +155,5 @@ export default async function handler(request, response) {
     console.error("payout sweep:", error.message);
   }
 
-  response.status(200).json({ reminders, refunds, messages, emails, reviews, error: null });
+  response.status(200).json({ reminders, refunds, messages, emails, staff, reviews, error: null });
 }
