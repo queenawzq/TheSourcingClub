@@ -986,7 +986,22 @@ function useLiveVerification(orgId, enabled, changed) {
   return enabled ? { ...state, reload, actions: writes, fileUrl: actions.verificationFileUrl } : null;
 }
 
-export function VerificationDetail({ profile, submission, documents, onDocumentUrl, onBack, onDecision, onSuggestRequest, onDeleteFactory, onDeleteBrand, deciding = false, emailRefresh = 0, registryPanel = null, onRegistryChange = null, aiReview: givenAiReview = null, aiSummary = null, aiRequestDraft = "", reviewHistory = null }) {
+// Live only (Dec 10): the History tab's events (actions.reviewHistory), read
+// again when the tab is switched or the review's status changes. The
+// prototype has no such action and draws no tabs.
+function useReviewHistory(orgId, companyName, load, refresh) {
+  const [events, setEvents] = useState(null);
+  useEffect(() => { setEvents(null); }, [orgId]);
+  useEffect(() => {
+    if (!load || !orgId) return undefined;
+    let cancelled = false;
+    load(orgId, companyName).then((rows) => { if (!cancelled) setEvents(rows); }, () => {});
+    return () => { cancelled = true; };
+  }, [load, orgId, companyName, refresh]);
+  return events;
+}
+
+export function VerificationDetail({ profile, submission, documents, onDocumentUrl, onBack, onDecision, onSuggestRequest, onDeleteFactory, onDeleteBrand, deciding = false, emailRefresh = 0, registryPanel = null, onRegistryChange = null, aiReview: givenAiReview = null, aiSummary = null, aiRequestDraft = "", reviewHistory: givenHistory = null }) {
   const [reviewTab, setReviewTab] = useState('review');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteName, setDeleteName] = useState("");
@@ -1011,6 +1026,8 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
   const [fullProfileOpen, setFullProfileOpen] = useState(false);
   const [selectedCheck, setSelectedCheck] = useState(null);
   const actions = useActions();
+  const liveHistory = useReviewHistory(profile?.id, profile?.name, actions.reviewHistory, `${reviewTab}|${profile?.status}`);
+  const reviewHistory = givenHistory ?? liveHistory;
   const eligibility = submission?.trustEligibility ?? null;
   const isVendor = profile?.entityType === "Factory" || profile?.entityType === "Trading company";
   // Live only: why a vendor cannot be approved yet (no registry check that

@@ -92,3 +92,26 @@
 .vr-card > header.ai-verification-hero{border-top-left-radius:inherit;border-top-right-radius:inherit}
 
 .ai-section-loading .vr-spinner{display:inline-block}
+
+/* The verification History tab, from admin-ai-review-preview.css. */
+/* Review history follows the existing admin panel typography and dividers. */
+.admin-verification-history > header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.admin-verification-history > header h2{margin:0}
+.admin-history-count,.admin-history-event-heading time,.admin-history-actor{color:var(--muted,#60769b);font-size:12px;line-height:18px;font-weight:500}
+.admin-history-list{list-style:none;margin:16px 0 0;padding:0}
+.admin-history-list > li{position:relative;padding:0 0 16px 20px;margin:0 0 16px;border-bottom:1px solid var(--line,#d7e1ee)}
+.admin-history-list > li:last-child{padding-bottom:0;margin-bottom:0;border-bottom:0}
+.admin-history-list > li::before{content:"";position:absolute;left:0;top:5px;width:7px;height:7px;border-radius:50%;background:var(--muted,#60769b)}
+.admin-history-event-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 16px}
+.admin-history-event-heading > strong{font-size:13px;line-height:19px;font-weight:600;color:var(--ink,#0b1020)}
+.admin-history-actor{margin:2px 0 6px}
+.admin-history-list > li > ul{padding-left:16px;margin:0;color:var(--muted,#60769b);font-size:13px;line-height:19px;font-weight:500}
+.admin-history-list > li > ul > li + li{margin-top:3px}
+
+.admin-review-tabs.rfqs-tabs{margin:0;border-bottom:1px solid var(--line,#d7e1ee)}
+.admin-review-tabs + [role="tabpanel"]{min-width:0}
+/* The tab baseline separates the header from the content; avoid a second rule above it. */
+.admin-review-header:has(+ .admin-review-tabs){border-bottom:0}
+/* Compact the profile-to-tabs gap while keeping the standard tab underline. */
+.admin-review-header:has(+ .admin-review-tabs){padding-bottom:6px}
+.admin-review-shell:has(> .admin-review-tabs){row-gap:12px}
