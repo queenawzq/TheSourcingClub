@@ -2157,6 +2157,74 @@ console.log("\nnotification emails");
   void messageNote;
 }
 
+console.log("\nstaff emails (20261210200000)");
+{
+  const { adminEmail } = await import("./generate-notification-email.mjs");
+  const env = { appUrl: "https://tsc.test", logoUrl: "", supportEmail: "ops@tsc.test", companyAddress: "" };
+  const kinds = {
+    company_created: "/admin.html?screen=users",
+    profile_submitted: "/admin.html?screen=review&profile=",
+    profile_resubmitted: "/admin.html?screen=review&profile=",
+    rfq_published: "/admin.html?screen=rfq-detail&rfq=RFQ-",
+    withdrawal_requested: "/app.html/admin/payments?tab=withdrawals",
+    payout_failed: "/app.html/admin/payments",
+    refund_failed: "/app.html/admin/payments",
+  };
+  const built = Object.entries(kinds).map(([kind, path]) => {
+    const email = adminEmail({ kind, org_id: "00000000-0000-0000-0000-000000000001", org_name: "Acme", org_type: "brand",
+      subject_id: "00000000-0000-0000-0000-000000000002", data: { amount_cents: 1000, currency: "USD", order_number: "TSC-1" } }, env);
+    return email?.subject && email.html.includes(`https://tsc.test${path}`.replaceAll("&", "&amp;")) && email.text.includes(`https://tsc.test${path}`);
+  });
+  built.every(Boolean) && adminEmail({ kind: "message_held" }, env) === null
+    ? ok("every staff email has a subject and opens its admin page; an unknown kind builds nothing")
+    : fail(`staff emails built: ${JSON.stringify(built)}`);
+
+  const { isLiveMarketplace } = await import("../api/_admin-email-sender.js");
+  const live = { VERCEL_ENV: "production", SUPABASE_URL: "https://wxzliajdtwekqdvwzqfb.supabase.co" };
+  isLiveMarketplace(live) && !isLiveMarketplace({ ...live, VERCEL_ENV: "preview" })
+    && !isLiveMarketplace({ VERCEL_ENV: "production", SUPABASE_URL: "https://qa-project.supabase.co" }) && !isLiveMarketplace({})
+    ? ok("only production on the live database sends staff emails without \"[Test] \"")
+    : fail("the live-marketplace test for staff email subjects is wrong");
+
+  // Through the real sender: a company created by a person is emailed to staff.
+  const { data: staffUser } = await admin.auth.admin.createUser({ email: `staff-mail-${stamp}@example.com`, email_confirm: true });
+  await admin.from("platform_admins").insert({ user_id: staffUser.user.id });
+  const founder = await signedInUser(`founder-${stamp}@smoke-label.dev`);
+  const { data: label } = await founder.client.rpc("create_org", { org_name: `Smoke Label ${stamp}`, org_kind: "brand" });
+  const { data: events } = await admin.from("admin_email_events").select("id, kind").eq("org_id", label?.id);
+  events?.length === 1 && events[0].kind === "company_created"
+    ? ok("a new company is one staff event")
+    : fail(`staff events for a new company: ${JSON.stringify(events)}`);
+
+  const mailpitUp = MAIL && await fetch(`${MAIL}/api/v1/info`).then((r) => r.ok).catch(() => false);
+  if (!mailpitUp) {
+    ok("(skipped: no local Mailpit to send to)");
+  } else {
+    const { default: send } = await import("../api/notification-emails.js");
+    const { data: session } = await founder.client.auth.getSession();
+    const keys = ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "RESEND_API_KEY", "RESEND_FROM_EMAIL", "MAILPIT_URL", "VERCEL"];
+    let row = null;
+    for (let round = 0; round < 30 && row?.status !== "sent"; round += 1) {
+      const saved = { ...process.env };
+      Object.assign(process.env, { SUPABASE_URL: URL, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE, MAILPIT_URL: MAIL });
+      for (const key of ["RESEND_API_KEY", "RESEND_FROM_EMAIL", "VERCEL"]) delete process.env[key];
+      const response = { status() { return response; }, json() { return response; } };
+      try {
+        await send({ method: "POST", headers: { host: "127.0.0.1:5173", authorization: `Bearer ${session?.session?.access_token}` } }, response);
+      } finally {
+        for (const key of keys) if (key in saved) process.env[key] = saved[key]; else delete process.env[key];
+      }
+      ({ data: row } = await admin.from("admin_email_outbox").select("status, last_error")
+        .eq("event_id", events?.[0]?.id).eq("recipient_user_id", staffUser.user.id).maybeSingle());
+    }
+    row?.status === "sent" ? ok("the sender delivers it to each admin") : fail(`the staff email is ${row?.status}`, row?.last_error);
+    const search = await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:staff-mail-${stamp}@example.com`)}`).then((r) => r.json());
+    (search.messages ?? []).filter((message) => message.Subject === `[Test] New brand sign-up: Smoke Label ${stamp}`).length === 1
+      ? ok("and it arrives once, named for the company, marked as a test site's")
+      : fail(`staff mail in Mailpit: ${JSON.stringify((search.messages ?? []).map((m) => m.Subject))}`);
+  }
+}
+
 console.log("\ndaily notifications and dates in the reader's zone");
 {
   // The server's copy of the date wording must say what the bell says.

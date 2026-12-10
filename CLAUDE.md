@@ -331,7 +331,7 @@ Things that will bite here specifically:
 - **Cancelling takes both sides** (035, 070). Either side proposes with a reason (`propose_cancellation`); only the *other* side accepts (`accept_cancellation`) or keeps the order (`decline_cancellation`); only the proposing side withdraws (`withdraw_cancellation`). Any member may do each, and every step notifies the other company. Accepting runs `close_order`: steps not done and payments TSC does not hold (`due`, `failed`, `sent`, `not_due`) are cancelled; held, clearing and paid-out ones stay, and money held on a cancelled order is refunded by staff in Stripe (no automatic refund). There is no design: the card menu item, the reason dialog (`CancelOrderDialog`), the banner above each order page's money strip (`CancelNotice`) and the side panel's "Cancel order" are live only, passed in as optional props so the prototypes draw none of them.
 - **A resumed draft must read back every review-card field in the words its parser reads** (`src/app/rfq/resume-fields.js`). A field left blank on resume is saved blank, and `setLinks` deletes its links. Taxonomy labels are matched as whole words (`mentionsLabel`): "Womenswear" contains "menswear".
 
-Platform staff have no org, and `notifications.org_id` is `not null references orgs`, so **an admin cannot be notified of anything**. `admin_payment_board()` is therefore a required step in the workflow, not a convenience: without someone watching it, a payout Stripe cannot make (or money held on a cancelled order) waits forever. The overview's payments card counts exactly those. Do not solve this with a synthetic platform org — it would leak into `current_org_ids()` and every `or is_platform_admin()` branch. (`admin_payment_queue()` is the old site's and is left as it was.)
+Platform staff have no org, and `notifications.org_id` is `not null references orgs`, so **an admin has no bell**. Staff are emailed when money waits on them (see **Emails to staff**), but the email only points; the board is where they act, so `admin_payment_board()` is a required step in the workflow, not a convenience: without someone watching it, a payout Stripe cannot make (or money held on a cancelled order) waits forever. The overview's payments card counts exactly those. Do not solve this with a synthetic platform org — it would leak into `current_org_ids()` and every `or is_platform_admin()` branch. (`admin_payment_queue()` is the old site's and is left as it was.)
 
 ### When the database's host can't be reached
 
@@ -547,6 +547,21 @@ receives. A new email type needs adding to `TEMPLATES` there and
 Supabase itself and cannot be tested this way.
 
 **A request for more information has a shape** (Queena, Nov 5): a short summary, bullets of what to upload, a friendly close. "Suggest with AI" writes only the summary and the close: the bullets are ours (`requestItem`), one per open check, because a company under review sees only its onboarding steps, and asked to rephrase them the model moved them to sections they are not in. A check the company can do nothing about (member addresses on the website's domain, a file waiting for staff) is not asked, and staff are told. A decline needs a reason, refused by the database (`20261106200000`). A note is plain text and is stored and sent as typed; `src/shared/review-note.mjs` decides how the HTML email and the app draw it (`- `, `•`, `1.`, `一、`, `（1）`), and `npm run check:review-email` (in the build) pins it, the three decision emails and Test emails' sample.
+
+### Emails to staff
+
+Staff still have no bell, but every platform admin gets an email
+(`20261210200000_admin_emails.sql`, `api/_admin-email-sender.js`) for a new
+company, a profile sent (or sent back) for review, a published request, and
+money waiting on staff (a withdrawal to approve, a payout not completed, a
+refund that failed). `admin_email_events` holds one row per event (`dedupe_key`
+unique) and `admin_email_outbox` one per admin; neither has any browser grant.
+The first four are triggers on the transition; the money ones are read with
+the payments board's own conditions when the sender runs
+(`queue_admin_attention_emails`), since some are staff's only after 15
+minutes. Demo and test companies (every member on a reserved test domain) are
+skipped at send time. It rides on the company emails' kick and the daily job;
+no preferences, no UI.
 
 ### The operations inbox
 

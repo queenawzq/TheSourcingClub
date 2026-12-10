@@ -383,6 +383,14 @@ export async function suggestReviewRequest({ orgId, companyName, entityType, gap
 const ALL_ROWS = 2147483647;
 const newestFirst = (when) => (a, b) => String(when(b)).localeCompare(String(when(a)));
 
+/** Whether a request is on staff's RFQ list (admin_rfq_queue: every request but drafts). */
+export async function rfqIsListed(rfqId) {
+  const { data, error } = await supabase.rpc("admin_rfq_queue", { row_limit: ALL_ROWS }).select("rfq_id").eq("rfq_id", rfqId);
+  // Unknown is not "missing": the link is left as it is.
+  if (error) return true;
+  return (data ?? []).length > 0;
+}
+
 export async function rfqQueue() {
   const rows = (await readEveryPage(
     () => supabase.rpc("admin_rfq_queue", { row_limit: ALL_ROWS }).order("rfq_id"),

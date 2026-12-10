@@ -19,7 +19,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AuthProvider, useAuth } from "../../lib/auth.jsx";
 import { isConfigured } from "../../lib/supabase.js";
-import { isPlatformAdmin } from "../../lib/domain/admin.js";
+import { isPlatformAdmin, rfqIsListed } from "../../lib/domain/admin.js";
 import { DataProvider } from "../../lib/data/DataProvider.jsx";
 import { createAdminAdapter } from "./live-admin-adapter.js";
 import { thresholdProblem } from "./review-thresholds.js";
@@ -47,6 +47,19 @@ function Gate({ title, children }) {
       </div>
     </div>
   );
+}
+
+/**
+ * A link to one request (`rfq_id`, from a staff email) whose request is not
+ * on the RFQ list opens the list, not whichever request happens to be first.
+ * Asked before the workspace mounts, since it reads the link once.
+ */
+async function sendMissingRfqLinkToList() {
+  const query = new URLSearchParams(window.location.search);
+  const id = query.get("rfq_id");
+  if (query.get("screen") !== "rfq-detail" || !id) return;
+  if (await rfqIsListed(id)) return;
+  window.history.replaceState(null, "", `${window.location.pathname}?screen=rfqs`);
 }
 
 function SignInPrompt() {
@@ -91,7 +104,12 @@ function AdminConsole() {
       return undefined;
     }
     let cancelled = false;
-    isPlatformAdmin().then((result) => !cancelled && setStaff(result));
+    isPlatformAdmin()
+      .then(async (result) => {
+        if (result) await sendMissingRfqLinkToList();
+        return result;
+      })
+      .then((result) => !cancelled && setStaff(result));
     return () => { cancelled = true; };
   }, [status]);
 

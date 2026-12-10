@@ -246,7 +246,7 @@ function emailHtml({ locale, title, eyebrow, greeting, body, url, cta, why, ques
             </tr>
             <tr>
               <td class="email-footer" style="padding:20px 4px 0;color:#5A6B87;">
-                <p style="margin:0 0 6px;font-size:12px;line-height:18px;">${escapeHtml(questions)} <a href="mailto:${escapeHtml(env.supportEmail)}" style="color:#1A4DF2;text-decoration:none;">${escapeHtml(env.supportEmail)}</a>${locale === "zh" ? "。" : "."}</p>
+                ${questions ? `<p style="margin:0 0 6px;font-size:12px;line-height:18px;">${escapeHtml(questions)} <a href="mailto:${escapeHtml(env.supportEmail)}" style="color:#1A4DF2;text-decoration:none;">${escapeHtml(env.supportEmail)}</a>${locale === "zh" ? "。" : "."}</p>` : ""}
                 <p style="margin:0;font-size:11px;line-height:17px;">${escapeHtml(why)}<br>The Sourcing Club · ${escapeHtml(env.companyAddress)}</p>
               </td>
             </tr>
@@ -418,4 +418,150 @@ export function teamInviteEmail(invite, env) {
   const text = [title, "", greeting, "", body, "", `${cta}: ${url}`, "", why, `${questions} ${env.supportEmail}.`].join("\n");
   const html = emailHtml({ locale: "en", title, eyebrow: "Team invitation", greeting, body, url, cta, why, questions }, env);
   return { subject: title, html, text };
+}
+
+// ---------------------------------------------------------------------------
+// Emails to platform staff (admin_email_outbox)
+// ---------------------------------------------------------------------------
+
+const ADMIN_PAYOUT_ROUTE = { wise: "Wise", paypal: "PayPal", bank: "bank transfer", tazapay: "Tazapay" };
+
+/** What a company is, in staff's words. A vendor picks manufacturer or trading company after signing up. */
+export function adminCompanyKind(row) {
+  if (row.org_type === "brand") return "brand";
+  if (row.vendor_kind === "trading_company") return "trading company";
+  if (row.vendor_kind === "manufacturer") return "factory";
+  return "vendor";
+}
+
+function adminMoney(cents, currency = "USD") {
+  if (cents == null || cents === "") return null;
+  const amount = Number(cents);
+  if (!Number.isFinite(amount)) return null;
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: currency || "USD" }).format(amount / 100);
+  } catch {
+    return `${(amount / 100).toFixed(2)} ${currency}`;
+  }
+}
+
+/**
+ * The words and the link for one staff email. Null for a kind this file does
+ * not know (the row is skipped rather than sent empty).
+ */
+export function adminEmailContent(row, appUrl) {
+  const data = row.data ?? {};
+  const company = String(row.org_name ?? "").trim() || "A company";
+  const kind = adminCompanyKind(row);
+  const amount = adminMoney(data.amount_cents, data.currency);
+  const review = `${appUrl}/admin.html?screen=review&profile=${encodeURIComponent(row.org_id ?? "")}`;
+  const payments = (tab) => `${appUrl}/app.html/admin/payments${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`;
+
+  switch (row.kind) {
+    case "company_created": {
+      const person = String(row.owner_name ?? "").trim();
+      const email = String(row.owner_email ?? "").trim();
+      const by = email ? (person ? `Signed up by ${person} (${email}).` : `Signed up with ${email}.`) : "";
+      return {
+        eyebrow: "New sign-up",
+        title: `New ${kind} sign-up: ${company}`,
+        body: [`${company} created a ${kind} account.`, by].filter(Boolean).join(" "),
+        cta: "View users",
+        url: `${appUrl}/admin.html?screen=users`,
+      };
+    }
+    case "profile_submitted":
+      return {
+        eyebrow: "Verification",
+        title: `${company} sent its profile for review`,
+        body: `${company} (${kind}) finished signing up and is waiting in the verification queue.`,
+        cta: "Open the review",
+        url: review,
+      };
+    case "profile_resubmitted":
+      return {
+        eyebrow: "Verification",
+        title: `${company} sent its profile back for review`,
+        body: `${company} (${kind}) updated its profile and sent it back for review.`,
+        cta: "Open the review",
+        url: review,
+      };
+    case "rfq_published": {
+      const title = String(row.rfq_title ?? "").trim() || "Untitled request";
+      const id = String(row.subject_id ?? "");
+      return {
+        eyebrow: "New RFQ",
+        title: `New RFQ from ${company}: ${title}`,
+        body: `${company} published “${title}”.`,
+        cta: "Open the RFQ",
+        // The console names a request by its short reference (ref() in
+        // live-admin-adapter.js); rfq_id says which one when two share it.
+        url: `${appUrl}/admin.html?screen=rfq-detail&rfq=RFQ-${encodeURIComponent(id.slice(0, 8))}&rfq_id=${encodeURIComponent(id)}`,
+      };
+    }
+    case "withdrawal_requested": {
+      const route = ADMIN_PAYOUT_ROUTE[data.provider];
+      return {
+        eyebrow: "Payments",
+        title: `Withdrawal to approve: ${company}`,
+        body: `${company} asked to withdraw ${amount ?? "its balance"}${route ? ` by ${route}` : ""}.`,
+        cta: "Open withdrawals",
+        url: payments("withdrawals"),
+      };
+    }
+    case "payout_failed":
+      return {
+        eyebrow: "Payments",
+        title: `Payout not completed: ${company}`,
+        body: data.order_number
+          ? `The payout of ${amount ?? "a step"} to ${company} for order ${data.order_number} was not completed.`
+          : `A withdrawal of ${amount ?? "its balance"} by ${company} was not completed.`,
+        cta: "Open payments",
+        url: payments(data.tab),
+      };
+    case "refund_failed": {
+      const order = data.order_number ? `order ${data.order_number}` : "an order";
+      return {
+        eyebrow: "Payments",
+        title: `Refund failed: ${data.order_number ?? company}`,
+        body: data.cause === "cancelled"
+          ? `${data.order_number ? `Order ${data.order_number}` : "The order"} is cancelled and the refund of ${amount ?? "its payment"} to ${company} failed. TSC still holds the money.`
+          : `A refund of ${amount ?? "a payment"} to ${company} on ${order} failed. TSC still holds the money.`,
+        cta: "Open payments",
+        url: payments(data.tab),
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * The email one admin gets for one event (claim_admin_emails). English: it is
+ * read by staff. Same frame as every other email here.
+ * @returns {{ subject, html, text }}, or null for an unknown kind
+ */
+export function adminEmail(row, env) {
+  const content = adminEmailContent(row, env.appUrl);
+  if (!content) return null;
+  const name = String(row.recipient_name ?? "").trim();
+  const greeting = name ? `Hi ${name},` : "Hi,";
+  const why = "Sent to every platform admin of The Sourcing Club.";
+  const text = [greeting, "", content.title, content.body, "", `${content.cta}: ${content.url}`, "", why].join("\n");
+  let html = emailHtml({
+    locale: "en", title: content.title, eyebrow: content.eyebrow, greeting, body: content.body,
+    url: content.url, cta: content.cta, why, questions: null,
+  }, env);
+  // An order number never breaks at its hyphen on a phone. In the body only:
+  // <title> and the hidden preview line are text, not markup.
+  const order = String(row.data?.order_number ?? "").trim();
+  if (order) {
+    const hidden = html.indexOf('<div style="display:none');
+    const at = html.indexOf("</div>", hidden) + "</div>".length;
+    const shown = escapeHtml(order);
+    html = html.slice(0, at) + html.slice(at).replaceAll(shown, `<span style="white-space:nowrap;">${shown}</span>`);
+  }
+  // A test site's staff email says so, so nobody acts on it as a customer's.
+  const subject = `${env.subjectPrefix ?? ""}${content.title}`;
+  return { subject, html, text };
 }

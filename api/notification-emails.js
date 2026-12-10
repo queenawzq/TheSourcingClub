@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServerEnv } from "./_supabase-env.js";
 import { emailTransport, sendDueNotificationEmails, serviceClient } from "./_notification-sender.js";
+import { sendDueAdminEmails } from "./_admin-email-sender.js";
 
 /**
  * Sends the queued notification emails (notification_email_outbox).
@@ -70,7 +71,16 @@ export default async function handler(request, response) {
   const service = serviceClient(supabaseUrl, serviceKey);
   try {
     const result = await sendDueNotificationEmails(service, request, mail);
-    response.status(200).json({ ...result, error: null });
+    // Staff's own queue (api/_admin-email-sender.js). Its failure never
+    // stops the companies' emails; the daily job tries again.
+    let admin = null;
+    try {
+      admin = await sendDueAdminEmails(service, request, mail);
+    } catch (error) {
+      console.error("notification-emails: staff emails", error?.message);
+    }
+    // Any signed-in company may kick, so staff's counts are told to the cron only.
+    response.status(200).json({ ...result, more: result.more || Boolean(admin?.more), ...(isCron ? { admin } : {}), error: null });
   } catch (error) {
     response.status(500).json({ sent: 0, error: error.message });
   }
