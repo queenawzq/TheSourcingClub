@@ -363,6 +363,12 @@ export async function handle(request, response, { env = supabaseServerEnv(), mak
   const { data: staff, error: staffError } = await asCaller.rpc("is_platform_admin");
   if (staffError) return fail(response, 401, "signed_out", rules);
   if (staff !== true) return fail(response, 403, "not_staff", rules);
+  // Re-running a check writes to the company's review: the reviews permission (20261211100000).
+  const allowed = await asCaller.rpc("require_admin_permission", { permission: "reviews" });
+  if (allowed.error) {
+    response.status(403).json({ ok: false, code: "no_permission", error: allowed.error.message });
+    return;
+  }
 
   const { orgId, group, fields = {}, subjectId = null, addressOnly = false } = bodyOf(request);
   if (typeof orgId !== "string" || !UUID.test(orgId) || (subjectId != null && !UUID.test(String(subjectId)))) return fail(response, 400, "bad_request", rules);

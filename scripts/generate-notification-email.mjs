@@ -420,6 +420,50 @@ export function teamInviteEmail(invite, env) {
   return { subject: title, html, text };
 }
 
+// The admin permissions (Admin Settings → Admins), as the invitee will see them.
+export const ADMIN_PERMISSION_LABELS = {
+  reviews: "Reviews",
+  payments: "Payments",
+  messages: "Messages",
+  admins: "Admins",
+};
+
+/**
+ * Joining TSC's admin team (api/admin-invite). The link carries the
+ * invitation's token; the page it opens signs the person in or up with this
+ * address, then adds them. The sample in Test emails has no token.
+ *
+ * @param invite  { token, inviterName, permissions[], email, expiresAt }
+ * @param env     { appUrl, logoUrl, supportEmail, companyAddress }
+ */
+export function adminInviteEmail(invite, env) {
+  const inviter = String(invite.inviterName ?? "").trim();
+  const title = inviter
+    ? `${inviter} invited you to the TSC admin team`
+    : "You're invited to the TSC admin team";
+  const labels = (invite.permissions ?? []).map((key) => ADMIN_PERMISSION_LABELS[key]).filter(Boolean);
+  const can = labels.length
+    ? `Your permissions: ${labels.join(", ")}.`
+    : "You'll be able to view the admin workspace. An admin can add permissions in Settings.";
+  const expires = invite.expiresAt
+    ? new Date(invite.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })
+    : null;
+  const body = [
+    `As an admin, you'll work in The Sourcing Club's admin workspace. ${can}`,
+    `Use the button below to create a password or log in with this address (${invite.email}).${expires ? ` The invitation is open until ${expires}.` : ""}`,
+  ].join("\n\n");
+  const url = invite.token
+    ? `${env.appUrl}/admin.html?admin_invite=${encodeURIComponent(invite.token)}`
+    : `${env.appUrl}/admin.html`;
+  const cta = "Accept the invitation";
+  const why = "You received this because a TSC admin entered this address. If you weren't expecting it, you can ignore it: you will not be added unless you accept.";
+  const questions = "Questions? Reply to this email, or contact";
+
+  const text = [title, "", "Hello,", "", body, "", `${cta}: ${url}`, "", why, `${questions} ${env.supportEmail}.`].join("\n");
+  const html = emailHtml({ locale: "en", title, eyebrow: "Admin invitation", greeting: "Hello,", body, url, cta, why, questions }, env);
+  return { subject: title, html, text };
+}
+
 // ---------------------------------------------------------------------------
 // Emails to platform staff (admin_email_outbox)
 // ---------------------------------------------------------------------------

@@ -270,8 +270,11 @@ export function unwrap({ data, error }, context) {
   if (error) {
     // Neither way reached the database. The browser's words reach nobody.
     const noAnswer = isNoAnswer(error);
+    // An admin without the permission an action needs is told so in the
+    // database's own sentence (require_admin_permission), with no prefix.
     const message = noAnswer
       ? AUTH_MESSAGES.no_connection[globalThis.navigator?.languages?.some((language) => /^zh\b/i.test(language)) ? "zh" : "en"]()
+      : String(error.hint ?? "").startsWith("admin_permission:") ? error.message
       : constraintInWords(error, pageLanguage()) ?? (context ? `${context}: ${error.message}` : error.message);
     const wrapped = new Error(message);
     wrapped.noAnswer = noAnswer;

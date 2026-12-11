@@ -1670,6 +1670,7 @@ const TEST_EMAILS = [
   { key: "notification", label: "Notification · New quote", localized: true },
   { key: "notification-payout-change", label: "Notification · Payout methods changed (always sent)", localized: true },
   { key: "team-invite", label: "Team invitation" },
+  { key: "admin-invite", label: "Admin invitation" },
 ];
 
 // `unavailable` (live only): why this staff member's own address cannot
@@ -1873,7 +1874,7 @@ function PayoutProvidersPanel() {
       await load();
       setMessage({ error: false, text: `${name} is now ${on ? "on" : "off"}.` });
     } catch (error) {
-      setMessage({ error: true, text: error?.cause?.code === "42501" ? "Only TSC staff can change payment providers." : `Couldn't change ${name}. Nothing changed. Try again.` });
+      setMessage({ error: true, text: String(error?.cause?.hint ?? "").startsWith("admin_permission:") ? error.message : error?.cause?.code === "42501" ? "Only TSC staff can change payment providers." : `Couldn't change ${name}. Nothing changed. Try again.` });
       await load();
     } finally {
       setSaving(null);
@@ -1946,7 +1947,7 @@ function DailyJobsPanel() {
   );
 }
 
-function SettingsPage({ user, account, onSignOut, testEmailsIntro, testEmailsUnavailable, validateThresholds }) {
+function SettingsPage({ user, account, onSignOut, testEmailsIntro, testEmailsUnavailable, validateThresholds, extraSections = null }) {
   const initialThresholds = { autoClear: "95", manualMin: "80", manualMax: "94", moreInformation: "80", authority: "TSC operations" };
   const email = user?.email ?? account?.email ?? "operations@thesourcingclub.com";
   const name = account?.name ?? user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? "TSC Operations";
@@ -1988,6 +1989,8 @@ function SettingsPage({ user, account, onSignOut, testEmailsIntro, testEmailsUna
           <button className="secondary-btn" type="button" onClick={onSignOut}>Log out</button>
         </div>
       </Panel>
+      {/* Live only: the admin's email switches and the admin team. */}
+      {extraSections}
       <Panel
         title="Review thresholds"
         subtitle={isEditing ? "Update the evidence ranges and decision ownership." : "Guidance for reviewers, shown beside each profile. No profile is ever approved automatically."}
@@ -2045,7 +2048,7 @@ function SettingsPage({ user, account, onSignOut, testEmailsIntro, testEmailsUna
   );
 }
 
-function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, validateThresholds, matchingPanel = null, registryPanel = null, extraNav = [], onSignOut } = {}) {
+function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, validateThresholds, matchingPanel = null, registryPanel = null, extraNav = [], onSignOut, settingsSections = null } = {}) {
   // Everything below reads through the data seam. admin-prototype.html serves
   // the constants in this file; admin.html serves the marketplace. The
   // components in between never learn which.
@@ -2331,7 +2334,7 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
       {screen === "Review" && selectedProfile && <VerificationDetail profile={selectedProfile} submission={reviewSubmission} documents={reviewDocuments} onDocumentUrl={actions.documentUrl} onBack={() => navigate(reviewBack)} onDecision={decide} onSuggestRequest={actions.suggestReviewRequest} onDeleteFactory={deleteFactoryProfile} onDeleteBrand={deleteBrandProfile} deciding={deciding} emailRefresh={emailRefresh} registryPanel={registryPanel} onRegistryChange={registryPanel || actions.verificationScore ? reloadQueue : null} />}
       {screen === "RFQ detail" && <AdminRfqDetail rfq={selectedRfq} backLabel={rfqBack} onBack={() => navigate(rfqBack)} onOpenQuote={openQuote} quoteRows={quoteList} detail={shownDetail} />}
       {screen === "Quote detail" && <AdminQuoteDetail quote={selectedQuote} rfq={selectedRfq} onBack={() => navigate(quoteBack)} detail={shownDetail} backLabel={quoteBack} />}
-      {screen === "Settings" && <SettingsPage user={viewer.user} account={currentAdmin} onSignOut={actions.signOut} testEmailsIntro={testEmailsIntro} testEmailsUnavailable={testEmailsUnavailable} validateThresholds={validateThresholds} />}
+      {screen === "Settings" && <SettingsPage user={viewer.user} account={currentAdmin} onSignOut={actions.signOut} testEmailsIntro={testEmailsIntro} testEmailsUnavailable={testEmailsUnavailable} validateThresholds={validateThresholds} extraSections={settingsSections} />}
             </>}
       {toast && <div className="app-toast admin-toast" role="status">{toast}</div>}
     </div>

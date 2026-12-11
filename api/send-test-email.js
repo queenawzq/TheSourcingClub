@@ -60,7 +60,24 @@ const TEMPLATES = {
   "notification": (locale, name) => sampleNotification(locale, name),
   "notification-payout-change": (locale, name) => samplePayoutChange(locale, name),
   "team-invite": (locale, name) => sampleTeamInvite(name),
+  "admin-invite": () => sampleAdminInvite(),
 };
+
+// An invitation to the admin team, with sample permissions and no token.
+async function sampleAdminInvite() {
+  const { adminInviteEmail } = await import("../scripts/generate-notification-email.mjs");
+  return adminInviteEmail({
+    inviterName: "Sample Admin",
+    permissions: ["reviews", "messages"],
+    email: "you@example.com",
+    expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(),
+  }, {
+    appUrl: appUrl(),
+    logoUrl: EMAIL_LOGO_URL,
+    supportEmail: REPLY_TO,
+    companyAddress: process.env.COMPANY_ADDRESS ?? "New York, USA",
+  });
+}
 
 // A teammate's invitation, with sample permissions.
 async function sampleTeamInvite(name) {

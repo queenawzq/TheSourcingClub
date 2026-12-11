@@ -61,7 +61,8 @@ function AdminLogin() {
     setAccessState("checking");
     isPlatformAdmin().then((allowed) => {
       if (cancelled) return;
-      if (allowed) {
+      // An admin invitation's link: not staff yet, so the page it came from accepts it.
+      if (allowed || /[?&]admin_invite=/.test(destination)) {
         setAccessState("allowed");
         window.location.replace(destination);
       } else {
@@ -285,7 +286,7 @@ function AdminLogin() {
 
         {DemoSignIn && showingSignIn && (
           <Suspense fallback={null}>
-            <DemoSignIn only={["admin"]} busy={busy} onPick={demoSignIn}>
+            <DemoSignIn only={["admin", "reviewer"]} busy={busy} onPick={demoSignIn}>
               The brand and factory accounts are on the <a href="/app.html">main sign-in</a>.
             </DemoSignIn>
           </Suspense>

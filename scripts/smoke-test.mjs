@@ -2225,6 +2225,55 @@ console.log("\nstaff emails (20261210200000)");
   }
 }
 
+console.log("\nadmin team and email switches (20261211100000)");
+{
+  const lead = await signedInUser(`team-lead-${stamp}@example.com`);
+  const reviewer = await signedInUser(`team-reviewer-${stamp}@example.com`);
+  const invitee = await signedInUser(`team-new-${stamp}@example.com`);
+  await admin.from("platform_admins").insert({ user_id: lead.id });
+  await admin.from("platform_admins").insert({ user_id: reviewer.id, permissions: ["reviews"] });
+
+  const team = await lead.client.rpc("admin_team");
+  !team.error && team.data?.me?.permissions?.length === 4 && team.data.admins.some((row) => row.user_id === reviewer.id)
+    ? ok("admin_team() lists the admins and the caller's own permissions")
+    : fail("admin_team()", team.error ?? team.data?.me);
+
+  const invited = await staffRouteAs("admin-invite", lead.client, { body: { action: "invite", email: `team-new-${stamp}@example.com`, permissions: ["reviews", "messages"] } });
+  invited.status === 200 && invited.id
+    ? ok("an admin with Admins invites through /api/admin-invite")
+    : fail(`invite: ${invited.status}`, invited.error);
+  const refused = await staffRouteAs("admin-invite", reviewer.client, { body: { action: "invite", email: `team-other-${stamp}@example.com`, permissions: ["reviews"] } });
+  refused.status === 403 && /permission to manage admins/.test(refused.error ?? "")
+    ? ok("an admin without Admins is refused, in words")
+    : fail(`invite without Admins: ${refused.status}`, refused.error);
+  const again = await staffRouteAs("admin-invite", lead.client, { body: { action: "resend", id: invited.id } });
+  again.status === 429 ? ok("an invitation is not resent within a minute") : fail(`resend: ${again.status}`, again.error);
+  const preview = await staffRouteAs("admin-invite", null, { body: { action: "preview", token: "0".repeat(64) } });
+  preview.status === 200 && preview.state === "unknown" ? ok("a made-up link previews as unknown") : fail("preview", preview);
+
+  const wrongToken = await invitee.client.rpc("accept_admin_invitation", { token: "f".repeat(64) });
+  wrongToken.error?.hint === "invitation_unknown" ? ok("accepting needs the link's token") : fail("accept with a wrong token", wrongToken.error);
+  const revoked = await lead.client.rpc("revoke_admin_invitation", { target_invitation: invited.id });
+  !revoked.error ? ok("revoke_admin_invitation(target_invitation)") : fail("revoke", revoked.error);
+
+  const own = await lead.client.rpc("set_admin_permissions", { target_user: lead.id, new_permissions: ["reviews"] });
+  own.error?.hint === "own_permissions" ? ok("nobody changes their own permissions") : fail("own permissions", own.error);
+  const changed = await lead.client.rpc("set_admin_permissions", { target_user: reviewer.id, new_permissions: ["reviews", "payments"] });
+  !changed.error && changed.data?.join() === "reviews,payments"
+    ? ok("set_admin_permissions(target_user, new_permissions)")
+    : fail("set permissions", changed.error ?? changed.data);
+  const money = await reviewer.client.rpc("release_held_message", { target_message: lead.id });
+  money.error?.hint === "admin_permission:messages" ? ok("a write outside the admin's permissions is refused") : fail("messages refusal", money.error);
+
+  const prefs = await reviewer.client.rpc("set_admin_email_preference", { category: "rfqs", enabled: false });
+  !prefs.error && prefs.data?.rfqs === false && prefs.data?.money === true
+    ? ok("set_admin_email_preference(category, enabled) / my_admin_email_preferences()")
+    : fail("email switch", prefs.error ?? prefs.data);
+  const removed = await lead.client.rpc("remove_admin", { target_user: reviewer.id });
+  !removed.error ? ok("remove_admin(target_user)") : fail("remove", removed.error);
+  await admin.from("platform_admins").delete().eq("user_id", lead.id);
+}
+
 console.log("\ndaily notifications and dates in the reader's zone");
 {
   // The server's copy of the date wording must say what the bell says.
