@@ -31,10 +31,9 @@ export const ADMIN_PERMISSION_COLUMNS = [
 ];
 
 const EMAIL_GROUPS = [
-  { key: "signups", label: "Sign-ups", note: "A brand or vendor creates an account." },
-  { key: "reviews", label: "Profiles sent for review", note: "A company sends its profile for review, first time or again.", needs: "reviews" },
+  { key: "reviews", label: "Profiles to review", note: "A company signs up or sends its profile for review.", needs: "reviews" },
   { key: "rfqs", label: "New RFQs", note: "A brand publishes a request." },
-  { key: "money", label: "Money that needs staff", note: "A withdrawal to approve, a payout not completed or a refund that failed.", needs: "payments" },
+  { key: "money", label: "Payments that need action", note: "A withdrawal to approve, a payout not completed or a refund that failed.", needs: "payments" },
 ];
 
 const labelOf = (key) => ADMIN_PERMISSION_COLUMNS.find((column) => column.key === key)?.label ?? key;

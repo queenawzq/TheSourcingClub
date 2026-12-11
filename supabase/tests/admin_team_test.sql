@@ -15,7 +15,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(129);
+select plan(136);
 
 insert into auth.users (id, email) values
   ('a7ea0000-0000-0000-0000-000000000001', 'admteam-lead@tsc-staff.com'),
@@ -319,15 +319,36 @@ select ok(exists (select 1 from admteam_sent where dedupe_key = 'pgtap-admteam-p
 select ok(not exists (select 1 from admteam_sent where recipient_user_id = 'a7ea0000-0000-0000-0000-000000000004'),
   'nothing to a removed admin');
 
+-- Sign-ups follow "Profiles to review" (20261211100400).
+select ok(not exists (select 1 from admteam_sent where dedupe_key = 'pgtap-admteam-signup' and recipient_user_id = 'a7ea0000-0000-0000-0000-000000000003'),
+  'no sign-up email to an admin without reviews');
+select ok(exists (select 1 from admteam_sent where dedupe_key = 'pgtap-admteam-signup' and recipient_user_id = 'a7ea0000-0000-0000-0000-000000000002'),
+  'one to the admin with reviews');
+
+-- The old Sign-ups switch is still accepted and decides nothing.
+set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000002","role":"authenticated"}';
+set local role authenticated;
+select lives_ok($$select public.set_admin_email_preference('signups', false)$$, 'the old sign-ups switch is still accepted');
+reset role;
+select is((select status from admteam_sent where dedupe_key = 'pgtap-admteam-signup' and recipient_user_id = 'a7ea0000-0000-0000-0000-000000000002'),
+  'pending', 'and does not skip a sign-up email');
+
 -- Turning a switch off skips what is still waiting in that group.
 set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000002","role":"authenticated"}';
 set local role authenticated;
-select public.set_admin_email_preference('signups', false);
+select public.set_admin_email_preference('reviews', false);
 reset role;
 select is((select status from admteam_sent where dedupe_key = 'pgtap-admteam-signup' and recipient_user_id = 'a7ea0000-0000-0000-0000-000000000002'),
-  'skipped', 'a waiting sign-up email is skipped when the switch goes off');
+  'skipped', 'a waiting sign-up email is skipped when Profiles to review goes off');
 select is((select status from admteam_sent where dedupe_key = 'pgtap-admteam-profile' and recipient_user_id = 'a7ea0000-0000-0000-0000-000000000002'),
+  'skipped', 'so is a waiting profile email');
+select is((select status from admteam_sent where dedupe_key = 'pgtap-admteam-rfq' and recipient_user_id = 'a7ea0000-0000-0000-0000-000000000002'),
   'pending', 'other groups are untouched');
+select public.enqueue_admin_email('company_created', 'pgtap-admteam-signup-2', 'a7ea1000-0000-0000-0000-0000000000b1', null);
+select ok(not exists (select 1 from admteam_sent where dedupe_key = 'pgtap-admteam-signup-2' and recipient_user_id = 'a7ea0000-0000-0000-0000-000000000002'),
+  'with Profiles to review off, no new sign-up email');
+select ok(exists (select 1 from admteam_sent where dedupe_key = 'pgtap-admteam-signup-2' and recipient_user_id = 'a7ea0000-0000-0000-0000-000000000001'),
+  'an admin with it on still gets one');
 
 -- Taking payments away skips the money email still waiting for them.
 set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000001","role":"authenticated"}';

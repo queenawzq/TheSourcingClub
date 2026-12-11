@@ -1051,12 +1051,13 @@ const TABS = [
 
 /**
  * The board itself, also drawn by payments-design-preview.jsx with sample
- * rows. All four queues always have a tab.
+ * rows. Held, Processing and Failed always have a tab; Payout owed has one
+ * only while something is owed.
  */
 export function PaymentsBoard({ rows, error = null, notice = null, decide, busyId = null, narrow = false, refusal = null, load,
   attempts = new Map(), wise = null, paypal = null, onChanged = load, setups = new Map(), withdrawals = null, attention = null }) {
-  // Payout owed, unless a link asks for another tab (?tab=, as the overview's
-  // "Payments owed" card does for the queue its count is in).
+  // The first tab with rows, unless a link asks for another tab (?tab=, as the
+  // overview's "Payments owed" card does for the queue its count is in).
   const [chosen, setChosen] = useState(() => {
     try {
       const asked = new URLSearchParams(window.location.search).get("tab");
@@ -1076,8 +1077,10 @@ export function PaymentsBoard({ rows, error = null, notice = null, decide, busyI
   if (withdrawals) sections.withdrawals = withdrawals.withdrawals.filter((row) => ["requested", "paying"].includes(row.status));
   const shared = { onDecide: decide, busyId, narrow, refusal, onViewed: load, attempts, wise, paypal, onChanged, setups };
   if (attention) sections.attention = [...attention.disputed, ...attention.stuck, ...(attention.recover ?? []), ...(attention.refund_failed ?? []), ...(attention.returned ?? [])];
-  const tabs = [...TABS, ...(withdrawals ? [["withdrawals", "Withdrawals"]] : []), ...(attention ? [["attention", "Needs checking"]] : [])];
-  const active = tabs.some(([id]) => id === chosen) ? chosen : "payout";
+  const tabs = [...TABS.filter(([id]) => id !== "payout" || sections.payout.length > 0),
+    ...(withdrawals ? [["withdrawals", "Withdrawals"]] : []), ...(attention ? [["attention", "Needs checking"]] : [])];
+  const active = tabs.some(([id]) => id === chosen) ? chosen
+    : (tabs.find(([id]) => sections[id]?.length > 0) ?? tabs[0])[0];
   const owedByWise = [...sections.payout, ...sections.failed].filter((row) => paidByWise(row) && row.state === "confirmed" && row.release_requested_at && attempts.get(row.payment_id)?.status !== "processing")
     .reduce((sum, row) => sum + Number(row.amount_cents), 0);
   const wiseShort = wise?.balanceCents != null ? Math.max(0, owedByWise - wise.balanceCents) : 0;

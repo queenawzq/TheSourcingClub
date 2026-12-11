@@ -71,12 +71,12 @@ export async function removeAdmin(userId) {
   return teamResult(await supabase.rpc("remove_admin", { target_user: userId }));
 }
 
-/** { signups, reviews, rfqs, money, permissions } for the signed-in admin. */
+/** { reviews, rfqs, money, permissions } for the signed-in admin (signups is still returned, unused). */
 export async function myAdminEmails() {
   return teamResult(await supabase.rpc("my_admin_email_preferences"));
 }
 
-/** category: "signups" | "reviews" | "rfqs" | "money" */
+/** category: "reviews" (sign-ups and profiles) | "rfqs" | "money" */
 export async function setAdminEmail(category, enabled) {
   return teamResult(await supabase.rpc("set_admin_email_preference", { category, enabled }));
 }
