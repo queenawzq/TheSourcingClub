@@ -176,7 +176,7 @@ if (demoOrgIds.length) {
 
 // Every permission for the demo admin, Reviews only for the reviewer: a run
 // puts both back however a tester changed them (20261211100000).
-must(await admin.from("platform_admins").upsert({ user_id: adminUser.id, note: "demo admin", permissions: ["reviews", "payments", "messages", "admins"] }), "demo admin");
+must(await admin.from("platform_admins").upsert({ user_id: adminUser.id, note: "demo admin", permissions: ["reviews", "payments", "admins"] }), "demo admin");
 must(await admin.from("platform_admins").upsert({ user_id: reviewerUser.id, note: "demo admin, reviews only", permissions: ["reviews"] }), "demo reviewer");
 must(await admin.from("admin_email_preferences").delete().in("user_id", [adminUser.id, reviewerUser.id]), "demo admins' email switches");
 
@@ -1962,7 +1962,7 @@ done. Every login uses the password "${PASSWORD}".
   Chinese profile ${LOGINS.zhFactory.email}   (profile in Chinese; quoted on Brand two's "Organic baby rompers")
   three companies ${LOGINS.switcher.email}   (${LOGINS.brand.name}, ${LOGINS.newBrand.name}, ${LOGINS.factory.name}: the sidebar switches)
   admin           ${LOGINS.admin.email}   ${app.replace("app.html", "admin.html")}
-  reviewer admin  ${LOGINS.reviewer.email}   (Reviews only: payments, messages and the admin team are refused)
+  reviewer admin  ${LOGINS.reviewer.email}   (Reviews only: payments and the admin team are refused)
 
   The brand has:
     - "${shirting.title}": open, with two quotes to compare

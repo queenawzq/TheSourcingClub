@@ -15,7 +15,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(121);
+select plan(129);
 
 insert into auth.users (id, email) values
   ('a7ea0000-0000-0000-0000-000000000001', 'admteam-lead@tsc-staff.com'),
@@ -28,7 +28,7 @@ insert into auth.users (id, email) values
   ('a7ea0000-0000-0000-0000-000000000008', 'admteam-late@tsc-staff.com'),
   ('a7ea0000-0000-0000-0000-000000000009', 'admteam-later@tsc-staff.com');
 
--- A row inserted without permissions gets all four (the seed, the other suites).
+-- A row inserted without permissions gets all three (the seed, the other suites).
 insert into public.platform_admins (user_id) values ('a7ea0000-0000-0000-0000-000000000001');
 insert into public.platform_admins (user_id, permissions) values
   ('a7ea0000-0000-0000-0000-000000000002', array['reviews']),
@@ -44,7 +44,7 @@ create temporary table admteam_tokens (label text primary key, token text, id uu
 grant select, insert, update on admteam_tokens to public;
 
 select is((select permissions from public.platform_admins where user_id = 'a7ea0000-0000-0000-0000-000000000001'),
-  array['reviews', 'payments', 'messages', 'admins'], 'an admin added without permissions gets all four');
+  array['reviews', 'payments', 'admins'], 'an admin added without permissions gets all three');
 select throws_ok($$insert into public.platform_admins (user_id, permissions) values ('a7ea0000-0000-0000-0000-000000000007', array['everything'])$$,
   '23514', null, 'an unknown permission cannot be stored');
 
@@ -106,12 +106,12 @@ select ok(position('require_admin_permission(''' || x.area || ''')' in p.prosrc)
     ('payments', 'confirm_payment_received'), ('payments', 'release_payment_to_factory'), ('payments', 'record_refund_outside_stripe'),
     ('payments', 'claim_withdrawal'), ('payments', 'decline_withdrawal'), ('payments', 'mark_withdrawal_paid_by_bank'),
     ('payments', 'claim_provider_payout'), ('payments', 'set_payout_provider'), ('payments', 'admin_record_dispute_resolution'),
-    ('messages', 'release_held_message'), ('messages', 'reject_held_message')
+    ('reviews', 'release_held_message'), ('reviews', 'reject_held_message')
   ) as x(area, fn)
   join pg_proc p on p.proname = x.fn and p.pronamespace = 'public'::regnamespace
  order by x.fn;
 
--- The reviewer (reviews only) is refused money, messages and the team.
+-- The reviewer (reviews only) is refused money and the team.
 set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000002","role":"authenticated"}';
 set local role authenticated;
 select throws_ok($$select public.confirm_payment_received(gen_random_uuid())$$, '42501',
@@ -119,8 +119,8 @@ select throws_ok($$select public.confirm_payment_received(gen_random_uuid())$$, 
 select throws_ok($$select public.release_payment_to_factory(gen_random_uuid())$$, '42501', null, 'nor release a payout');
 select throws_ok($$select public.decline_withdrawal(gen_random_uuid(), 'no')$$, '42501', null, 'nor decline a withdrawal');
 select throws_ok($$select public.set_payout_provider('paypal', 'china', true)$$, '42501', null, 'nor switch a payment provider');
-select throws_ok($$select public.release_held_message(gen_random_uuid())$$, '42501',
-  'You don''t have permission to manage messages. An admin who manages admins can add it.', 'nor release a held message');
+select throws_ok($$select public.release_held_message(gen_random_uuid())$$, 'P0002', null,
+  'held messages are guarded by reviews: a reviewer gets past the permission check');
 select throws_ok($$select * from public.invite_admin('someone@tsc-staff.com', array['reviews'])$$, '42501',
   'You don''t have permission to manage admins. An admin who manages admins can add it.', 'nor invite an admin');
 select throws_ok($$select public.set_admin_permissions('a7ea0000-0000-0000-0000-000000000003', array['payments', 'reviews'])$$, '42501', null, 'nor change another admin''s permissions');
@@ -134,6 +134,8 @@ set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000003","r
 set local role authenticated;
 select throws_ok($$select public.admin_review_decision('a7ea1000-0000-0000-0000-0000000000b1', 'approved')$$, '42501',
   'You don''t have permission to review companies. An admin who manages admins can add it.', 'a payments admin cannot decide a review');
+select throws_ok($$select public.reject_held_message(gen_random_uuid(), 'x')$$, '42501',
+  'You don''t have permission to review companies. An admin who manages admins can add it.', 'nor reject a held message');
 select throws_ok($$select public.admin_adjust_credits('a7ea1000-0000-0000-0000-0000000000b1', 10, 'x')$$, '42501', null, 'nor adjust credits');
 select throws_ok($$select public.review_document(gen_random_uuid(), 'verified')$$, '42501', null, 'nor review a document');
 select lives_ok($$select public.require_admin_permission('payments')$$, 'a payments admin holds payments');
@@ -160,14 +162,18 @@ select throws_ok($$select public.set_admin_permissions('a7ea0000-0000-0000-0000-
 select throws_ok($$select public.remove_admin('a7ea0000-0000-0000-0000-000000000001')$$, '42501', null, 'nor remove themselves');
 select throws_ok($$select public.set_admin_permissions('a7ea0000-0000-0000-0000-000000000002', array['everything'])$$, '22023', null, 'an unknown permission is refused');
 select throws_ok($$select public.set_admin_permissions('a7ea0000-0000-0000-0000-000000000005', array['reviews'])$$, 'P0002', null, 'someone who is not an admin has no permissions to change');
-select is(public.set_admin_permissions('a7ea0000-0000-0000-0000-000000000003', array['messages', 'payments']),
-  array['payments', 'messages'], 'permissions are saved, in the usual order');
+select throws_ok($$select public.set_admin_permissions('a7ea0000-0000-0000-0000-000000000002', array['messages'])$$, '22023',
+  'unknown permission', 'the removed messages permission is refused');
+select throws_ok($$select * from public.invite_admin('admteam-messages@tsc-staff.com', array['reviews', 'messages'])$$, '22023',
+  'unknown permission', 'and cannot be given by invitation');
+select is(public.set_admin_permissions('a7ea0000-0000-0000-0000-000000000003', array['admins', 'payments']),
+  array['payments', 'admins'], 'permissions are saved, in the usual order');
 reset role;
 
 select is((select count(*)::int from public.admin_team_events
             where kind = 'permissions_changed' and actor = 'a7ea0000-0000-0000-0000-000000000001'
               and subject_user = 'a7ea0000-0000-0000-0000-000000000003'
-              and previous = array['payments'] and permissions = array['payments', 'messages']), 1,
+              and previous = array['payments'] and permissions = array['payments', 'admins']), 1,
   'the change is recorded with who made it and what it was before');
 
 -- ---------------------------------------------------------------------------
@@ -178,7 +184,7 @@ set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000001","r
 set local role authenticated;
 insert into admteam_tokens select 'new', token, id from public.invite_admin(' AdmTeam-New@tsc-staff.com ', array['reviews']);
 insert into admteam_tokens select 'other', token, id from public.invite_admin('admteam-other@tsc-staff.com', array['payments']);
-insert into admteam_tokens select 'late', token, id from public.invite_admin('admteam-late@tsc-staff.com', array['messages']);
+insert into admteam_tokens select 'late', token, id from public.invite_admin('admteam-late@tsc-staff.com', array['payments']);
 select throws_ok($$select * from public.invite_admin('admteam-new@tsc-staff.com', array['reviews'])$$, '23505', null, 'an address with an open invitation is not invited twice');
 select throws_ok($$select * from public.invite_admin('admteam-reviewer@tsc-staff.com', array['reviews'])$$, '23505',
   'This person is already an admin.', 'an admin is not invited');
@@ -238,7 +244,7 @@ set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000008","r
 set local role authenticated;
 select lives_ok(format('select public.accept_admin_invitation(%L)', (select token from admteam_tokens where label = 'late')), 'the resent link works');
 reset role;
-select is((select permissions from public.platform_admins where user_id = 'a7ea0000-0000-0000-0000-000000000008'), array['messages'],
+select is((select permissions from public.platform_admins where user_id = 'a7ea0000-0000-0000-0000-000000000008'), array['payments'],
   'with exactly the permissions ticked');
 
 -- The invitee accepts.
@@ -326,7 +332,7 @@ select is((select status from admteam_sent where dedupe_key = 'pgtap-admteam-pro
 -- Taking payments away skips the money email still waiting for them.
 set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000001","role":"authenticated"}';
 set local role authenticated;
-select public.set_admin_permissions('a7ea0000-0000-0000-0000-000000000003', array['messages']);
+select public.set_admin_permissions('a7ea0000-0000-0000-0000-000000000003', array['admins']);
 reset role;
 select is((select status from admteam_sent where dedupe_key = 'pgtap-admteam-payout' and recipient_user_id = 'a7ea0000-0000-0000-0000-000000000003'),
   'skipped', 'a money email waiting for someone who lost payments is skipped');
@@ -351,7 +357,19 @@ select ok(position('require_admin_permission(''' || x.area || ''')' in p.prosrc)
  order by x.fn;
 select ok(not has_function_privilege('anon', 'public.admin_permission_keys()', 'execute'), 'anon cannot run admin_permission_keys');
 
--- An admin with Messages only cannot delete a company or close an order.
+-- The messages permission is gone (20261211100300).
+select is(public.admin_permission_keys(), array['reviews', 'payments', 'admins'], 'three permissions are known');
+select ok(not exists (select 1 from public.platform_admins where 'messages' = any (permissions))
+          and not exists (select 1 from public.admin_invitations where 'messages' = any (permissions)),
+  'no admin or invitation holds messages');
+select throws_ok($$insert into public.platform_admins (user_id, permissions) values ('a7ea0000-0000-0000-0000-000000000007', array['messages'])$$,
+  '23514', null, 'messages cannot be stored on an admin');
+select throws_ok($$insert into public.admin_invitations (email, permissions, token_hash) values ('admteam-x@tsc-staff.com', array['messages'], 'x')$$,
+  '23514', null, 'nor on an invitation');
+select ok(not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and prosrc like '%require_admin_permission(''messages'')%'),
+  'no function asks for messages');
+
+-- An admin with Admins only cannot delete a company or close an order.
 set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000003","role":"authenticated"}';
 set local role authenticated;
 select throws_ok($$select public.admin_delete_brand('a7ea1000-0000-0000-0000-0000000000b1', 'Admteam Brand')$$, '42501',

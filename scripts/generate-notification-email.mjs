@@ -424,7 +424,6 @@ export function teamInviteEmail(invite, env) {
 export const ADMIN_PERMISSION_LABELS = {
   reviews: "Reviews",
   payments: "Payments",
-  messages: "Messages",
   admins: "Admins",
 };
 

@@ -27,7 +27,6 @@ import {
 export const ADMIN_PERMISSION_COLUMNS = [
   { key: "reviews", label: "Reviews", detail: "Verification decisions, documents and credits" },
   { key: "payments", label: "Payments", detail: "Payouts, withdrawals, refunds and disputes" },
-  { key: "messages", label: "Messages", detail: "Release or reject held messages" },
   { key: "admins", label: "Admins", detail: "Invite, change and remove admins" },
 ];
 
@@ -194,7 +193,7 @@ export function AdminTeam() {
   return (
     <section className="factory-dashboard-panel admin-panel admin-settings-card factory-settings-page admin-team-card" id="admin-settings-team">
       <header>
-        <div><h2>Admins</h2><p>Control who can review companies, manage payments and messages, and invite admins.</p></div>
+        <div><h2>Admins</h2><p>Control who can review companies, manage payments and invite admins.</p></div>
         {canManage ? <button className="primary-btn compact-btn" type="button" onClick={() => { setInviteError(null); setInviting(true); }}>Invite admin</button> : null}
       </header>
       <div className="factory-dashboard-panel-list admin-team-body">

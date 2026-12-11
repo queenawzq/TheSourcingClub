@@ -1,6 +1,6 @@
 /**
  * What the signed-in admin may change (20261211100000): `reviews`,
- * `payments`, `messages`, `admins`. The database refuses every guarded write
+ * `payments`, `admins`. The database refuses every guarded write
  * on its own; this only draws the controls it would refuse as disabled, with
  * the reason as their tooltip, so an admin sees at a glance what they cannot
  * do. Pages stay readable.
@@ -12,7 +12,7 @@
  */
 import React, { createContext, useContext } from "react";
 
-export const ADMIN_PERMISSION_LABELS = { reviews: "Reviews", payments: "Payments", messages: "Messages", admins: "Admins" };
+export const ADMIN_PERMISSION_LABELS = { reviews: "Reviews", payments: "Payments", admins: "Admins" };
 
 /** "" when `permissions` is null or holds `key`; otherwise the tooltip. */
 export function adminPermissionLock(permissions, key) {

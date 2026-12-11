@@ -69,7 +69,7 @@ async function sampleAdminInvite(to) {
   const { adminInviteEmail } = await import("../scripts/generate-notification-email.mjs");
   return adminInviteEmail({
     inviterName: "Sample Admin",
-    permissions: ["reviews", "messages"],
+    permissions: ["reviews", "payments"],
     email: to || "you@example.com",
     expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(),
   }, {

@@ -10,7 +10,7 @@
  */
 import { supabase, unwrap } from "../supabase.js";
 
-export const ADMIN_PERMISSIONS = ["reviews", "payments", "messages", "admins"];
+export const ADMIN_PERMISSIONS = ["reviews", "payments", "admins"];
 
 // The database's staff check speaks in lower case for logs; an admin removed
 // while the page was open reads this instead.

@@ -2234,11 +2234,11 @@ console.log("\nadmin team and email switches (20261211100000)");
   await admin.from("platform_admins").insert({ user_id: reviewer.id, permissions: ["reviews"] });
 
   const team = await lead.client.rpc("admin_team");
-  !team.error && team.data?.me?.permissions?.length === 4 && team.data.admins.some((row) => row.user_id === reviewer.id)
+  !team.error && team.data?.me?.permissions?.join() === "reviews,payments,admins" && team.data.admins.some((row) => row.user_id === reviewer.id)
     ? ok("admin_team() lists the admins and the caller's own permissions")
     : fail("admin_team()", team.error ?? team.data?.me);
 
-  const invited = await staffRouteAs("admin-invite", lead.client, { body: { action: "invite", email: `team-new-${stamp}@example.com`, permissions: ["reviews", "messages"] } });
+  const invited = await staffRouteAs("admin-invite", lead.client, { body: { action: "invite", email: `team-new-${stamp}@example.com`, permissions: ["reviews", "payments"] } });
   invited.status === 200 && invited.id
     ? ok("an admin with Admins invites through /api/admin-invite")
     : fail(`invite: ${invited.status}`, invited.error);
@@ -2262,8 +2262,13 @@ console.log("\nadmin team and email switches (20261211100000)");
   !changed.error && changed.data?.join() === "reviews,payments"
     ? ok("set_admin_permissions(target_user, new_permissions)")
     : fail("set permissions", changed.error ?? changed.data);
-  const money = await reviewer.client.rpc("release_held_message", { target_message: lead.id });
-  money.error?.hint === "admin_permission:messages" ? ok("a write outside the admin's permissions is refused") : fail("messages refusal", money.error);
+  const outside = await reviewer.client.rpc("set_admin_permissions", { target_user: lead.id, new_permissions: ["reviews"] });
+  outside.error?.hint === "admin_permission:admins" ? ok("a write outside the admin's permissions is refused") : fail("admins refusal", outside.error);
+  const oldKey = await lead.client.rpc("set_admin_permissions", { target_user: reviewer.id, new_permissions: ["messages"] });
+  const oldInvite = await lead.client.rpc("invite_admin", { invite_email: `team-old-${stamp}@example.com`, invite_permissions: ["reviews", "messages"] });
+  oldKey.error?.code === "22023" && oldInvite.error?.code === "22023"
+    ? ok("the removed messages permission is refused as unknown")
+    : fail("messages permission", oldKey.error ?? oldKey.data ?? oldInvite.error);
 
   const prefs = await reviewer.client.rpc("set_admin_email_preference", { category: "rfqs", enabled: false });
   !prefs.error && prefs.data?.rfqs === false && prefs.data?.money === true
