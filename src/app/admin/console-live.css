@@ -160,3 +160,21 @@
 /* An action the signed-in admin lacks the permission for (AdminPermissions.jsx): the existing disabled looks. */
 .admin-review-page .admin-decline-button:disabled,
 .admin-review-page .admin-delete-factory-button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Admins table: three permissions, the row menu at the far right. */
+.admin-team-card .settings-permission-row {
+  grid-template-columns: minmax(240px, 1.4fr) repeat(3, minmax(130px, 1fr)) 36px;
+}
+.admin-team-card .settings-permission-row.header > span:not(:first-child),
+.admin-team-card .settings-permission-row > .settings-check {
+  justify-self: center;
+  text-align: center;
+}
+.admin-team-card .settings-member-menu { justify-self: end; }
+@media (max-width: 760px) {
+  .admin-team-card .settings-permission-row { min-width: 620px; }
+}
+
+/* Email switches: even spacing between rows, the switch beside its text. */
+.admin-email-switches .settings-inline-row { padding: 14px 0; }
+.admin-email-switches .settings-inline-row:last-child { padding-bottom: 0; }
