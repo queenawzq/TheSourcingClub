@@ -178,7 +178,7 @@ function AdminConsole() {
         onSignOut={signOut}
         validateThresholds={thresholdProblem}
         settingsSections={<AdminTeamSettings />}
-        canEditThresholds={permissions.includes("reviews")}
+        adminPermissions={permissions}
       />
     </DataProvider>
   );

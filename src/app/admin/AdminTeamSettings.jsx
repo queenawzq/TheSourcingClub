@@ -307,13 +307,13 @@ export function AdminTeam() {
             <div className="settings-drawer-form">
               <label>
                 <span>Email</span>
-                <input value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} placeholder="name@company.com" type="email" name="adminInviteEmail" />
+                <input value={inviteEmail} onChange={(event) => { setInviteEmail(event.target.value); setInviteError(null); }} placeholder="name@company.com" type="email" name="adminInviteEmail" />
               </label>
               <fieldset className="settings-drawer-authority">
                 <legend>Permissions</legend>
                 {ADMIN_PERMISSION_COLUMNS.map((column) => (
                   <label key={column.key}>
-                    <input type="checkbox" defaultChecked={column.key === "reviews"} data-permission={column.key} aria-label={column.label} />
+                    <input type="checkbox" defaultChecked={column.key === "reviews"} data-permission={column.key} aria-label={column.label} onChange={() => setInviteError(null)} />
                     <span>
                       <strong>{column.label}</strong>
                       <small>{column.detail}</small>

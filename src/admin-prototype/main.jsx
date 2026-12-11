@@ -1579,7 +1579,7 @@ function AdminQuoteDetail({ quote, rfq, onBack, detail = null, backLabel = null 
   );
 }
 
-function UsersPage({ users, onToggleStatus }) {
+function UsersPage({ users, onToggleStatus, accessLocked = () => "" }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [userType, setUserType] = useState("All user types");
   const [status, setStatus] = useState("All statuses");
@@ -1640,7 +1640,7 @@ function UsersPage({ users, onToggleStatus }) {
                     <td><StatusPill tone={user.status === "Active" ? "success" : user.status === "Signup not finished" ? "warning" : "neutral"}>{user.status}</StatusPill></td>
                     <td>
                       {user.protected ? <span className="admin-current-account">Current account</span> : (
-                        <button className={`secondary-btn admin-user-access-button ${user.status !== "Disabled" ? "disable" : "enable"}`} type="button" aria-label={`${user.status !== "Disabled" ? "Disable" : "Enable"} ${user.name}`} onClick={() => onToggleStatus(user.id)}>
+                        <button className={`secondary-btn admin-user-access-button ${user.status !== "Disabled" ? "disable" : "enable"}`} type="button" aria-label={`${user.status !== "Disabled" ? "Disable" : "Enable"} ${user.name}`} disabled={Boolean(accessLocked(user))} title={accessLocked(user) || undefined} onClick={() => onToggleStatus(user.id)}>
                           {user.status !== "Disabled" ? "Disable" : "Enable"}
                         </button>
                       )}
@@ -2048,7 +2048,7 @@ function SettingsPage({ user, account, onSignOut, testEmailsIntro, testEmailsUna
   );
 }
 
-function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, validateThresholds, matchingPanel = null, registryPanel = null, extraNav = [], onSignOut, settingsSections = null, canEditThresholds = true } = {}) {
+function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, validateThresholds, matchingPanel = null, registryPanel = null, extraNav = [], onSignOut, settingsSections = null, adminPermissions = null } = {}) {
   // Everything below reads through the data seam. admin-prototype.html serves
   // the constants in this file; admin.html serves the marketplace. The
   // components in between never learn which.
@@ -2263,6 +2263,11 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
     window.setTimeout(() => setToast(""), !decisionEmail || decisionEmail.outcome === "emailed" ? 2400 : 7000);
     return true;
   };
+  // Live only: what this admin may change (null = everything, as in the prototype).
+  const may = (key) => !adminPermissions || adminPermissions.includes(key);
+  const userAccessLocked = (user) => (user.type === "Admin"
+    ? (may("admins") ? "" : "Only an admin with the Admins permission can change this.")
+    : (may("reviews") ? "" : "Only an admin with the Reviews permission can change this."));
   const deleteFactoryProfile = actions.deleteFactory ? async (id, confirmation) => {
     const result = await actions.deleteFactory(id, confirmation);
     setSelectedProfile(null);
@@ -2330,11 +2335,11 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
           : <>
       {screen === "Overview" && <Overview profiles={profiles} rfqRows={rfqList} quoteRows={quoteList} metrics={metrics} onReview={openReview} onNavigate={navigate} onOpenRfq={openRfq} showNotifications={showNotifications} />}
       {["RFQs", "Quotes", "Verification"].includes(screen) && <QueuePage matchingPanel={matchingPanel} kind={screen} profiles={profiles} rfqRows={rfqList} quoteRows={quoteList} onReview={openReview} onOpenRfq={openRfq} onOpenQuote={openQuote} />}
-      {screen === "Users" && <UsersPage users={users} onToggleStatus={toggleUserStatus} />}
-      {screen === "Review" && selectedProfile && <VerificationDetail profile={selectedProfile} submission={reviewSubmission} documents={reviewDocuments} onDocumentUrl={actions.documentUrl} onBack={() => navigate(reviewBack)} onDecision={decide} onSuggestRequest={actions.suggestReviewRequest} onDeleteFactory={deleteFactoryProfile} onDeleteBrand={deleteBrandProfile} deciding={deciding} emailRefresh={emailRefresh} registryPanel={registryPanel} onRegistryChange={registryPanel || actions.verificationScore ? reloadQueue : null} />}
+      {screen === "Users" && <UsersPage users={users} onToggleStatus={toggleUserStatus} accessLocked={userAccessLocked} />}
+      {screen === "Review" && selectedProfile && <VerificationDetail profile={selectedProfile} submission={reviewSubmission} documents={reviewDocuments} onDocumentUrl={actions.documentUrl} onBack={() => navigate(reviewBack)} onDecision={decide} onSuggestRequest={actions.suggestReviewRequest} onDeleteFactory={may("reviews") ? deleteFactoryProfile : null} onDeleteBrand={may("reviews") ? deleteBrandProfile : null} deciding={deciding} emailRefresh={emailRefresh} registryPanel={registryPanel} onRegistryChange={registryPanel || actions.verificationScore ? reloadQueue : null} />}
       {screen === "RFQ detail" && <AdminRfqDetail rfq={selectedRfq} backLabel={rfqBack} onBack={() => navigate(rfqBack)} onOpenQuote={openQuote} quoteRows={quoteList} detail={shownDetail} />}
       {screen === "Quote detail" && <AdminQuoteDetail quote={selectedQuote} rfq={selectedRfq} onBack={() => navigate(quoteBack)} detail={shownDetail} backLabel={quoteBack} />}
-      {screen === "Settings" && <SettingsPage user={viewer.user} account={currentAdmin} onSignOut={actions.signOut} testEmailsIntro={testEmailsIntro} testEmailsUnavailable={testEmailsUnavailable} validateThresholds={validateThresholds} extraSections={settingsSections} canEditThresholds={canEditThresholds} />}
+      {screen === "Settings" && <SettingsPage user={viewer.user} account={currentAdmin} onSignOut={actions.signOut} testEmailsIntro={testEmailsIntro} testEmailsUnavailable={testEmailsUnavailable} validateThresholds={validateThresholds} extraSections={settingsSections} canEditThresholds={may("reviews")} />}
             </>}
       {toast && <div className="app-toast admin-toast" role="status">{toast}</div>}
     </div>
