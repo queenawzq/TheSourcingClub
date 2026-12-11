@@ -1357,6 +1357,8 @@ a.vr-text-action {
 
 .vr-photo-wait { display: grid; place-items: center; width: 100%; height: 100%; }
 .vr-evidence-file button.vr-text-action:disabled { color: var(--vr-muted); cursor: default; }
+/* Live only: an action the admin lacks the permission for (LockedButton). */
+button.vr-text-action:disabled, button.vr-text-action:disabled:hover { color: var(--vr-muted); cursor: default; text-decoration: none; }
 
 @media (max-width: 760px) {
   .vr-card-state { padding: 16px; flex-wrap: wrap; }

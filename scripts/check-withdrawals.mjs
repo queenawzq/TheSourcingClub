@@ -961,14 +961,16 @@ for (const [why, row] of [
 // counts (paymentsQueueHref, src/lib/domain/admin.js): Payout owed if it has
 // rows, else Failed, else Processing, else Withdrawals, else Needs checking;
 // the plain board when nothing is there or a read fails. The board itself
-// opens on Payout owed, as on main; only ?tab= opens another tab.
-// (Changed Nov 20: the board used to pick its own first tab with rows.)
+// opens on Payout owed while something is owed; Payout owed has a tab only
+// then, and with it gone (or a ?tab= for a tab not drawn) the board opens on
+// the first tab with rows, else the first tab.
 {
   const fs = await import("node:fs");
   const board = fs.readFileSync(new URL("../src/app/admin/AdminPayments.jsx", import.meta.url), "utf8");
   assert.match(board, /get\("tab"\)/, "?tab= opens the tab asked for");
-  assert.match(board, /\? chosen : "payout"/, "and with none asked for, the board opens on Payout owed");
-  assert.doesNotMatch(board, /firstWithRows/, "the board no longer picks a tab of its own");
+  assert.match(board, /id !== "payout" \|\| sections\.payout\.length > 0/, "Payout owed has a tab only while something is owed");
+  assert.match(board, /\? chosen\s*: \(tabs\.find\(\(\[id\]\) => sections\[id\]\?\.length > 0\) \?\? tabs\[0\]\)\[0\]/,
+    "and with none asked for, the board opens on the first tab with rows (Payout owed when it has them), else the first tab");
   // One rule for the board's queues and the overview's link (43273dc1).
   const { boardSections, countedByOverview, countedQueue } = await import("../src/shared/payments-board-sections.mjs");
   const admin = fs.readFileSync(new URL("../src/lib/domain/admin.js", import.meta.url), "utf8");

@@ -12,7 +12,7 @@
  * out here, so the screen and the database cannot disagree about what a brand
  * was shown, and a rate changed later changes no JavaScript at all.
  */
-import { supabase, unwrap } from "../supabase.js";
+import { permissionRefusal, supabase, unwrap } from "../supabase.js";
 import { byCreated, readByIds, readEveryPage } from "../read-pages.js";
 
 const PAYMENT_COLUMNS = `
@@ -199,6 +199,8 @@ const RELEASE_REFUSALS = {
 };
 
 function saidToStaff(failure) {
+  const refused = permissionRefusal(failure);
+  if (refused) return refused;
   const words = RELEASE_REFUSALS[failure?.cause?.hint];
   const sentence = typeof words === "function" ? words(failure.cause) : words;
   if (sentence) return new Error(sentence);

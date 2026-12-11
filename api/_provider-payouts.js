@@ -543,8 +543,13 @@ export function payoutRoute({ provider, build, label, settings }) {
     const staff = await caller.rpc("is_platform_admin");
     if (tokenRefused(staff)) return reply(response, 401, { error: "Your sign-in expired. Sign in again." });
     if (staff.error || staff.data !== true) return reply(response, 403, { error: STAFF_ONLY });
-
     const { action, paymentId, paidToChangedAt, cnyConfirmed } = jsonBody(request);
+    // Reading (sync, preview) stays open to every admin; anything that acts
+    // needs the payments permission (20261211100000), in the database's words.
+    if (!["sync", "preview"].includes(action)) {
+      const allowed = await caller.rpc("require_admin_permission", { permission: "payments" });
+      if (allowed.error) return reply(response, 403, { error: allowed.error.message, kind: "no_permission" });
+    }
     try {
       if (action === "sync") {
         const synced = await syncAttempts({ client, db });

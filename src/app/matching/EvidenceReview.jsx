@@ -11,6 +11,7 @@ import {
 import { listTermsByKind, termLabel } from "../../lib/domain/taxonomy.js";
 import { MATCH_KINDS } from "../../lib/domain/matching.js";
 import { useMatchingEnabled } from "./MatchingProfile.jsx";
+import { LockedButton } from "../../shared/AdminPermissions.jsx";
 import "./matching.css";
 // What each state means to the person reading it. "pending" with a note from
 // staff is a request for more information, not a file waiting in the queue.
@@ -334,7 +335,8 @@ export default function EvidenceReview({ org = null, staff = false }) {
                         ["pending", "Ask for more information"],
                         ["verified", "Approve"],
                       ].map(([decision, text]) => (
-                        <button
+                        <LockedButton
+                          need="reviews"
                           type="button"
                           key={decision}
                           className={`matching-btn${decision === "verified" ? " is-primary" : ""}`}
@@ -361,7 +363,7 @@ export default function EvidenceReview({ org = null, staff = false }) {
                           }
                         >
                           {text}
-                        </button>
+                        </LockedButton>
                       ))}
                     </div>
                   </>

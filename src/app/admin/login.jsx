@@ -20,6 +20,12 @@ function safeDestination() {
   return value?.startsWith("/admin.html") ? value : "/admin.html?screen=overview";
 }
 
+// The address an admin invitation was sent to, filled in for its "Log in".
+const INVITED_EMAIL = (() => {
+  const params = new URLSearchParams(window.location.search);
+  return params.get("next")?.includes("admin_invite=") ? params.get("email") ?? "" : "";
+})();
+
 function AdminLogin() {
   const {
     status,
@@ -61,7 +67,8 @@ function AdminLogin() {
     setAccessState("checking");
     isPlatformAdmin().then((allowed) => {
       if (cancelled) return;
-      if (allowed) {
+      // An admin invitation's link: not staff yet, so the page it came from accepts it.
+      if (allowed || /[?&]admin_invite=/.test(destination)) {
         setAccessState("allowed");
         window.location.replace(destination);
       } else {
@@ -258,7 +265,7 @@ function AdminLogin() {
             <form className="admin-login-form" onSubmit={submitLogin}>
               <label>
                 <span>Staff email</span>
-                <input type="email" name="email" placeholder="you@thesourcingclub.com" autoComplete="email" required />
+                <input type="email" name="email" placeholder="you@thesourcingclub.com" autoComplete="email" required defaultValue={INVITED_EMAIL} />
               </label>
               <label>
                 <span>Password</span>
@@ -285,7 +292,7 @@ function AdminLogin() {
 
         {DemoSignIn && showingSignIn && (
           <Suspense fallback={null}>
-            <DemoSignIn only={["admin"]} busy={busy} onPick={demoSignIn}>
+            <DemoSignIn only={["admin", "reviewer"]} busy={busy} onPick={demoSignIn}>
               The brand and factory accounts are on the <a href="/app.html">main sign-in</a>.
             </DemoSignIn>
           </Suspense>

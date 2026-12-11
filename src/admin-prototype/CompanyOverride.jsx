@@ -18,6 +18,7 @@ import { createPortal } from "react-dom";
 import { countryName, signupCountries } from "../shared/company-address.mjs";
 import { WEB_ADDRESS_WORDS, webAddress } from "../shared/web-address.mjs";
 import { SiteCombobox } from "./SiteCombobox.jsx";
+import { LockedButton } from "../shared/AdminPermissions.jsx";
 
 const KIND_WORDS = { manufacturer: "Factory", trading_company: "Trading company" };
 const RESULT_WORDS = { found: "Found on", expired: "Expired on", not_found: "Not found on", could_not_check: "Couldn't check" };
@@ -165,12 +166,12 @@ export function CompanyOverride({ orgId, entityType, actions, refreshKey = 0, on
       {canChangeType && !showHistory && (
         <div className="vr-company-field">
           <div className="factory-detail-pair"><span>Type</span><strong>{KIND_WORDS[currentKind]}</strong></div>
-          <button className="vr-text-action" type="button" aria-label="Edit type" onClick={start}>Edit</button>
+          <LockedButton need="reviews" className="vr-text-action" type="button" aria-label="Edit type" onClick={start}>Edit</LockedButton>
         </div>
       )}
       {canChangeType && showHistory && (
         <div className="vr-override-actions">
-          <button className="vr-text-action" type="button" onClick={start}>Change type</button>
+          <LockedButton need="reviews" className="vr-text-action" type="button" onClick={start}>Change type</LockedButton>
         </div>
       )}
       {showHistory && history.length > 0 && (
@@ -256,14 +257,14 @@ export function CompanyFields({ values, onSave, address = null, onSaveAddress = 
       {fields.map((field) => (
         <div className="vr-company-field" key={field.key}>
           <div className="factory-detail-pair"><span>{field.label}</span><strong>{field.shown || "Not given"}</strong></div>
-          <button className="vr-text-action" type="button" aria-label={`Edit ${field.label.toLowerCase()}`} onClick={() => start(field.key)}>Edit</button>
+          <LockedButton need="reviews" className="vr-text-action" type="button" aria-label={`Edit ${field.label.toLowerCase()}`} onClick={() => start(field.key)}>Edit</LockedButton>
         </div>
       ))}
       {/* The address (Nov 26): edited here with the company's other details, not in the Address check. */}
       {address && onSaveAddress && (
         <div className="vr-company-field">
           <div className="factory-detail-pair"><span>{address.label}</span><strong>{address.value || "Not given"}</strong></div>
-          <button className="vr-text-action" type="button" aria-label={`Edit ${address.label.toLowerCase()}`} onClick={() => setAddressOpen(true)}>Edit</button>
+          <LockedButton need="reviews" className="vr-text-action" type="button" aria-label={`Edit ${address.label.toLowerCase()}`} onClick={() => setAddressOpen(true)}>Edit</LockedButton>
         </div>
       )}
       {addressOpen && <AddressDialog label={address.label} address={address.value} onSave={onSaveAddress} onClose={() => setAddressOpen(false)} />}
@@ -396,7 +397,7 @@ export function CompanyDetails({ values, kind = null, address = null, accountTyp
     <>
       <div className="vr-section-head">
         <h3>Company details</h3>
-        {!editing && <button className="vr-text-action" type="button" onClick={start}>Edit details</button>}
+        {!editing && <LockedButton need="reviews" className="vr-text-action" type="button" onClick={start}>Edit details</LockedButton>}
       </div>
       <div className="vr-fields">
         {rows.map((row) => (!editing ? (

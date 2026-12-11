@@ -80,4 +80,7 @@ export const DEMO_LOGINS = {
   verifyTrTwin: { role: "Score C2: shares C's tax number", name: "Merter Denim", email: "demo-verify-tr-twin@example.com" },
   verifyPt: { role: "Score D: Portugal, EU VIES", name: "Têxteis Douro", email: "demo-verify-pt@example.com" },
   admin: { role: "Admin", name: "Demo Admin", email: "demo-admin@example.com", admin: true },
+  // A second admin with the Reviews permission only: payments, messages and
+  // the admin team are refused, and it gets no money emails.
+  reviewer: { role: "Admin, reviews only", name: "Demo Reviewer", email: "demo-reviewer@example.com", admin: true },
 };

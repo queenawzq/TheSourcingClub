@@ -22,8 +22,13 @@ export default async function handler(request, response) {
   const staff = await caller.rpc("is_platform_admin");
   if (tokenRefused(staff)) return reply(response, 401, { error: "Your sign-in expired. Sign in again." });
   if (staff.error || staff.data !== true) return reply(response, 403, { error: "This is limited to platform staff." });
-
   const { action, withdrawalId, provider: asked, cnyConfirmed } = jsonBody(request);
+  // Reading (sync, preview) stays open to every admin; anything that acts
+  // needs the payments permission (20261211100000), in the database's words.
+  if (!["sync", "preview"].includes(action)) {
+    const allowed = await caller.rpc("require_admin_permission", { permission: "payments" });
+    if (allowed.error) return reply(response, 403, { error: allowed.error.message, kind: "no_permission" });
+  }
   // "Check again" on a Stripe withdrawal from the factory's one balance
   // (the board's "Needs checking" tab): settles what Stripe did, never sends.
   if (action === "check_stripe") {

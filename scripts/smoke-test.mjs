@@ -2225,6 +2225,92 @@ console.log("\nstaff emails (20261210200000)");
   }
 }
 
+console.log("\nadmin team and email switches (20261211100000)");
+{
+  const lead = await signedInUser(`team-lead-${stamp}@example.com`);
+  const reviewer = await signedInUser(`team-reviewer-${stamp}@example.com`);
+  const invitee = await signedInUser(`team-new-${stamp}@example.com`);
+  await admin.from("platform_admins").insert({ user_id: lead.id });
+  await admin.from("platform_admins").insert({ user_id: reviewer.id, permissions: ["reviews"] });
+
+  const team = await lead.client.rpc("admin_team");
+  !team.error && team.data?.me?.permissions?.join() === "reviews,payments,admins" && team.data.admins.some((row) => row.user_id === reviewer.id)
+    ? ok("admin_team() lists the admins and the caller's own permissions")
+    : fail("admin_team()", team.error ?? team.data?.me);
+
+  const invited = await staffRouteAs("admin-invite", lead.client, { body: { action: "invite", email: `team-new-${stamp}@example.com`, permissions: ["reviews", "payments"] } });
+  invited.status === 200 && invited.id
+    ? ok("an admin with Admins invites through /api/admin-invite")
+    : fail(`invite: ${invited.status}`, invited.error);
+  const refused = await staffRouteAs("admin-invite", reviewer.client, { body: { action: "invite", email: `team-other-${stamp}@example.com`, permissions: ["reviews"] } });
+  refused.status === 403 && /permission to manage admins/.test(refused.error ?? "")
+    ? ok("an admin without Admins is refused, in words")
+    : fail(`invite without Admins: ${refused.status}`, refused.error);
+  const again = await staffRouteAs("admin-invite", lead.client, { body: { action: "resend", id: invited.id } });
+  again.status === 429 ? ok("an invitation is not resent within a minute") : fail(`resend: ${again.status}`, again.error);
+  const preview = await staffRouteAs("admin-invite", null, { body: { action: "preview", token: "0".repeat(64) } });
+  preview.status === 200 && preview.state === "unknown" ? ok("a made-up link previews as unknown") : fail("preview", preview);
+
+  const wrongToken = await invitee.client.rpc("accept_admin_invitation", { token: "f".repeat(64) });
+  wrongToken.error?.hint === "invitation_unknown" ? ok("accepting needs the link's token") : fail("accept with a wrong token", wrongToken.error);
+  const revoked = await lead.client.rpc("revoke_admin_invitation", { target_invitation: invited.id });
+  !revoked.error ? ok("revoke_admin_invitation(target_invitation)") : fail("revoke", revoked.error);
+
+  const own = await lead.client.rpc("set_admin_permissions", { target_user: lead.id, new_permissions: ["reviews"] });
+  own.error?.hint === "own_permissions" ? ok("nobody changes their own permissions") : fail("own permissions", own.error);
+  const changed = await lead.client.rpc("set_admin_permissions", { target_user: reviewer.id, new_permissions: ["reviews", "payments"] });
+  !changed.error && changed.data?.join() === "reviews,payments"
+    ? ok("set_admin_permissions(target_user, new_permissions)")
+    : fail("set permissions", changed.error ?? changed.data);
+  const outside = await reviewer.client.rpc("set_admin_permissions", { target_user: lead.id, new_permissions: ["reviews"] });
+  outside.error?.hint === "admin_permission:admins" ? ok("a write outside the admin's permissions is refused") : fail("admins refusal", outside.error);
+  const oldKey = await lead.client.rpc("set_admin_permissions", { target_user: reviewer.id, new_permissions: ["messages"] });
+  const oldInvite = await lead.client.rpc("invite_admin", { invite_email: `team-old-${stamp}@example.com`, invite_permissions: ["reviews", "messages"] });
+  oldKey.error?.code === "22023" && oldInvite.error?.code === "22023"
+    ? ok("the removed messages permission is refused as unknown")
+    : fail("messages permission", oldKey.error ?? oldKey.data ?? oldInvite.error);
+
+  const prefs = await reviewer.client.rpc("set_admin_email_preference", { category: "rfqs", enabled: false });
+  !prefs.error && prefs.data?.rfqs === false && prefs.data?.money === true
+    ? ok("set_admin_email_preference(category, enabled) / my_admin_email_preferences()")
+    : fail("email switch", prefs.error ?? prefs.data);
+
+  // The review round (20261211100200).
+  const company = await staffRouteAs("admin-invite", lead.client, { body: { action: "invite", email: `brand-${stamp}@example.com`, permissions: ["reviews"] } });
+  company.status === 400 && company.code === "company_address" && /belongs to a company account/.test(company.error ?? "")
+    ? ok("a company account's address is not invited")
+    : fail(`invite a company address: ${company.status}`, company.error);
+  const garbled = await staffRouteAs("admin-invite", lead.client, { body: "{not json" });
+  garbled.status === 400 ? ok("a body that isn't JSON is a 400") : fail(`malformed invite body: ${garbled.status}`, garbled.error);
+  const viewOnly = await signedInUser(`team-view-${stamp}@example.com`);
+  await admin.from("platform_admins").insert({ user_id: viewOnly.id, permissions: [] });
+  const disableStaff = await staffRouteAs("admin-users", reviewer.client, { method: "PATCH", body: { userId: viewOnly.id, disabled: true } });
+  disableStaff.status === 403 && /permission to manage admins/.test(disableStaff.error ?? "")
+    ? ok("disabling a staff account needs Admins")
+    : fail(`disable staff without Admins: ${disableStaff.status}`, disableStaff.error);
+  const disableUser = await staffRouteAs("admin-users", viewOnly.client, { method: "PATCH", body: { userId: brand.id, disabled: true } });
+  disableUser.status === 403 && /permission to review companies/.test(disableUser.error ?? "")
+    ? ok("disabling a company's user needs Reviews")
+    : fail(`disable user without Reviews: ${disableUser.status}`, disableUser.error);
+  const deleteCompany = await staffRouteAs("admin-delete-brand", viewOnly.client, { body: { orgId: org.id, confirmName: org.name } });
+  deleteCompany.status === 403 && /permission to review companies/.test(deleteCompany.error ?? "")
+    ? ok("deleting a company needs Reviews")
+    : fail(`delete without Reviews: ${deleteCompany.status}`, deleteCompany.error);
+  const readBack = await staffRouteAs("withdrawal", viewOnly.client, { body: { action: "sync" } });
+  readBack.status !== 403 ? ok("the withdrawals read-back stays open to every admin") : fail("withdrawal sync refused", readBack.error);
+  const decide = await staffRouteAs("withdrawal", viewOnly.client, { body: { action: "approve", withdrawalId: viewOnly.id } });
+  decide.status === 403 && /permission to manage payments/.test(decide.error ?? "")
+    ? ok("approving a withdrawal needs Payments")
+    : fail(`approve without Payments: ${decide.status}`, decide.error);
+  const anonKeys = await createClient(URL, ANON, { auth: { persistSession: false } }).rpc("admin_permission_keys");
+  anonKeys.error ? ok("admin_permission_keys() is not open to anon") : fail("anon admin_permission_keys", anonKeys.data);
+  await admin.from("platform_admins").delete().eq("user_id", viewOnly.id);
+
+  const removed = await lead.client.rpc("remove_admin", { target_user: reviewer.id });
+  !removed.error ? ok("remove_admin(target_user)") : fail("remove", removed.error);
+  await admin.from("platform_admins").delete().eq("user_id", lead.id);
+}
+
 console.log("\ndaily notifications and dates in the reader's zone");
 {
   // The server's copy of the date wording must say what the bell says.

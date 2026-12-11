@@ -26,6 +26,9 @@ import { thresholdProblem } from "./review-thresholds.js";
 import ErrorBoundary from "../../lib/ErrorBoundary.jsx";
 import App from "../../admin-prototype/main.jsx";
 import { reservedEmailNotice } from "../../shared/reserved-email.mjs";
+import AdminTeamSettings from "./AdminTeamSettings.jsx";
+import { useMyAdminPermissions } from "./admin-permissions.jsx";
+import AdminInviteLanding from "./AdminInviteLanding.jsx";
 import "../shell.css";
 import "./console-live.css";
 import "../live-quiet.css";
@@ -84,6 +87,9 @@ function SignInPrompt() {
  */
 const SIGNED_IN = ["ready", "no-org"];
 
+// An admin invitation's link (api/admin-invite): read once, before any gate.
+const ADMIN_INVITE = new URLSearchParams(window.location.search).get("admin_invite");
+
 function AdminConsole() {
   const { status, error, user, signOut } = useAuth();
   const [staff, setStaff] = useState(null);
@@ -113,6 +119,9 @@ function AdminConsole() {
     return () => { cancelled = true; };
   }, [status]);
 
+  // What this admin may change (20261211100000); reading stays open to all.
+  const permissions = useMyAdminPermissions(Boolean(staff), user?.id);
+
   if (status === "unconfigured" || !isConfigured) {
     return (
       <Gate title="Backend not connected">
@@ -123,6 +132,7 @@ function AdminConsole() {
       </Gate>
     );
   }
+  if (ADMIN_INVITE) return <AdminInviteLanding token={ADMIN_INVITE} />;
   if (status === "loading") return <Gate title="Checking your session…" />;
   if (status === "signed-out") return <SignInPrompt />;
   if (status === "error") {
@@ -161,6 +171,8 @@ function AdminConsole() {
         extraNav={STAFF_PAGES}
         onSignOut={signOut}
         validateThresholds={thresholdProblem}
+        settingsSections={<AdminTeamSettings />}
+        adminPermissions={permissions}
       />
     </DataProvider>
   );

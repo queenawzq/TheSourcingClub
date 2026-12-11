@@ -28,6 +28,7 @@ import { WEB_ADDRESS_WORDS, webAddress } from "../shared/web-address.mjs";
 import { AddressDialog } from "./CompanyOverride.jsx";
 import { SiteCombobox } from "./SiteCombobox.jsx";
 import "./verification-score.css";
+import { LockedButton } from "../shared/AdminPermissions.jsx";
 import "./ai-review.css";
 
 function useCountUp(value, duration = 700) {
@@ -956,7 +957,7 @@ function SubCheck({ check, groupKey, legalName, canReason: canReasonGiven, actio
               <p className="vr-compare"><span>Company:</span> {field.typed}</p>
               <p className="vr-compare"><span>{documentLabel}:</span> {field.value}
                 {field.explainTyped && onExplainTyped && explainingTyped !== field.key && !mode && (
-                  <button className="vr-text-action is-inline vr-line-action" type="button" onClick={() => setExplainingTyped(field.key)}>Explain</button>
+                  <LockedButton need="reviews" className="vr-text-action is-inline vr-line-action" type="button" onClick={() => setExplainingTyped(field.key)}>Explain</LockedButton>
                 )}
               </p>
               {explainingTyped === field.key && (
@@ -968,7 +969,7 @@ function SubCheck({ check, groupKey, legalName, canReason: canReasonGiven, actio
           {dup && !dup.explained && !explainingDup && (
             <p className="vr-compare is-dup">
               <span>Same number as</span> <strong>{dup.with}</strong>
-              {explainDup && <button className="vr-text-action" type="button" onClick={() => setExplainingDup(true)}>Explain</button>}
+              {explainDup && <LockedButton need="reviews" className="vr-text-action" type="button" onClick={() => setExplainingDup(true)}>Explain</LockedButton>}
             </p>
           )}
           {dup && explainingDup && (
@@ -977,7 +978,7 @@ function SubCheck({ check, groupKey, legalName, canReason: canReasonGiven, actio
           {dup?.explained && !explainingDup && (
             <p className="vr-sub-note">
               <span>Same number as {dup.with}: {dup.explained.text}</span>
-              <small>{dup.explained.by}{explainDup && <> · <button className="vr-text-action is-quiet is-inline" type="button" onClick={() => setExplainingDup(true)}>Edit</button></>}</small>
+              <small>{dup.explained.by}{explainDup && <> · <LockedButton need="reviews" className="vr-text-action is-quiet is-inline" type="button" onClick={() => setExplainingDup(true)}>Edit</LockedButton></>}</small>
             </p>
           )}
           {check.staff?.note && mode !== "override" && <p className="vr-sub-note"><span>{check.staff.note}</span></p>}
@@ -993,19 +994,19 @@ function SubCheck({ check, groupKey, legalName, canReason: canReasonGiven, actio
           {!mode && (canRecord || canReason || (check.duplicate && !numberShown && !ownDup && actions.explainField) || canOverride || (canEditAddress && !check.lines?.some((entry) => entry.key === "typed"))) && (
             <div className="vr-sub-actions">
               {canRecord && (
-                <button className="vr-text-action" type="button" onClick={() => setMode("record")}>
+                <LockedButton need="reviews" className="vr-text-action" type="button" onClick={() => setMode("record")}>
                   {registry.result && registry.by && registry.by !== "Checked automatically" ? "Edit check" : "Record check"}
-                </button>
+                </LockedButton>
               )}
-              {canOverride && <button className="vr-text-action" type="button" onClick={() => setMode("override")}>{check.staff ? "Edit check" : "Record check"}</button>}
+              {canOverride && <LockedButton need="reviews" className="vr-text-action" type="button" onClick={() => setMode("override")}>{check.staff ? "Edit check" : "Record check"}</LockedButton>}
               {canEditAddress && !check.lines?.some((entry) => entry.key === "typed") && <button className="vr-text-action" type="button" onClick={() => setMode("address")}>Edit address</button>}
               {check.duplicate && !numberShown && !ownDup && actions.explainField && (
-                <button className="vr-text-action" type="button" onClick={() => setMode("shared")}>Explain shared number</button>
+                <LockedButton need="reviews" className="vr-text-action" type="button" onClick={() => setMode("shared")}>Explain shared number</LockedButton>
               )}
               {canReason && (
-                <button className="vr-text-action is-quiet" type="button" onClick={() => setMode("reason")}>
+                <LockedButton need="reviews" className="vr-text-action is-quiet" type="button" onClick={() => setMode("reason")}>
                   {check.reason && !check.reason.earlier ? "Edit reason" : "Add reason"}
-                </button>
+                </LockedButton>
               )}
             </div>
           )}
@@ -1068,7 +1069,7 @@ function ReadField({ field, value, onChange, onExplain, onExplainTyped, plain = 
         <p className="vr-compare is-typed">
           <span>Typed:</span> {marked(field.typed, value ?? "")}
           {field.explainTyped && onExplainTyped && !explainingTyped && (
-            <button className="vr-text-action" type="button" onClick={() => setExplainingTyped(true)}>Explain</button>
+            <LockedButton need="reviews" className="vr-text-action" type="button" onClick={() => setExplainingTyped(true)}>Explain</LockedButton>
           )}
         </p>
       )}
@@ -1081,7 +1082,7 @@ function ReadField({ field, value, onChange, onExplain, onExplainTyped, plain = 
       {!plain && dup && !dup.explained && !explaining && (
         <p className="vr-compare is-dup">
           <span>Same number as</span> <strong>{dup.with}</strong>
-          <button className="vr-text-action" type="button" onClick={() => setExplaining(true)}>Explain</button>
+          <LockedButton need="reviews" className="vr-text-action" type="button" onClick={() => setExplaining(true)}>Explain</LockedButton>
         </p>
       )}
       {!plain && dup && explaining && (
@@ -1096,7 +1097,7 @@ function ReadField({ field, value, onChange, onExplain, onExplainTyped, plain = 
       {!plain && dup?.explained && !explaining && (
         <p className="vr-sub-note">
           <span>Same number as {dup.with}: {dup.explained.text}</span>
-          <small>{dup.explained.by} · <button className="vr-text-action is-quiet is-inline" type="button" onClick={() => setExplaining(true)}>Edit</button></small>
+          <small>{dup.explained.by} · <LockedButton need="reviews" className="vr-text-action is-quiet is-inline" type="button" onClick={() => setExplaining(true)}>Edit</LockedButton></small>
         </p>
       )}
     </div>
@@ -1187,9 +1188,9 @@ function VerificationModal({ aiReview = null, group, groups = null, actions: sco
       <div className="vr-section-head">
         <h3>{group.evidencePane === false ? "What the AI read" : "Read from this document"}</h3>
         {canRun && !fixing && (
-          <button className="vr-text-action" type="button" onClick={() => { setRun({ state: "idle" }); setFixing(true); }}>
+          <LockedButton need="reviews" className="vr-text-action" type="button" onClick={() => { setRun({ state: "idle" }); setFixing(true); }}>
             Edit details
-          </button>
+          </LockedButton>
         )}
       </div>
       <div className="vr-fields">
@@ -1359,7 +1360,7 @@ function PhotoRecord({ photo, index, onSave, onDone }) {
       <SaveError text={save.error} />
       <div className="vr-record-actions">
         <button className="secondary-btn compact-btn" type="button" onClick={onDone}>Cancel</button>
-        <button className="primary-btn compact-btn" type="submit" disabled={save.busy || !result}>{save.busy ? "Saving…" : "Save"}</button>
+        <LockedButton need="reviews" className="primary-btn compact-btn" type="submit" disabled={save.busy || !result}>{save.busy ? "Saving…" : "Save"}</LockedButton>
       </div>
     </form>
   );
