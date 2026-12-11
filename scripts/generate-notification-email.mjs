@@ -434,7 +434,7 @@ export const ADMIN_PERMISSION_LABELS = {
  * address, then adds them. The sample in Test emails has no token.
  *
  * @param invite  { token, inviterName, permissions[], email, expiresAt }
- * @param env     { appUrl, logoUrl, supportEmail, companyAddress }
+ * @param env     { subjectPrefix?, appUrl, logoUrl, supportEmail, companyAddress }
  */
 export function adminInviteEmail(invite, env) {
   const inviter = String(invite.inviterName ?? "").trim();
@@ -461,7 +461,7 @@ export function adminInviteEmail(invite, env) {
 
   const text = [title, "", "Hello,", "", body, "", `${cta}: ${url}`, "", why, `${questions} ${env.supportEmail}.`].join("\n");
   const html = emailHtml({ locale: "en", title, eyebrow: "Admin invitation", greeting: "Hello,", body, url, cta, why, questions }, env);
-  return { subject: title, html, text };
+  return { subject: `${env.subjectPrefix ?? ""}${title}`, html, text };
 }
 
 // ---------------------------------------------------------------------------

@@ -4,7 +4,7 @@
  * server), decline and "paid by bank" as RPCs. Each carries the staff member's
  * own token; the database checks again.
  */
-import { kickNotificationEmails, supabase } from "../supabase.js";
+import { kickNotificationEmails, permissionRefusal, supabase } from "../supabase.js";
 
 const REFUSALS = {
   withdrawal_not_waiting: "This withdrawal isn't waiting any more. Reload the board.",
@@ -21,7 +21,7 @@ const REFUSALS = {
 };
 /** Staff's words when a withdrawal waits on money the factory owes TSC (api/_withdrawals.js says the same). */
 export const owesTscSentence = (amount) => `The factory owes TSC ${amount || "money"} (To recover, in Needs checking). This withdrawal waits until the factory's earnings cover it. You can still decline it.`;
-const said = (error) => new Error(error?.hint === "withdrawal_owes_tsc" ? owesTscSentence(error.details)
+const said = (error) => permissionRefusal(error) ?? new Error(error?.hint === "withdrawal_owes_tsc" ? owesTscSentence(error.details)
   : REFUSALS[error?.hint] ?? "That couldn't be done. Reload the page and try again.");
 
 async function call(body) {

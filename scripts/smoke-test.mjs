@@ -2269,6 +2269,38 @@ console.log("\nadmin team and email switches (20261211100000)");
   !prefs.error && prefs.data?.rfqs === false && prefs.data?.money === true
     ? ok("set_admin_email_preference(category, enabled) / my_admin_email_preferences()")
     : fail("email switch", prefs.error ?? prefs.data);
+
+  // The review round (20261211100200).
+  const company = await staffRouteAs("admin-invite", lead.client, { body: { action: "invite", email: `brand-${stamp}@example.com`, permissions: ["reviews"] } });
+  company.status === 400 && company.code === "company_address" && /belongs to a company account/.test(company.error ?? "")
+    ? ok("a company account's address is not invited")
+    : fail(`invite a company address: ${company.status}`, company.error);
+  const garbled = await staffRouteAs("admin-invite", lead.client, { body: "{not json" });
+  garbled.status === 400 ? ok("a body that isn't JSON is a 400") : fail(`malformed invite body: ${garbled.status}`, garbled.error);
+  const viewOnly = await signedInUser(`team-view-${stamp}@example.com`);
+  await admin.from("platform_admins").insert({ user_id: viewOnly.id, permissions: [] });
+  const disableStaff = await staffRouteAs("admin-users", reviewer.client, { method: "PATCH", body: { userId: viewOnly.id, disabled: true } });
+  disableStaff.status === 403 && /permission to manage admins/.test(disableStaff.error ?? "")
+    ? ok("disabling a staff account needs Admins")
+    : fail(`disable staff without Admins: ${disableStaff.status}`, disableStaff.error);
+  const disableUser = await staffRouteAs("admin-users", viewOnly.client, { method: "PATCH", body: { userId: brand.id, disabled: true } });
+  disableUser.status === 403 && /permission to review companies/.test(disableUser.error ?? "")
+    ? ok("disabling a company's user needs Reviews")
+    : fail(`disable user without Reviews: ${disableUser.status}`, disableUser.error);
+  const deleteCompany = await staffRouteAs("admin-delete-brand", viewOnly.client, { body: { orgId: org.id, confirmName: org.name } });
+  deleteCompany.status === 403 && /permission to review companies/.test(deleteCompany.error ?? "")
+    ? ok("deleting a company needs Reviews")
+    : fail(`delete without Reviews: ${deleteCompany.status}`, deleteCompany.error);
+  const readBack = await staffRouteAs("withdrawal", viewOnly.client, { body: { action: "sync" } });
+  readBack.status !== 403 ? ok("the withdrawals read-back stays open to every admin") : fail("withdrawal sync refused", readBack.error);
+  const decide = await staffRouteAs("withdrawal", viewOnly.client, { body: { action: "approve", withdrawalId: viewOnly.id } });
+  decide.status === 403 && /permission to manage payments/.test(decide.error ?? "")
+    ? ok("approving a withdrawal needs Payments")
+    : fail(`approve without Payments: ${decide.status}`, decide.error);
+  const anonKeys = await createClient(URL, ANON, { auth: { persistSession: false } }).rpc("admin_permission_keys");
+  anonKeys.error ? ok("admin_permission_keys() is not open to anon") : fail("anon admin_permission_keys", anonKeys.data);
+  await admin.from("platform_admins").delete().eq("user_id", viewOnly.id);
+
   const removed = await lead.client.rpc("remove_admin", { target_user: reviewer.id });
   !removed.error ? ok("remove_admin(target_user)") : fail("remove", removed.error);
   await admin.from("platform_admins").delete().eq("user_id", lead.id);

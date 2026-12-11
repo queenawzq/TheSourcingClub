@@ -12,9 +12,19 @@ import { supabase, unwrap } from "../supabase.js";
 
 export const ADMIN_PERMISSIONS = ["reviews", "payments", "messages", "admins"];
 
+// The database's staff check speaks in lower case for logs; an admin removed
+// while the page was open reads this instead.
+const NO_LONGER_STAFF = "Your account is no longer on the admin team. Reload the page.";
+function teamResult(result) {
+  if (result.error?.code === "42501" && /limited to platform staff/i.test(result.error.message ?? "")) {
+    throw new Error(NO_LONGER_STAFF);
+  }
+  return unwrap(result);
+}
+
 /** { me: { user_id, permissions }, admins: [...], invitations: [...] } */
 export async function adminTeam() {
-  return unwrap(await supabase.rpc("admin_team"));
+  return teamResult(await supabase.rpc("admin_team"));
 }
 
 async function inviteRoute(body, { signedIn = true } = {}) {
@@ -31,7 +41,8 @@ async function inviteRoute(body, { signedIn = true } = {}) {
   }
   const result = await response.json().catch(() => ({}));
   if (!response.ok || result.error) {
-    const failure = new Error(result.error || "That didn't go through. Try again.");
+    const failure = new Error(response.status === 403 && /limited to platform staff/i.test(result.error ?? "")
+      ? NO_LONGER_STAFF : result.error || "That didn't go through. Try again.");
     failure.code = result.code ?? null;
     throw failure;
   }
@@ -49,25 +60,25 @@ export function resendAdminInvitation(id) {
 }
 
 export async function revokeAdminInvitation(id) {
-  return unwrap(await supabase.rpc("revoke_admin_invitation", { target_invitation: id }));
+  return teamResult(await supabase.rpc("revoke_admin_invitation", { target_invitation: id }));
 }
 
 export async function setAdminPermissions(userId, permissions) {
-  return unwrap(await supabase.rpc("set_admin_permissions", { target_user: userId, new_permissions: permissions }));
+  return teamResult(await supabase.rpc("set_admin_permissions", { target_user: userId, new_permissions: permissions }));
 }
 
 export async function removeAdmin(userId) {
-  return unwrap(await supabase.rpc("remove_admin", { target_user: userId }));
+  return teamResult(await supabase.rpc("remove_admin", { target_user: userId }));
 }
 
 /** { signups, reviews, rfqs, money, permissions } for the signed-in admin. */
 export async function myAdminEmails() {
-  return unwrap(await supabase.rpc("my_admin_email_preferences"));
+  return teamResult(await supabase.rpc("my_admin_email_preferences"));
 }
 
 /** category: "signups" | "reviews" | "rfqs" | "money" */
 export async function setAdminEmail(category, enabled) {
-  return unwrap(await supabase.rpc("set_admin_email_preference", { category, enabled }));
+  return teamResult(await supabase.rpc("set_admin_email_preference", { category, enabled }));
 }
 
 /** What an invitation link's page may say before sign-in: { state, email }. */

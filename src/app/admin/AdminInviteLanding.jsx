@@ -19,6 +19,7 @@ const SIGNED_IN = ["ready", "no-org"];
 
 const CLOSED = {
   unknown: ["This invitation link isn't valid", "Ask the admin who invited you to send it again."],
+  replaced: ["This invitation link was replaced", "A newer invitation was sent to this address. Use the latest email."],
   revoked: ["This invitation was withdrawn", "Ask an admin to invite you again."],
   expired: ["This invitation has expired", "Ask an admin to send it again."],
 };
@@ -138,7 +139,7 @@ export default function AdminInviteLanding({ token }) {
     );
   }
 
-  const login = `/admin-login.html?next=${encodeURIComponent(`/admin.html?admin_invite=${token}`)}`;
+  const login = `/admin-login.html?next=${encodeURIComponent(`/admin.html?admin_invite=${token}`)}&email=${encodeURIComponent(email ?? "")}`;
   return (
     <div className="gate">
       <form className="gate-card" onSubmit={signUp}>

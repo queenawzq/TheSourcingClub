@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { EMAIL_LOGO_URL } from "./_email-assets.js";
 import { supabaseServerEnv } from "./_supabase-env.js";
 import { publicAppUrl, sendOneEmail, serviceClient } from "./_notification-sender.js";
+import { isLiveMarketplace } from "./_admin-email-sender.js";
 // Vercel compiles api/*.js as CommonJS; import the ESM email builder lazily.
 const loadEmails = () => import("../scripts/generate-notification-email.mjs");
 
@@ -29,7 +30,16 @@ export default async function handler(request, response) {
     response.status(503).json({ error: "Invitations are not set up on this server.", code: "not_set_up" });
     return;
   }
-  const body = typeof request.body === "string" ? JSON.parse(request.body || "{}") : request.body ?? {};
+  let body;
+  try {
+    body = typeof request.body === "string" ? JSON.parse(request.body || "{}") : request.body ?? {};
+  } catch {
+    body = null;
+  }
+  if (!body || typeof body !== "object") {
+    response.status(400).json({ error: "That request couldn't be read. Reload the page and try again.", code: "bad_request" });
+    return;
+  }
   const service = serviceClient(supabaseUrl, serviceKey);
 
   if (body.action === "preview") {
@@ -74,6 +84,12 @@ export default async function handler(request, response) {
     response.status(401).json({ error: "Your sign-in has expired. Sign in again.", code: "signed_out" });
     return;
   }
+  // Two invitations to one address at the same moment: the second reads as
+  // the open invitation it ran into, not as the unique index.
+  if (error?.code === "23505" && !error.hint) {
+    response.status(409).json({ error: "This address already has an open invitation. Resend it from Invited.", code: "already_invited" });
+    return;
+  }
   if (error) {
     const status = { 42501: 403, 23505: 409, 54000: 429, 22023: 400, P0002: 404 }[error.code] ?? 400;
     response.status(status).json({ error: error.message, code: error.hint || "refused" });
@@ -95,6 +111,8 @@ export default async function handler(request, response) {
   try {
     const { adminInviteEmail } = await loadEmails();
     const env = {
+      // Test sites say so in the subject, as every staff email does.
+      subjectPrefix: isLiveMarketplace() ? "" : "[Test] ",
       appUrl: publicAppUrl(request),
       logoUrl: EMAIL_LOGO_URL,
       supportEmail: process.env.SUPPORT_EMAIL ?? "operations@contact.sourcing-club.com",

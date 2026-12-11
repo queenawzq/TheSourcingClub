@@ -60,16 +60,17 @@ const TEMPLATES = {
   "notification": (locale, name) => sampleNotification(locale, name),
   "notification-payout-change": (locale, name) => samplePayoutChange(locale, name),
   "team-invite": (locale, name) => sampleTeamInvite(name),
-  "admin-invite": () => sampleAdminInvite(),
+  "admin-invite": (locale, name, to) => sampleAdminInvite(to),
 };
 
-// An invitation to the admin team, with sample permissions and no token.
-async function sampleAdminInvite() {
+// An invitation to the admin team, with sample permissions and no token,
+// addressed to the admin it is sent to.
+async function sampleAdminInvite(to) {
   const { adminInviteEmail } = await import("../scripts/generate-notification-email.mjs");
   return adminInviteEmail({
     inviterName: "Sample Admin",
     permissions: ["reviews", "messages"],
-    email: "you@example.com",
+    email: to || "you@example.com",
     expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(),
   }, {
     appUrl: appUrl(),
@@ -210,7 +211,7 @@ export default async function handler(request, response) {
   }
 
   const name = auth.user.user_metadata?.full_name || auth.user.user_metadata?.name || "";
-  const message = await build(locale === "zh" ? "zh" : "en", name);
+  const message = await build(locale === "zh" ? "zh" : "en", name, to);
 
   try {
     const delivery = await fetch(RESEND_ENDPOINT, {

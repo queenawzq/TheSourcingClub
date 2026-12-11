@@ -225,7 +225,7 @@ export function AdminTeam() {
                 <div className="settings-permission-row" role="row" key={admin.user_id}>
                   <div>
                     <strong>{name}{own ? " (you)" : ""}</strong>
-                    <small>{`Added ${day(admin.added_at)} - ${admin.email}`}</small>
+                    <small>{`Added ${day(admin.added_at)} · `}<span style={{ whiteSpace: "nowrap" }}>{admin.email}</span></small>
                   </div>
                   {ADMIN_PERMISSION_COLUMNS.map((column) => (
                     <label className="settings-check" key={column.key} title={checkLocked || undefined}>

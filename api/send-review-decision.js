@@ -92,6 +92,10 @@ export default async function handler(request, response) {
 
   if (body.resend === true) {
     const { error: requeueError } = await caller.rpc("admin_requeue_review_emails", { target_org: orgId });
+    if (String(requeueError?.hint ?? "").startsWith("admin_permission:")) {
+      response.status(403).json({ outcome: null, error: requeueError.message });
+      return;
+    }
     if (requeueError) {
       response.status(500).json({ outcome: null, error: "The email could not be put back in the queue. Try again in a minute." });
       return;

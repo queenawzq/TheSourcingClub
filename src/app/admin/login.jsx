@@ -20,6 +20,12 @@ function safeDestination() {
   return value?.startsWith("/admin.html") ? value : "/admin.html?screen=overview";
 }
 
+// The address an admin invitation was sent to, filled in for its "Log in".
+const INVITED_EMAIL = (() => {
+  const params = new URLSearchParams(window.location.search);
+  return params.get("next")?.includes("admin_invite=") ? params.get("email") ?? "" : "";
+})();
+
 function AdminLogin() {
   const {
     status,
@@ -259,7 +265,7 @@ function AdminLogin() {
             <form className="admin-login-form" onSubmit={submitLogin}>
               <label>
                 <span>Staff email</span>
-                <input type="email" name="email" placeholder="you@thesourcingclub.com" autoComplete="email" required />
+                <input type="email" name="email" placeholder="you@thesourcingclub.com" autoComplete="email" required defaultValue={INVITED_EMAIL} />
               </label>
               <label>
                 <span>Password</span>

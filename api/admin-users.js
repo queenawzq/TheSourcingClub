@@ -18,7 +18,7 @@ async function authenticatedAdmin(authorization, supabaseUrl, anonKey) {
     caller.auth.getUser(),
   ]);
   if (adminError || userError || !isAdmin || !auth.user) return null;
-  return auth.user;
+  return { ...auth.user, caller };
 }
 
 async function listAllAuthUsers(service) {
@@ -136,6 +136,16 @@ export default async function handler(request, response) {
     }
     if (userId === currentUser.id) {
       response.status(400).json({ error: "you cannot disable your current staff account" });
+      return;
+    }
+
+    // A staff account is the admin team's business (`admins`); a company's
+    // user is the reviewers' (`reviews`). The database says whether the
+    // caller holds it, in its own sentence (20261211100000).
+    const { data: staffRow } = await service.from("platform_admins").select("user_id").eq("user_id", userId).maybeSingle();
+    const allowed = await currentUser.caller.rpc("require_admin_permission", { permission: staffRow ? "admins" : "reviews" });
+    if (allowed.error) {
+      response.status(403).json({ error: allowed.error.message });
       return;
     }
 

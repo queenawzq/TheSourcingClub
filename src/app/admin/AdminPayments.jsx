@@ -46,7 +46,7 @@ import {
 import { withdrawalFee } from "../../shared/withdrawal-fees.mjs";
 import { cancelProviderPayout, payByProvider, previewProvider, providerAttempts, syncProvider, tellFactoryToFixDetails } from "../../lib/domain/provider-payouts.js";
 import { requestRelease, stripeDashboardUrl } from "../../lib/domain/stripe.js";
-import { supabase } from "../../lib/supabase.js";
+import { permissionRefusal, supabase } from "../../lib/supabase.js";
 import { formatMoney } from "../../lib/money.js";
 import { dateFrom } from "../../lib/dates.js";
 import { boardSections, paidByBank, paidByPaypal, paidByStripe, paidByWise, providerFailed, providerFor, underway } from "../../shared/payments-board-sections.mjs";
@@ -871,7 +871,7 @@ export default function AdminPayments() {
           : `${row.order_number}: not paid out. ${result.reason ?? ""}`);
       } else if (decision === "refund_outside") {
         const { error: refused } = await supabase.rpc("record_refund_outside_stripe", { target_payment: row.payment_id, reference: note });
-        if (refused) throw refused;
+        if (refused) throw permissionRefusal(refused) ?? refused;
       } else await releasePayment(row.payment_id, note, row.payout_changed_at ?? null);
       await load();
     } catch (failure) {

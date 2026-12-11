@@ -15,7 +15,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(110);
+select plan(121);
 
 insert into auth.users (id, email) values
   ('a7ea0000-0000-0000-0000-000000000001', 'admteam-lead@tsc-staff.com'),
@@ -25,7 +25,8 @@ insert into auth.users (id, email) values
   ('a7ea0000-0000-0000-0000-000000000005', 'admteam-brand@acme-team.com'),
   ('a7ea0000-0000-0000-0000-000000000006', 'admteam-new@tsc-staff.com'),
   ('a7ea0000-0000-0000-0000-000000000007', 'admteam-other@tsc-staff.com'),
-  ('a7ea0000-0000-0000-0000-000000000008', 'admteam-late@tsc-staff.com');
+  ('a7ea0000-0000-0000-0000-000000000008', 'admteam-late@tsc-staff.com'),
+  ('a7ea0000-0000-0000-0000-000000000009', 'admteam-later@tsc-staff.com');
 
 -- A row inserted without permissions gets all four (the seed, the other suites).
 insert into public.platform_admins (user_id) values ('a7ea0000-0000-0000-0000-000000000001');
@@ -337,6 +338,60 @@ set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000001","r
 set local role authenticated;
 select lives_ok($$select * from public.invite_admin('admteam-other@tsc-staff.com', array['reviews'])$$, 'a withdrawn address can be invited again');
 reset role;
+
+
+-- ---------------------------------------------------------------------------
+-- Review round (20261211100200)
+-- ---------------------------------------------------------------------------
+
+select ok(position('require_admin_permission(''' || x.area || ''')' in p.prosrc) > position('is_platform_admin()' in p.prosrc),
+          p.proname || ' checks ' || x.area)
+  from (values ('payments', 'admin_close_order'), ('reviews', 'admin_delete_brand'), ('reviews', 'admin_delete_factory')) as x(area, fn)
+  join pg_proc p on p.proname = x.fn and p.pronamespace = 'public'::regnamespace
+ order by x.fn;
+select ok(not has_function_privilege('anon', 'public.admin_permission_keys()', 'execute'), 'anon cannot run admin_permission_keys');
+
+-- An admin with Messages only cannot delete a company or close an order.
+set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000003","role":"authenticated"}';
+set local role authenticated;
+select throws_ok($$select public.admin_delete_brand('a7ea1000-0000-0000-0000-0000000000b1', 'Admteam Brand')$$, '42501',
+  'You don''t have permission to review companies. An admin who manages admins can add it.', 'deleting a company needs reviews');
+select throws_ok($$select public.admin_close_order(gen_random_uuid(), 'x')$$, '42501',
+  'You don''t have permission to manage payments. An admin who manages admins can add it.', 'closing an order needs payments');
+reset role;
+
+set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000001","role":"authenticated"}';
+set local role authenticated;
+-- A company member's address is not invited.
+select throws_ok($$select * from public.invite_admin('AdmTeam-Brand@acme-team.com', array['reviews'])$$, '22023',
+  'This address belongs to a company account. Invite a separate staff address.', 'a company account''s address is refused');
+insert into admteam_tokens select 'later', token, id from public.invite_admin('admteam-later@tsc-staff.com', array['reviews']);
+reset role;
+
+-- Resent: the old link says a newer one was sent.
+update public.admin_invitations set sent_at = now() - interval '2 minutes' where id = (select id from admteam_tokens where label = 'later');
+insert into admteam_tokens (label, token) select 'later-old', token from admteam_tokens where label = 'later';
+set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000001","role":"authenticated"}';
+set local role authenticated;
+update admteam_tokens set token = (select token from public.resend_admin_invitation((select id from admteam_tokens where label = 'later'))) where label = 'later';
+reset role;
+select is((select state from public.admin_invitation_preview((select token from admteam_tokens where label = 'later-old'))), 'replaced',
+  'the old link previews as replaced');
+set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000009","role":"authenticated"}';
+set local role authenticated;
+select throws_ok(format('select public.accept_admin_invitation(%L)', (select token from admteam_tokens where label = 'later-old')), '42501',
+  'A newer invitation was sent to this address. Use the latest email.', 'and cannot be accepted');
+reset role;
+
+-- The address became a company account after the invitation: refused at accept.
+insert into public.org_members (org_id, user_id, role) values
+  ('a7ea1000-0000-0000-0000-0000000000b1', 'a7ea0000-0000-0000-0000-000000000009', 'member');
+set local request.jwt.claims = '{"sub":"a7ea0000-0000-0000-0000-000000000009","role":"authenticated"}';
+set local role authenticated;
+select throws_ok(format('select public.accept_admin_invitation(%L)', (select token from admteam_tokens where label = 'later')), '42501',
+  'This address belongs to a company account. Ask for an invitation to a separate staff address.', 'a company member cannot accept');
+reset role;
+select ok(not exists (select 1 from public.platform_admins where user_id = 'a7ea0000-0000-0000-0000-000000000009'), 'and is not made an admin');
 
 select * from finish();
 rollback;
