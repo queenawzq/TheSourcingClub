@@ -47,6 +47,7 @@ import { withdrawalFee } from "../../shared/withdrawal-fees.mjs";
 import { cancelProviderPayout, payByProvider, previewProvider, providerAttempts, syncProvider, tellFactoryToFixDetails } from "../../lib/domain/provider-payouts.js";
 import { requestRelease, stripeDashboardUrl } from "../../lib/domain/stripe.js";
 import { permissionRefusal, supabase } from "../../lib/supabase.js";
+import { useAdminLock } from "../../shared/AdminPermissions.jsx";
 import { formatMoney } from "../../lib/money.js";
 import { dateFrom } from "../../lib/dates.js";
 import { boardSections, paidByBank, paidByPaypal, paidByStripe, paidByWise, providerFailed, providerFor, underway } from "../../shared/payments-board-sections.mjs";
@@ -104,6 +105,8 @@ function agoWords(value) {
 /** The number stays here, in this one cell, until it hides. Never on the row, never stored. */
 function AccountNumber({ row, onViewed }) {
   const revealNumber = useContext(PayoutNumberContext);
+  // Showing the number is a payments action (reveal_payout_account_number).
+  const lock = useAdminLock("payments");
   const [shown, setShown] = useState(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
@@ -156,7 +159,7 @@ function AccountNumber({ row, onViewed }) {
       ) : (
         <>
           <PayoutField label={numberLabel}>{`····${row.payout_last4 ?? ""}`}</PayoutField>
-          <button type="button" className="admin-link payout-text-action" disabled={busy} data-testid="reveal-number" onClick={reveal}>
+          <button type="button" className="admin-link payout-text-action" disabled={busy || Boolean(lock)} title={lock || undefined} data-testid="reveal-number" onClick={reveal}>
             {busy ? "Showing…" : "Show number"}
           </button>
         </>
@@ -257,6 +260,8 @@ function ProviderPay({ row, attempt, wise, paypal, onChanged }) {
   const provider = providerFor(row);
   const name = PROVIDER_NAME[provider];
   const onSent = useContext(SentContext);
+  // Refresh only reads; every other press here needs Payments.
+  const lock = useAdminLock("payments");
   const needsStatement = provider === "wise" && row.wise_currency === "CNY";
   const [step, setStep] = useState(null); // null | "statement" | "confirm"
   const [statement, setStatement] = useState(false);
@@ -354,7 +359,7 @@ function ProviderPay({ row, attempt, wise, paypal, onChanged }) {
         {transferUrl ? <a className="admin-sub" href={transferUrl} target="_blank" rel="noreferrer" data-testid="open-in-wise">Open in Wise</a> : null}
         {unclaimed && paypal?.appUrl ? <a className="admin-sub" href={paypal.appUrl} target="_blank" rel="noreferrer" data-testid="open-in-paypal">Open PayPal</a> : null}
         {waiting || (pending && !attempt.in_progress) ? (
-          <button type="button" className="admin-approve" disabled={working || attempt.in_progress} data-testid="provider-press-again"
+          <button type="button" className="admin-approve" disabled={working || attempt.in_progress || Boolean(lock)} title={lock || undefined} data-testid="provider-press-again"
                   onClick={() => run(() => payByProvider(provider, row, needsStatement), (answer) => (
                     answer?.done === "funding_refused" ? `Tried at ${clock()}: Wise still won't fund this from here. Fund it in Wise, then press Refresh.`
                       : answer?.sentence ? `Tried at ${clock()}.` : null))}>
@@ -363,7 +368,7 @@ function ProviderPay({ row, attempt, wise, paypal, onChanged }) {
         ) : null}
         <button type="button" className="quiet-btn" disabled={working} data-testid="provider-refresh" onClick={() => run(() => syncProvider(provider), () => `Checked at ${clock()}.`)}>{working ? "Checking…" : "Refresh"}</button>
         {(waiting || unclaimed || (pending && !attempt.in_progress && provider !== "paypal") || (attempt.stage === "sent" && attempt.staff_sentence)) ? (
-          <button type="button" className="admin-reject" disabled={working || attempt.in_progress} data-testid="provider-cancel"
+          <button type="button" className="admin-reject" disabled={working || attempt.in_progress || Boolean(lock)} title={lock || undefined} data-testid="provider-cancel"
                   onClick={() => run(() => cancelProviderPayout(provider, row.payment_id))}>
             {provider === "wise" ? "Cancel transfer" : "Cancel payment"}
           </button>
@@ -389,12 +394,12 @@ function ProviderPay({ row, attempt, wise, paypal, onChanged }) {
           <input type="checkbox" data-testid="cny-statement" checked={statement} onChange={(event) => setStatement(event.target.checked)} />
           <span>{CNY_STATEMENT}</span>
         </label>
-        <button type="button" className="admin-approve" disabled={working || !statement} data-testid="provider-continue" onClick={review}>
+        <button type="button" className="admin-approve" disabled={working || !statement || Boolean(lock)} title={lock || undefined} data-testid="provider-continue" onClick={review}>
           {working ? "Checking…" : "Continue"}
         </button>
         <button type="button" className="admin-reject" disabled={working} onClick={() => { setStep(null); setProblem(null); }}>Cancel</button>
         {problem?.kind === "details_rejected" ? (
-          <button type="button" className="quiet-btn" disabled={working} data-testid="provider-tell-factory"
+          <button type="button" className="quiet-btn" disabled={working || Boolean(lock)} title={lock || undefined} data-testid="provider-tell-factory"
                   onClick={() => run(() => tellFactoryToFixDetails(provider, row, problem.message, statement, problem.fields))}>
             Tell the factory to fix its details
           </button>
@@ -421,7 +426,7 @@ function ProviderPay({ row, attempt, wise, paypal, onChanged }) {
         ) : null}
         {preview.refused ? <span className="admin-error admin-row-message" data-testid="provider-fee-refused">{preview.refused}</span> : null}
         {preview.refused || short ? null : (
-          <button type="button" className="admin-approve" disabled={working} data-testid="provider-confirm"
+          <button type="button" className="admin-approve" disabled={working || Boolean(lock)} title={lock || undefined} data-testid="provider-confirm"
                   onClick={() => run(() => payByProvider(provider, row, needsStatement), (answer) => {
                     if (answer?.done === "sent" || answer?.done === "paid") onSent?.(row, name, answer.done);
                     return null;
@@ -439,13 +444,13 @@ function ProviderPay({ row, attempt, wise, paypal, onChanged }) {
       {said}
       {lastFailed}
       {refusedDetails ? (
-        <button type="button" className="quiet-btn" disabled={working} data-testid="provider-tell-factory"
+        <button type="button" className="quiet-btn" disabled={working || Boolean(lock)} title={lock || undefined} data-testid="provider-tell-factory"
                 onClick={() => run(() => tellFactoryToFixDetails(provider, row, problem?.message ?? attempt.staff_sentence, needsStatement, problem?.fields))}>
           Tell the factory to fix its details
         </button>
       ) : null}
-      <button type="button" className="admin-approve" disabled={working || (provider === "wise" && !row.payout_has_number)} data-testid={`pay-with-${provider}`}
-              title={provider === "wise" && !row.payout_has_number ? "No full account number on file" : undefined}
+      <button type="button" className="admin-approve" disabled={working || (provider === "wise" && !row.payout_has_number) || Boolean(lock)} data-testid={`pay-with-${provider}`}
+              title={lock || (provider === "wise" && !row.payout_has_number ? "No full account number on file" : undefined)}
               onClick={() => {
                 setProblem(null);
                 if (provider === "paypal") review();
@@ -465,6 +470,7 @@ function Actions({ row, section, note, onNoteChange, onDecide, busy, refusal, at
   // Marking a payout paid by bank cannot be undone from here and tells the
   // factory it was paid, so it asks once, saying the amount and where to.
   const [confirming, setConfirming] = useState(null);
+  const lock = useAdminLock("payments");
   if (section === "failed" && row.refund_failed_at) {
     if (confirming) {
       return (
@@ -472,7 +478,7 @@ function Actions({ row, section, note, onNoteChange, onDecide, busy, refusal, at
           <span className="admin-sub admin-row-message" role="alert">
             {`Refunded ${formatMoney(row.charged_cents ?? row.amount_cents, row.currency)} to ${row.brand_name} outside Stripe, reference ${note.trim()}?`}
           </span>
-          <button type="button" className="admin-approve" disabled={busy} data-testid="refund-outside-confirm"
+          <button type="button" className="admin-approve" disabled={busy || Boolean(lock)} title={lock || undefined} data-testid="refund-outside-confirm"
                   onClick={() => { setConfirming(null); onDecide(row, "refund_outside", note); }}>
             Yes, mark refunded
           </button>
@@ -483,9 +489,9 @@ function Actions({ row, section, note, onNoteChange, onDecide, busy, refusal, at
     return (
       <>
         {said}
-        <button type="button" className="admin-approve" disabled={busy || note.trim().length < REFERENCE_MIN}
+        <button type="button" className="admin-approve" disabled={busy || note.trim().length < REFERENCE_MIN || Boolean(lock)}
                 data-testid="refund-outside"
-                title={note.trim().length < REFERENCE_MIN ? "Enter the reference for this refund" : "Refund the brand first, then mark it here"}
+                title={lock || (note.trim().length < REFERENCE_MIN ? "Enter the reference for this refund" : "Refund the brand first, then mark it here")}
                 onClick={() => setConfirming("refund")}>
           Mark refunded outside Stripe
         </button>
@@ -504,7 +510,7 @@ function Actions({ row, section, note, onNoteChange, onDecide, busy, refusal, at
     return paidByStripe(row) ? (
       <>
       {said}
-      <button type="button" className="admin-approve" disabled={busy}
+      <button type="button" className="admin-approve" disabled={busy || Boolean(lock)} title={lock || undefined}
               data-testid="retry-payout"
               onClick={() => onDecide(row, "retry", note)}>
         Retry payout
@@ -519,7 +525,7 @@ function Actions({ row, section, note, onNoteChange, onDecide, busy, refusal, at
           {row.payout_account_id ? ` To ${row.payout_holder || row.factory_name}, ${row.payout_bank}, ending ${row.payout_last4}.` : null}
           {` They will read: "${note.trim()}"`}
         </span>
-        <button type="button" className="admin-approve" disabled={busy || Boolean(bankFee.refused)}
+        <button type="button" className="admin-approve" disabled={busy || Boolean(bankFee.refused) || Boolean(lock)} title={lock || undefined}
                 data-testid="release-payment-confirm"
                 onClick={() => { setConfirming(null); onDecide(row, "release", note); }}>
           Yes, mark paid out
@@ -534,9 +540,9 @@ function Actions({ row, section, note, onNoteChange, onDecide, busy, refusal, at
       {said}
       {pay}
       {canMarkByBank(row) ? (
-      <button type="button" className={pay ? "quiet-btn" : "admin-approve"} disabled={busy || note.trim().length < REFERENCE_MIN || Boolean(bankFee.refused)}
+      <button type="button" className={pay ? "quiet-btn" : "admin-approve"} disabled={busy || note.trim().length < REFERENCE_MIN || Boolean(bankFee.refused) || Boolean(lock)}
               data-testid="release-payment"
-              title={note.trim().length < REFERENCE_MIN ? "Enter the bank's reference for this transfer" : "Pay the factory by bank transfer first, then mark it here"}
+              title={lock || (note.trim().length < REFERENCE_MIN ? "Enter the bank's reference for this transfer" : "Pay the factory by bank transfer first, then mark it here")}
               onClick={() => setConfirming("bank")}>
         Mark paid out by bank
       </button>
@@ -917,6 +923,7 @@ function AttentionSection({ attention, onChanged }) {
   const count = attention.disputed.length + attention.stuck.length + recover.length + refundFailed.length + returned.length;
   const [checking, setChecking] = useState(null);
   const [said, setSaid] = useState({});
+  const lock = useAdminLock("payments");
   async function checkAgain(row) {
     setChecking(row.withdrawal_id);
     try {
@@ -1018,7 +1025,7 @@ function AttentionSection({ attention, onChanged }) {
                     {Number(row.held_cents) > 0 || ["claimed", "fee_taken"].includes(row.state) || row.refusal_cause === "reversal_failed" ? (
                       <>
                         {" "}
-                        <button type="button" className="quiet-btn" disabled={checking === row.withdrawal_id} data-testid="attention-check-again"
+                        <button type="button" className="quiet-btn" disabled={checking === row.withdrawal_id || Boolean(lock)} title={lock || undefined} data-testid="attention-check-again"
                                 onClick={() => checkAgain(row)}>{checking === row.withdrawal_id ? "Checking…" : "Check again"}</button>
                       </>
                     ) : null}

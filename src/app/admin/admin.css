@@ -92,6 +92,8 @@
 .admin-approve { background: var(--primary); border: 1px solid var(--primary); color: #fff; }
 .admin-reject  { background: var(--surface); border: 1px solid var(--border-strong); color: var(--danger); }
 .admin-actions button:disabled { opacity: .45; cursor: not-allowed; }
+/* "Check again" in Needs checking sits outside .admin-actions; the same look when it is locked. */
+.admin-payments-page [data-section="attention"] .quiet-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 .admin-pill {
   display: inline-block;

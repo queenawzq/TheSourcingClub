@@ -27,7 +27,7 @@ import ErrorBoundary from "../../lib/ErrorBoundary.jsx";
 import App from "../../admin-prototype/main.jsx";
 import { reservedEmailNotice } from "../../shared/reserved-email.mjs";
 import AdminTeamSettings from "./AdminTeamSettings.jsx";
-import { myAdminEmails } from "../../lib/domain/admin-team.js";
+import { useMyAdminPermissions } from "./admin-permissions.jsx";
 import AdminInviteLanding from "./AdminInviteLanding.jsx";
 import "../shell.css";
 import "./console-live.css";
@@ -93,8 +93,6 @@ const ADMIN_INVITE = new URLSearchParams(window.location.search).get("admin_invi
 function AdminConsole() {
   const { status, error, user, signOut } = useAuth();
   const [staff, setStaff] = useState(null);
-  // What this admin may change (20261211100000); reading stays open to all.
-  const [permissions, setPermissions] = useState([]);
   // One adapter per signed-in person. Made on every render, each auth event
   // handed every screen a new set of actions, and the review page re-read the
   // company it already showed.
@@ -121,12 +119,8 @@ function AdminConsole() {
     return () => { cancelled = true; };
   }, [status]);
 
-  useEffect(() => {
-    if (!staff) return undefined;
-    let cancelled = false;
-    myAdminEmails().then((mine) => !cancelled && setPermissions(mine?.permissions ?? []), () => {});
-    return () => { cancelled = true; };
-  }, [staff, user?.id]);
+  // What this admin may change (20261211100000); reading stays open to all.
+  const permissions = useMyAdminPermissions(Boolean(staff), user?.id);
 
   if (status === "unconfigured" || !isConfigured) {
     return (

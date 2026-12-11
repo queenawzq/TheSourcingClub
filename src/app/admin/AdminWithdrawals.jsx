@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { formatMoney } from "../../lib/money.js";
 import { approveWithdrawal, declineWithdrawal, owesTscSentence, previewWithdrawal } from "../../lib/domain/withdrawals.js";
 import { withdrawalFee } from "../../shared/withdrawal-fees.mjs";
+import { useAdminLock } from "../../shared/AdminPermissions.jsx";
 
 /**
  * The board's Withdrawals tab: what factories asked for. Hand-built like the
@@ -24,6 +25,8 @@ function WithdrawalActions({ row, onChanged }) {
   const [problem, setProblem] = useState(null);
   const [heard, setHeard] = useState(null);
   const cny = row.provider === "wise" && row.wise_currency === "CNY";
+  // Every press here pays or declines: Payments only.
+  const lock = useAdminLock("payments");
 
   async function run(work) {
     setWorking(true);
@@ -65,7 +68,7 @@ function WithdrawalActions({ row, onChanged }) {
   // Only a send that never reached the provider (no reference) is pressed
   // again, with the same key, so it cannot pay twice.
   if (row.status === "paying") {
-    return <div className="admin-actions">{said}{row.provider_ref ? null : <button type="button" className="admin-approve" disabled={working} onClick={pay}>Press again</button>}</div>;
+    return <div className="admin-actions">{said}{row.provider_ref ? null : <button type="button" className="admin-approve" disabled={working || Boolean(lock)} title={lock || undefined} onClick={pay}>Press again</button>}</div>;
   }
   if (step === "decline") {
     return (
@@ -74,7 +77,7 @@ function WithdrawalActions({ row, onChanged }) {
         <label className="admin-sub">Reason (the factory reads this)
           <input value={text} onChange={(event) => setText(event.target.value)} maxLength={300} />
         </label>
-        <button type="button" className="admin-reject" disabled={working || text.trim().length < 3}
+        <button type="button" className="admin-reject" disabled={working || text.trim().length < 3 || Boolean(lock)} title={lock || undefined}
           data-testid="withdrawal-decline-confirm"
           onClick={() => run(async () => {
             await declineWithdrawal(row.id, text.trim());
@@ -99,7 +102,7 @@ function WithdrawalActions({ row, onChanged }) {
             {preview.balanceCents != null ? ` · ${NAME[row.provider]} balance ${moneyIn(preview.balanceCents, row.currency)}` : ""}
           </span>
         )}
-        <button type="button" className="admin-approve" disabled={working || Boolean(preview.shortByCents)} data-testid="withdrawal-pay" onClick={pay}>
+        <button type="button" className="admin-approve" disabled={working || Boolean(preview.shortByCents) || Boolean(lock)} title={lock || undefined} data-testid="withdrawal-pay" onClick={pay}>
           {working ? "Paying…" : `Pay ${moneyIn(row.amount_cents, row.currency)}`}
         </button>
         <button type="button" className="admin-reject" disabled={working} onClick={() => { setStep(null); setPreview(null); }}>Cancel</button>
@@ -117,8 +120,8 @@ function WithdrawalActions({ row, onChanged }) {
       ) : null}
       {row.provider === "bank"
         ? null
-        : <button type="button" className="admin-approve" disabled={working || (cny && !statement)} data-testid="withdrawal-review" onClick={review}>Approve…</button>}
-      <button type="button" className="admin-reject" disabled={working} data-testid="withdrawal-decline" onClick={() => setStep("decline")}>Decline…</button>
+        : <button type="button" className="admin-approve" disabled={working || (cny && !statement) || Boolean(lock)} title={lock || undefined} data-testid="withdrawal-review" onClick={review}>Approve…</button>}
+      <button type="button" className="admin-reject" disabled={working || Boolean(lock)} title={lock || undefined} data-testid="withdrawal-decline" onClick={() => setStep("decline")}>Decline…</button>
     </div>
   );
 }

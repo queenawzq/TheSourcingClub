@@ -54,6 +54,7 @@ import LiveFund from "./order/LiveFund.jsx";
 import "./live-quiet.css";
 import PayoutDetails from "./order/PayoutDetails.jsx";
 import AdminPayments from "./admin/AdminPayments.jsx";
+import { AdminPermissionsScope } from "./admin/admin-permissions.jsx";
 const AdminDisputes = lazy(() => import("./admin/AdminDisputes.jsx"));
 import LiveMessages from "./message/LiveMessages.jsx";
 import LiveHome from "./home/LiveHome.jsx";
@@ -1862,7 +1863,7 @@ function AdminGate({ children, noOrg = false }) {
       </div>
     );
   }
-  return <AdminRoutes />;
+  return <AdminPermissionsScope><AdminRoutes /></AdminPermissionsScope>;
 }
 
 /**

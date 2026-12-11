@@ -156,3 +156,7 @@
 @media (max-width: 600px) {
   .admin-payout-provider-row { flex-direction: column; align-items: flex-start; }
 }
+
+/* An action the signed-in admin lacks the permission for (AdminPermissions.jsx): the existing disabled looks. */
+.admin-review-page .admin-decline-button:disabled,
+.admin-review-page .admin-delete-factory-button:disabled { opacity: .4; cursor: not-allowed; }

@@ -14,6 +14,7 @@ import { verificationMockProfiles } from "./verification-mock.js";
 import { brandRequestGaps, brandVerification } from "../shared/brand-verification.mjs";
 import { suggestedApprovalMessage } from "../shared/approval-message.mjs";
 import ReviewNote from "../shared/ReviewNote.jsx";
+import { AdminPermissionsProvider, adminPermissionLock, useAdminLock } from "../shared/AdminPermissions.jsx";
 
 import { adminWorkspaceNav as adminNav, withStaffPages } from "../app/admin/AdminWorkspaceShell.jsx";
 
@@ -1029,6 +1030,8 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
   const [fullProfileOpen, setFullProfileOpen] = useState(false);
   const [selectedCheck, setSelectedCheck] = useState(null);
   const actions = useActions();
+  // Live only: every decision here needs Reviews ("" in the prototype).
+  const reviewLock = useAdminLock("reviews");
   const liveHistory = useReviewHistory(profile?.id, profile?.name, actions.reviewHistory, `${reviewTab}|${profile?.status}`);
   const reviewHistory = givenHistory ?? liveHistory;
   const eligibility = submission?.trustEligibility ?? null;
@@ -1340,11 +1343,11 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
                 </fieldset>
               )}
               {approved ? isVendor && (
-                <button className="primary-btn" type="button" disabled={deciding || approveBlocks.length > 0 || approvalTier === currentTier} title={approveBlocks.join("\n") || undefined} onClick={() => { const tier = approvalTier; Promise.resolve(onDecision(profile.id, "Approved", null, tier)).then((done) => { if (done) setChangedTier(tier); }); }}>
+                <button className="primary-btn" type="button" disabled={deciding || approveBlocks.length > 0 || approvalTier === currentTier || Boolean(reviewLock)} title={reviewLock || approveBlocks.join("\n") || undefined} onClick={() => { const tier = approvalTier; Promise.resolve(onDecision(profile.id, "Approved", null, tier)).then((done) => { if (done) setChangedTier(tier); }); }}>
                   Change badge to {tierWord}
                 </button>
               ) : (
-              <button className="primary-btn" type="button" disabled={deciding || approveBlocks.length > 0} title={approveBlocks.join("\n") || undefined} onClick={() => {
+              <button className="primary-btn" type="button" disabled={deciding || approveBlocks.length > 0 || Boolean(reviewLock)} title={reviewLock || approveBlocks.join("\n") || undefined} onClick={() => {
                 // Staff's edits stay while they reopen it; another company starts from its own suggestion
                 // (chosen again once the submission, with the country and languages, has loaded).
                 if (approveNoteFor !== profile.id) { setApproveNote(suggestedApprovalMessage(profile.entityType, { companyName: profile.name, countryCode: submission?.profile?.country_code, locales: (submission?.members ?? []).map((member) => member.locale) })); setApproveNoteFor(submission ? profile.id : null); }
@@ -1354,9 +1357,9 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
               </button>
               )}
               {approveBlocks.map((block) => <p key={block} className="admin-approve-block" role="note">{block}</p>)}
-              <button className="secondary-btn" type="button" onClick={() => setRequestOpen(true)}>Request more information</button>
-              <button className="admin-decline-button" type="button" onClick={() => setDeclineOpen(true)}>Decline profile</button>
-              {onDeleteCompany && <button className="admin-delete-factory-button" type="button" disabled={deciding} onClick={() => { setDeleteName(""); setDeleteError(""); setDeleteOpen(true); }}>Delete {deleteLabel}</button>}
+              <button className="secondary-btn" type="button" disabled={Boolean(reviewLock) || undefined} title={reviewLock || undefined} onClick={() => setRequestOpen(true)}>Request more information</button>
+              <button className="admin-decline-button" type="button" disabled={Boolean(reviewLock) || undefined} title={reviewLock || undefined} onClick={() => setDeclineOpen(true)}>Decline profile</button>
+              {onDeleteCompany && <button className="admin-delete-factory-button" type="button" disabled={deciding || Boolean(reviewLock)} title={reviewLock || undefined} onClick={() => { setDeleteName(""); setDeleteError(""); setDeleteOpen(true); }}>Delete {deleteLabel}</button>}
             </section>
           </aside>
         </div>
@@ -1853,6 +1856,7 @@ function PayoutProvidersPanel() {
   const [rows, setRows] = useState(null);
   const [saving, setSaving] = useState(null);
   const [message, setMessage] = useState({ error: false, text: "" });
+  const lock = useAdminLock("payments");
 
   const load = async () => {
     try {
@@ -1891,7 +1895,7 @@ function PayoutProvidersPanel() {
             {regionsFor(provider.key).map((region) => (
               <label className="admin-check" key={region.key}>
                 <input type="checkbox" name={`${provider.label} · ${region.label}`} aria-label={`${provider.label}: ${region.label}`} data-testid={`provider-${provider.key}-${region.key}`}
-                  checked={enabled(provider.key, region.key)} disabled={Boolean(saving)}
+                  checked={enabled(provider.key, region.key)} disabled={Boolean(saving) || Boolean(lock)} title={lock || undefined}
                   onChange={(event) => change(provider.key, region.key, event.target.checked)} />
                 <span>{region.label}</span>
               </label>
@@ -2264,10 +2268,8 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
     return true;
   };
   // Live only: what this admin may change (null = everything, as in the prototype).
-  const may = (key) => !adminPermissions || adminPermissions.includes(key);
-  const userAccessLocked = (user) => (user.type === "Admin"
-    ? (may("admins") ? "" : "Only an admin with the Admins permission can change this.")
-    : (may("reviews") ? "" : "Only an admin with the Reviews permission can change this."));
+  const may = (key) => !adminPermissionLock(adminPermissions, key);
+  const userAccessLocked = (user) => adminPermissionLock(adminPermissions, user.type === "Admin" ? "admins" : "reviews");
   const deleteFactoryProfile = actions.deleteFactory ? async (id, confirmation) => {
     const result = await actions.deleteFactory(id, confirmation);
     setSelectedProfile(null);
@@ -2315,6 +2317,7 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
     : screen;
 
   return (
+    <AdminPermissionsProvider value={adminPermissions}>
     <div className={collapsed ? "app-shell nav-collapsed admin-app" : "app-shell admin-app"}>
       <PrototypeSideNav
         account={{ initials: "TS", name: "TSC Operations", type: "Admin workspace" }}
@@ -2336,13 +2339,14 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
       {screen === "Overview" && <Overview profiles={profiles} rfqRows={rfqList} quoteRows={quoteList} metrics={metrics} onReview={openReview} onNavigate={navigate} onOpenRfq={openRfq} showNotifications={showNotifications} />}
       {["RFQs", "Quotes", "Verification"].includes(screen) && <QueuePage matchingPanel={matchingPanel} kind={screen} profiles={profiles} rfqRows={rfqList} quoteRows={quoteList} onReview={openReview} onOpenRfq={openRfq} onOpenQuote={openQuote} />}
       {screen === "Users" && <UsersPage users={users} onToggleStatus={toggleUserStatus} accessLocked={userAccessLocked} />}
-      {screen === "Review" && selectedProfile && <VerificationDetail profile={selectedProfile} submission={reviewSubmission} documents={reviewDocuments} onDocumentUrl={actions.documentUrl} onBack={() => navigate(reviewBack)} onDecision={decide} onSuggestRequest={actions.suggestReviewRequest} onDeleteFactory={may("reviews") ? deleteFactoryProfile : null} onDeleteBrand={may("reviews") ? deleteBrandProfile : null} deciding={deciding} emailRefresh={emailRefresh} registryPanel={registryPanel} onRegistryChange={registryPanel || actions.verificationScore ? reloadQueue : null} />}
+      {screen === "Review" && selectedProfile && <VerificationDetail profile={selectedProfile} submission={reviewSubmission} documents={reviewDocuments} onDocumentUrl={actions.documentUrl} onBack={() => navigate(reviewBack)} onDecision={decide} onSuggestRequest={actions.suggestReviewRequest} onDeleteFactory={deleteFactoryProfile} onDeleteBrand={deleteBrandProfile} deciding={deciding} emailRefresh={emailRefresh} registryPanel={registryPanel} onRegistryChange={registryPanel || actions.verificationScore ? reloadQueue : null} />}
       {screen === "RFQ detail" && <AdminRfqDetail rfq={selectedRfq} backLabel={rfqBack} onBack={() => navigate(rfqBack)} onOpenQuote={openQuote} quoteRows={quoteList} detail={shownDetail} />}
       {screen === "Quote detail" && <AdminQuoteDetail quote={selectedQuote} rfq={selectedRfq} onBack={() => navigate(quoteBack)} detail={shownDetail} backLabel={quoteBack} />}
       {screen === "Settings" && <SettingsPage user={viewer.user} account={currentAdmin} onSignOut={actions.signOut} testEmailsIntro={testEmailsIntro} testEmailsUnavailable={testEmailsUnavailable} validateThresholds={validateThresholds} extraSections={settingsSections} canEditThresholds={may("reviews")} />}
             </>}
       {toast && <div className="app-toast admin-toast" role="status">{toast}</div>}
     </div>
+    </AdminPermissionsProvider>
   );
 }
 

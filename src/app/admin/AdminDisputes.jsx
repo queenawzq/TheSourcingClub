@@ -21,6 +21,7 @@ import {
 } from "../../lib/domain/disputes.js";
 import { AdminQueueTabs, DataTable } from "../../admin-prototype/main.jsx";
 import AdminWorkspaceShell from "./AdminWorkspaceShell.jsx";
+import { useAdminLock } from "../../shared/AdminPermissions.jsx";
 import {
   CompleteDialog,
   Icon,
@@ -94,6 +95,8 @@ function CaseView({ id, navigate }) {
   const [tab, setTab] = useState("Case details");
   const [dialog, setDialog] = useState(null);
   const [toast, setToast] = useState("");
+  // Each review action is a guarded payments write (admin_*_dispute*).
+  const lock = useAdminLock("payments");
 
   const load = useCallback(async () => {
     try {
@@ -187,10 +190,10 @@ function CaseView({ id, navigate }) {
           <article className="dp-card">
             <h2>Review actions</h2>
             <p>Gather both sides of the story before deciding.</p>
-            <button className="secondary-btn" type="button" disabled={resolved || Boolean(c.resolution)} onClick={() => setDialog("request")}>Request a response</button>
+            <button className="secondary-btn" type="button" disabled={resolved || Boolean(c.resolution) || Boolean(lock)} title={lock || undefined} onClick={() => setDialog("request")}>Request a response</button>
             {c.resolution
-              ? <button className="primary-btn" type="button" disabled={resolved} onClick={() => setDialog("complete")}>Confirm completion</button>
-              : <button className="primary-btn" type="button" disabled={resolved} onClick={() => setDialog("resolve")}>Record resolution</button>}
+              ? <button className="primary-btn" type="button" disabled={resolved || Boolean(lock)} title={lock || undefined} onClick={() => setDialog("complete")}>Confirm completion</button>
+              : <button className="primary-btn" type="button" disabled={resolved || Boolean(lock)} title={lock || undefined} onClick={() => setDialog("resolve")}>Record resolution</button>}
           </article>
           <article className="dp-card">
             <h3>Payment handling</h3>
