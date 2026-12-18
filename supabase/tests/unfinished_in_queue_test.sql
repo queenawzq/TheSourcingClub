@@ -1,6 +1,7 @@
--- A company that has not finished signup but sent its registration document is
--- in the queue again, under "Signup not finished" (20261127200000). Fixtures
--- prefixed pgtap-u27-; every count filters on fixture ids.
+-- A company that has not finished signup is in the queue, under "Signup not
+-- finished": first only once it sent its registration (20261127200000), now
+-- whatever it has sent (20261218100000). Fixtures prefixed pgtap-u27-; every
+-- count filters on fixture ids.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(22);
@@ -57,10 +58,10 @@ select is((select q.signup_finished from public.admin_verification_queue_all() q
   'an unfinished factory that sent its licence is listed, as not finished');
 select is((select q.signup_finished from public.admin_verification_queue_all() q where q.org_id = 'd2711270-0000-0000-0000-0000000000b1'), false,
   'so is an unfinished brand that sent its registration');
-select ok(not exists (select 1 from public.admin_verification_queue_all() q where q.org_id = 'd2711270-0000-0000-0000-0000000000f2'),
-  'an account with no document is not listed');
-select ok(not exists (select 1 from public.admin_verification_queue_all() q where q.org_id = 'd2711270-0000-0000-0000-0000000000f3'),
-  'a certificate alone does not list it');
+select is((select q.signup_finished from public.admin_verification_queue_all() q where q.org_id = 'd2711270-0000-0000-0000-0000000000f2'), false,
+  'an account that stopped before sending any document is listed, as not finished');
+select is((select q.signup_finished from public.admin_verification_queue_all() q where q.org_id = 'd2711270-0000-0000-0000-0000000000f3'), false,
+  'so is one that sent only a certificate');
 select ok(not exists (select 1 from public.admin_verification_queue_all() q where q.org_id = 'd2711270-0000-0000-0000-0000000000f4'),
   'a demo company is not listed');
 select ok(not exists (select 1 from public.admin_verification_queue() q where q.org_id::text like 'd2711270-%'),
