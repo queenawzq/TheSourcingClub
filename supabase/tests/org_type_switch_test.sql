@@ -145,10 +145,10 @@ select lives_ok($$select public.admin_set_org_type('d2911291-0000-0000-0000-0000
 reset role;
 select is((select count(*)::int from public.brand_profiles where org_id = 'd2911291-0000-0000-0000-0000000000f1'), 0, 'the brand profile is gone');
 
--- A switched company is in the queue (under "Signup not finished") with no registration document
+-- A switched company stays in the queue (under "Signup not finished"), listed as its new type
 set local request.jwt.claims = '{"sub":"c2911291-0000-0000-0000-000000000001","role":"authenticated"}';
 set local role authenticated;
-select is((select count(*)::int from public.admin_verification_queue_all() q where q.org_id = 'd2911291-0000-0000-0000-0000000000b3'), 0, 'a brand with no document and no finished signup is in no tab');
+select is((select q.org_type::text || '/' || q.signup_finished::text from public.admin_verification_queue_all() q where q.org_id = 'd2911291-0000-0000-0000-0000000000b3'), 'brand/false', 'a brand with no document and no finished signup is listed, as not finished');
 select lives_ok($$select public.admin_set_org_type('d2911291-0000-0000-0000-0000000000b3', 'factory')$$, 'staff switch it to factory');
 select is((select q.org_type::text || '/' || q.signup_finished::text from public.admin_verification_queue_all() q where q.org_id = 'd2911291-0000-0000-0000-0000000000b3'), 'factory/false', 'and it is listed, as a factory whose signup is not finished');
 reset role;
