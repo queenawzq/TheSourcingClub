@@ -19,7 +19,9 @@
 }
 /* The PDF viewer draws as its own layer and ignores a clip, so it is drawn a
    little larger than the panel and the border is drawn above it, with a ring
-   of the dialog's white outside that covers the viewer's dark edge. */
+   of the dialog's white outside that covers the viewer's dark edge. On the
+   right it reaches 28px out, into the dialog's 30px padding, so a scrollbar
+   that is always shown (macOS's setting, Windows) falls under the ring too. */
 .document-preview-modal .document-preview-panel.is-pdf::after {
   content: "";
   position: absolute;
@@ -32,15 +34,17 @@
 .document-preview-modal .document-preview-panel.is-pdf::before {
   content: "";
   position: absolute;
-  inset: -12px;
+  inset: -12px -28px -12px -12px;
   z-index: 1;
   border: 12px solid #fff;
+  border-right-width: 28px;
   pointer-events: none;
 }
 .document-preview-modal .document-preview-panel iframe {
   position: absolute;
-  inset: -10px;
-  width: calc(100% + 20px);
+  top: -10px;
+  left: -10px;
+  width: calc(100% + 36px);
   height: calc(100% + 20px);
   border: 0;
   background: #f8fafc;
@@ -67,4 +71,7 @@
 @media (max-width: 760px) {
   .approve-fund-modal.document-preview-modal { padding: 24px 16px 16px; }
   .document-preview-modal .document-preview-panel { height: 60vh; }
+  /* The padding is 16px here: the ring stays 12px all round. */
+  .document-preview-modal .document-preview-panel.is-pdf::before { inset: -12px; border-right-width: 12px; }
+  .document-preview-modal .document-preview-panel iframe { width: calc(100% + 20px); }
 }
