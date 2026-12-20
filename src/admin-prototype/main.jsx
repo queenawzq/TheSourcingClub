@@ -11,6 +11,7 @@ import { CompanyDetails, CompanyOverride } from "./CompanyOverride.jsx";
 import { requestedReviewProfile, reviewLinkGoesToQueue } from "./review-link.mjs";
 import { countryIn } from "../shared/company-address.mjs";
 import { verificationMockProfiles } from "./verification-mock.js";
+import { ACTIVITY_WORDS, SORT_OPTIONS, sortProfiles, waitingReasons } from "./queue-order.mjs";
 import { brandRequestGaps, brandVerification } from "../shared/brand-verification.mjs";
 import { suggestedApprovalMessage } from "../shared/approval-message.mjs";
 import ReviewNote from "../shared/ReviewNote.jsx";
@@ -18,9 +19,27 @@ import { AdminPermissionsProvider, adminPermissionLock, useAdminLock } from "../
 
 import { adminWorkspaceNav as adminNav, withStaffPages } from "../app/admin/AdminWorkspaceShell.jsx";
 
-export const initialProfiles = [
+const rawProfiles = [
   // Nov 12 review design (mock): one score card, details in each row's modal.
   ...verificationMockProfiles,
+  {
+    // Signed up minutes ago and stopped: nothing sent, terms not signed.
+    id: "vendor-ribera",
+    initials: "RK",
+    name: "Ribera Knits",
+    entityType: "Factory",
+    location: "Valencia, Spain",
+    status: "Signup not finished",
+    tone: "warning",
+    signupFinished: false,
+    evidence: "0 of 1 received",
+    owner: "Unassigned",
+    risk: "",
+    summary: "Circular-knit jersey and fleece for small European brands.",
+    details: [["Website", "riberaknits.es"]],
+    capabilities: ["Knits", "Jersey"],
+    checks: [["Registration document", "Missing", 0, "No registration document uploaded."]]
+  },
   {
     // Sent its registration, never finished signup: the "Signup not finished" tab.
     id: "vendor-cavado",
@@ -152,6 +171,57 @@ export const initialProfiles = [
   }
 ];
 
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+/**
+ * What the queue knows about each mock company: its latest event and the
+ * facts its waiting reasons come from. Times are relative to now so the mock
+ * always reads the same.
+ */
+const MOCK_QUEUE_FACTS = {
+  "vendor-ribera": { kind: "signed_up", ago: 20 * MINUTE, waiting: { hasRegistration: false, termsSigned: false } },
+  "vendor-cavado": { kind: "signed_up", ago: 2 * DAY, waiting: { hasRegistration: true, termsSigned: false } },
+  "vendor-atelier": { kind: "submitted", ago: 18 * MINUTE, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
+  "verify-cn-original": { kind: "submitted", ago: 2 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
+  "verify-cn-copy": { kind: "document", ago: 5 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
+  "verify-brand-new": { kind: "submitted", ago: 3 * 60 * MINUTE, waiting: { registrationExpected: false, termsSigned: true, reviewed: false } },
+  "verify-tr-trader": { kind: "resubmitted", ago: DAY + 3 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true, reviewed: true } },
+  "verify-pt-vies": { kind: "submitted", ago: DAY + 6 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
+  "verify-tr-trading": { kind: "submitted", ago: 3 * DAY, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
+  "brand-maison": { kind: "submitted", ago: 10 * DAY, waiting: { registrationExpected: false, termsSigned: true, reviewed: true, infoRequestedAt: -8 * DAY } },
+  "vendor-seoul": { kind: "document", ago: DAY, waiting: { hasRegistration: true, termsSigned: true, reviewed: true } },
+  "trading-pacific": { kind: "submitted", ago: 4 * DAY, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
+};
+
+function mockAgo(ms) {
+  const minutes = Math.round(ms / MINUTE);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? "yesterday" : `${days} days ago`;
+}
+
+function withMockQueueFacts(profile) {
+  const facts = MOCK_QUEUE_FACTS[profile.id];
+  if (!facts) return profile;
+  const now = Date.now();
+  const at = (offset) => (offset == null ? null : new Date(now + offset).toISOString());
+  return {
+    ...profile,
+    activityKind: facts.kind,
+    activityAt: at(-facts.ago),
+    submitted: mockAgo(facts.ago),
+    waiting: {
+      ...facts.waiting,
+      infoRequestedAt: at(facts.waiting.infoRequestedAt),
+      repliedAt: at(facts.waiting.repliedAt),
+    },
+  };
+}
+
+export const initialProfiles = rawProfiles.map(withMockQueueFacts);
+
 const initialUsers = [
   { id: "user-ari", initials: "AC", name: "Ari Chen", email: "ari@maisonrue.com", type: "Brand", company: "Maison Rue", joined: "Jul 18, 2026", lastActive: "12 min ago", status: "Active" },
   { id: "user-maya", initials: "MR", name: "Maya Reynolds", email: "maya@maisonrue.com", type: "Brand", company: "Maison Rue", joined: "Jul 18, 2026", lastActive: "Yesterday", status: "Active" },
@@ -237,14 +307,16 @@ function Panel({ title, subtitle, action, onAction, children, className = "" }) 
 
 function VerificationRow({ profile, onReview }) {
   const productionTags = profile.productionTags ?? [];
+  const reasons = waitingReasons(profile);
+  // Every row draws five cells (the second is "Assigned" when there is no score), so every row has five columns.
   return (
-    <article className={`admin-verification-row${profile.confidence != null || profile.scoreWord || profile.level ? " has-confidence" : ""}`}>
+    <article className="admin-verification-row has-confidence">
       <div className="admin-entity-identity">
         <span>{profile.initials}</span>
         <div>
           <strong>{profile.name}</strong>
           <small>{profile.entityType} · {profile.location}</small>
-          <small className="admin-entity-submitted">{profile.signupFinished === false ? "Updated" : "Submitted"} {profile.submitted}</small>
+          <small className="admin-entity-submitted">{ACTIVITY_WORDS[profile.activityKind] ?? (profile.signupFinished === false ? "Updated" : "Submitted")} {profile.submitted}</small>
         </div>
         <div className="admin-factory-tags">
           {(profile.entityType === "Factory" || profile.entityType === "Trading company") && (
@@ -266,7 +338,11 @@ function VerificationRow({ profile, onReview }) {
         ? <div className="admin-row-stat is-none"><span>{profile.confidenceLabel ?? "Score"}</span><strong>{profile.scoreWord}</strong></div>
         : <div className="admin-row-stat"><span>Assigned</span><strong>{profile.owner || "Unassigned"}</strong></div>}
       <div className="admin-row-stat"><span>Evidence</span><strong>{profile.evidence}</strong></div>
-      <StatusPill tone={profile.tone}>{profile.status}</StatusPill>
+      <div className="admin-row-pills">
+        {/* Why it is waiting says more than its status, so it takes the status pill's place. */}
+        {reasons.length === 0 && <StatusPill tone={profile.tone}>{profile.status}</StatusPill>}
+        {reasons.map((reason) => <span className={`project-status shared-card-status admin-reason-pill ${reason.tone}`} key={reason.key}>{reason.label}</span>)}
+      </div>
       <button className="secondary-btn compact-btn" type="button" onClick={() => onReview(profile)}>Review</button>
     </article>
   );
@@ -336,7 +412,7 @@ function RfqActivityCards({ rfqRows, quoteRows, onOpenRfq }) {
 }
 
 function Overview({ profiles, rfqRows, quoteRows, metrics, onReview, onNavigate, onOpenRfq, showNotifications = true }) {
-  const pending = profiles.filter((profile) => profile.signupFinished !== false && !["Approved", "Declined"].includes(profile.status));
+  const pending = sortProfiles(profiles.filter((profile) => profile.signupFinished !== false && !["Approved", "Declined"].includes(profile.status)), "latest");
   return (
     <main className="factory-dashboard-page admin-page">
       <div className="factory-dashboard-shell admin-shell">
@@ -357,7 +433,7 @@ function Overview({ profiles, rfqRows, quoteRows, metrics, onReview, onNavigate,
         </div>
 
         <section className="admin-overview-grid">
-          <Panel title="Verification queue" subtitle="Profiles prioritized by review state and how long each has been waiting." action="View all" onAction={() => onNavigate("Verification")}>
+          <Panel title="Verification queue" subtitle="Profiles waiting for a decision, latest activity first." action="View all" onAction={() => onNavigate("Verification")}>
             {pending.map((profile) => <VerificationRow profile={profile} onReview={onReview} key={profile.id} />)}
           </Panel>
         </section>
@@ -376,6 +452,7 @@ function QueuePage({ kind, profiles, rfqRows, quoteRows, onReview, onOpenRfq, on
   const [quoteTab, setQuoteTab] = useState("All");
   const [profileType, setProfileType] = useState("All profile types");
   const [searchTerm, setSearchTerm] = useState("");
+  const [profileSort, setProfileSort] = useState("latest");
   const isProfiles = kind === "Verification";
   const baseProfiles = profiles;
   const verificationTabs = ["Active", "Approved", "Needs information", "Declined", "Signup not finished"];
@@ -402,7 +479,7 @@ function QueuePage({ kind, profiles, rfqRows, quoteRows, onReview, onOpenRfq, on
     || (tab === "Closed" && quote[6] === "Declined");
   const quoteTabCounts = Object.fromEntries(quoteTabs.map((tab) => [tab, quoteRows.filter((quote) => matchesQuoteTab(quote, tab)).length]));
   const filteredQuotes = quoteRows.filter((quote) => matchesQuoteTab(quote, quoteTab) && (!normalizedSearch || quote.slice(0, 4).join(" ").toLowerCase().includes(normalizedSearch)));
-  const filteredProfiles = baseProfiles.filter((profile) => {
+  const filteredProfiles = sortProfiles(baseProfiles, profileSort).filter((profile) => {
     const matchesType = kind !== "Verification" || profileType === "All profile types"
       || (profileType === "Brands" && profile.entityType === "Brand")
       || (profileType === "Factories" && profile.entityType === "Factory")
@@ -434,7 +511,14 @@ function QueuePage({ kind, profiles, rfqRows, quoteRows, onReview, onOpenRfq, on
             </select>
           </label>
         ) : null}
-        <button className="secondary-btn" type="button">Newest first</button>
+        {kind === "Verification" ? (
+          <label className="rfqs-sort admin-profile-type-filter admin-queue-sort">
+            <span>Sort by</span>
+            <select value={profileSort} onChange={(event) => setProfileSort(event.target.value)}>
+              {SORT_OPTIONS.map((option) => <option value={option.key} key={option.key}>{option.label}</option>)}
+            </select>
+          </label>
+        ) : <button className="secondary-btn" type="button">Newest first</button>}
       </div>
       {kind === "Verification" && (
         <AdminQueueTabs label="Verification status" tabs={verificationTabs.map(tab => ({key:tab,label:tab,count:tabCounts[tab]}))} active={verificationTab} onChange={setVerificationTab} />
