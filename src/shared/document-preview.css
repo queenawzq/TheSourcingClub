@@ -72,9 +72,9 @@
   text-decoration: none;
 }
 @media (max-width: 760px) {
-  .approve-fund-modal.document-preview-modal { padding: 24px 16px 16px; }
+  /* The right side keeps 30px: the PDF's own scrollbar sits under the
+     28px ring there at every width (a narrow desktop window still embeds). */
+  .approve-fund-modal.document-preview-modal { padding: 24px 30px 16px 16px; }
   .document-preview-modal .document-preview-panel { height: 60vh; }
-  /* The padding is 16px here: the ring stays 12px all round. */
-  .document-preview-modal .document-preview-panel.is-pdf::before { inset: -12px; border-right-width: 12px; }
-  .document-preview-modal .document-preview-panel iframe { width: calc(100% + 20px); }
+  .document-preview-modal .document-preview-panel.is-pdf::before { inset: -12px -28px -12px -12px; border-right-width: 28px; }
 }
