@@ -1,7 +1,7 @@
 {
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "node scripts/check-api-load.mjs && node scripts/check-css-tokens.mjs && node scripts/check-bank-number.mjs && node scripts/check-dates.mjs && node scripts/check-capacity-window.mjs && node scripts/check-generate-brief.mjs && node scripts/check-ai-gate.mjs && node scripts/check-adapters.mjs && node scripts/check-message-patterns.mjs && node scripts/check-dispute-files.mjs && node scripts/check-dispute-legacy.mjs && node scripts/check-rescreen.mjs && node scripts/check-message-sweep.mjs && node scripts/check-calls.mjs && node scripts/check-auth-storage.mjs && node scripts/check-auth-messages.mjs && node scripts/check-review-email.mjs && node scripts/check-earnings.mjs && node scripts/check-payout-help.mjs && node scripts/check-withdrawal-fees.mjs && node scripts/check-stripe-errors.mjs && node scripts/check-provider-payouts.mjs && node scripts/check-withdrawals.mjs && node scripts/check-paypal-unclaimed.mjs && node scripts/check-stripe-withdrawals.mjs && node scripts/check-payout-routing.mjs && node scripts/check-payout-webhooks.mjs && node scripts/check-dashboard.mjs && node scripts/check-translation-label.mjs && node scripts/check-schedule-draft.mjs && node scripts/check-sb-fallback.mjs && node scripts/check-registration-number.mjs && node scripts/check-address-structure.mjs && node scripts/check-verification-rerun.mjs && vite build && cp script.js dist/script.js && cp -R assets/* dist/assets/ && node scripts/netlify-redirect.mjs",
+    "build": "node scripts/check-api-load.mjs && node scripts/check-css-tokens.mjs && node scripts/check-bank-number.mjs && node scripts/check-dates.mjs && node scripts/check-capacity-window.mjs && node scripts/check-generate-brief.mjs && node scripts/check-ai-gate.mjs && node scripts/check-adapters.mjs && node scripts/check-message-patterns.mjs && node scripts/check-dispute-files.mjs && node scripts/check-dispute-legacy.mjs && node scripts/check-rescreen.mjs && node scripts/check-message-sweep.mjs && node scripts/check-calls.mjs && node scripts/check-auth-storage.mjs && node scripts/check-auth-messages.mjs && node scripts/check-cap.mjs && node scripts/check-review-email.mjs && node scripts/check-earnings.mjs && node scripts/check-payout-help.mjs && node scripts/check-withdrawal-fees.mjs && node scripts/check-stripe-errors.mjs && node scripts/check-provider-payouts.mjs && node scripts/check-withdrawals.mjs && node scripts/check-paypal-unclaimed.mjs && node scripts/check-stripe-withdrawals.mjs && node scripts/check-payout-routing.mjs && node scripts/check-payout-webhooks.mjs && node scripts/check-dashboard.mjs && node scripts/check-translation-label.mjs && node scripts/check-schedule-draft.mjs && node scripts/check-sb-fallback.mjs && node scripts/check-registration-number.mjs && node scripts/check-address-structure.mjs && node scripts/check-verification-rerun.mjs && vite build && cp script.js dist/script.js && cp -R assets/* dist/assets/ && node scripts/netlify-redirect.mjs",
     "emails": "node scripts/generate-onboarding-emails.mjs",
     "emails:approved": "node scripts/generate-account-approved-email.mjs",
     "emails:test": "node scripts/test-transactional-emails.mjs",
@@ -38,6 +38,7 @@
     "check:wording": "node scripts/check-wording.mjs",
     "check:auth": "node scripts/check-auth-storage.mjs",
     "check:auth-messages": "node scripts/check-auth-messages.mjs",
+    "check:cap": "node scripts/check-cap.mjs",
     "check:calls": "node scripts/check-calls.mjs",
     "check:payout-help": "node scripts/check-payout-help.mjs",
     "check:fees": "node scripts/check-withdrawal-fees.mjs",
@@ -63,12 +64,16 @@
     "check:rerun": "node scripts/check-verification-rerun.mjs"
   },
   "dependencies": {
+    "@cap.js/wasm": "0.0.8",
     "@stripe/connect-js": "3.4.6",
     "@stripe/react-connect-js": "3.4.4",
     "@stripe/react-stripe-js": "6.12.0",
     "@stripe/stripe-js": "9.17.0",
     "@supabase/supabase-js": "^2.112.4",
     "@vitejs/plugin-react": "^4.3.4",
+    "cap-widget": "0.1.69",
+    "capjs-core": "0.1.26",
+    "pako": "2.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "stripe": "22.6.2",

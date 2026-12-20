@@ -14,6 +14,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../lib/auth.jsx";
 import { acceptAdminInvitation, adminInvitationPreview } from "../../lib/domain/admin-team.js";
 import { ADMIN_PERMISSION_COLUMNS } from "./AdminTeamSettings.jsx";
+import { signUpCheck } from "../../lib/cap-check.mjs";
 
 const SIGNED_IN = ["ready", "no-org"];
 
@@ -56,6 +57,10 @@ export default function AdminInviteLanding({ token }) {
   const signedIn = SIGNED_IN.includes(status);
   const email = preview?.email ?? "";
   const sameAddress = signedIn && String(user?.email ?? "").toLowerCase() === email;
+  // Signed out on an open invitation, this page is a sign-up form: start the
+  // sign-up check (Cap) now, as AuthScreen does.
+  const showsSignUp = !signedIn && preview?.state === "open";
+  useEffect(() => (showsSignUp ? signUpCheck.mount() : undefined), [showsSignUp]);
 
   const accept = async () => {
     setBusy(true);

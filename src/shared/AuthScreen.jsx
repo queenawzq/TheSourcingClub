@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import "./auth-screen.css";
 import { authErrorLines, authLanguages } from "./auth-messages.mjs";
+import { signUpCheck } from "../lib/cap-check.mjs";
 
 function GoogleMark() {
   return (
@@ -116,6 +117,12 @@ export function AuthScreen({
     brandPortalPrompt: "寻找品牌入口？",
     switchPortal: "切换入口",
   } : null;
+
+  // The sign-up check (Cap) starts as the live sign-up form opens and solves
+  // in the background; signUpWithPassword takes its token. The prototypes
+  // pass no onAuthenticate and run none.
+  const checksSignUp = isSignup && Boolean(onAuthenticate);
+  useEffect(() => (checksSignUp ? signUpCheck.mount() : undefined), [checksSignUp]);
 
   const changeMode = (nextMode) => {
     setMode(nextMode);

@@ -345,9 +345,15 @@ max_frequency = "5s"
 # inactivity_timeout = "8h"
 
 # This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
+# The sign-up check (Cap, 20261220300000_signup_check.sql): uncomment to refuse
+# any email sign-up without a solved check. Locally it also needs CAP_SECRET
+# (32+ characters) in .env.local for the dev server's /api/cap-* routes, and
+# CAP_ALLOW_AUTOMATED=1 there for e2e, whose browser is a scripted one. While
+# it is on, smoke's own anon sign-ups are refused; the seed and e2e's setup
+# use the server key, which never reaches the hook.
 # [auth.hook.before_user_created]
 # enabled = true
-# uri = "pg-functions://postgres/auth/before-user-created-hook"
+# uri = "pg-functions://postgres/public/hook_before_user_created"
 
 # This hook runs before a token is issued and allows you to add additional claims based on the authentication method used.
 # [auth.hook.custom_access_token]

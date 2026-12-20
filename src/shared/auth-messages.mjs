@@ -72,6 +72,11 @@ export const AUTH_MESSAGES = {
     en: () => "Too many attempts just now. Wait a minute and try again.",
     zh: () => "尝试次数过多，请稍等一分钟后重试。",
   },
+  // The sign-up check (Cap) was refused by Auth's "Before user created" hook.
+  security_check: {
+    en: () => "The security check didn't finish. Try again.",
+    zh: () => "安全验证未完成，请重试。",
+  },
 };
 
 /** An Error the screens can word in the reader's language; `message` stays the English. */

@@ -27,6 +27,7 @@ import { authFailure, isNoAnswer } from "../shared/auth-messages.mjs";
 import { takeRecoveryToken } from "./recovery-link.mjs";
 import { createActiveOrgStorage, pickActiveOrg } from "./active-org-storage.mjs";
 import { forgetReturn, rememberReturn } from "./return-after-link.mjs";
+import { signUpCheck } from "./cap-check.mjs";
 
 // The company each tab works in belongs to that tab. See active-org-storage.mjs.
 const activeOrgStore = createActiveOrgStorage(window);
@@ -107,6 +108,10 @@ function readable(authError) {
   }
   if (code === "email_not_confirmed") {
     return authFailure("email_not_confirmed");
+  }
+  // Auth's "Before user created" hook refused the sign-up check's token.
+  if (/security_check_failed/.test(message)) {
+    return authFailure("security_check");
   }
   if (code === "over_email_send_rate_limit" || /rate limit/i.test(message)) {
     return authFailure("rate_limited");
@@ -494,6 +499,9 @@ export function AuthProvider({ children }) {
         // signed in, in this browser, unless another tab keeps its own there.
         keepNewAccount();
         const address = email.trim().toLowerCase();
+        // The sign-up check's one-time token, if the page has one (null when
+        // the check is not set up here, or failed: the hook decides).
+        const capToken = await signUpCheck.take();
         const answered = await answerInTime(supabase.auth.signUp({
           email: address,
           password,
@@ -502,6 +510,7 @@ export function AuthProvider({ children }) {
               full_name: fullName?.trim() || null,
               company_name: companyName?.trim() || null,
               account_type: accountType === "factory" ? "factory" : "brand",
+              ...(capToken ? { cap_token: capToken } : {}),
             },
             emailRedirectTo: window.location.origin + window.location.pathname,
           },
