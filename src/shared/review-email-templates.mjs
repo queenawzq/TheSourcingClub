@@ -49,29 +49,22 @@ export function needMoreInformationDraft(companyName, items, language = "en") {
 }
 
 /**
- * A reminder of a request the company has not answered: when it was asked,
- * then the same list (what was asked before, and anything open since) and the
- * same close as needMoreInformationDraft. `askedOn` is the date already in words.
+ * A reminder of a request the company has not answered, in the shape every
+ * request has: a one-line summary, bullets of what to upload or do, a short
+ * close. The bullets are what was asked before and anything open since; with
+ * nothing listable, one bullet points back at the earlier request. `askedOn`
+ * is the date already in words.
  */
 export function followUpDraft(companyName, askedOn, items, language = "en") {
-  const list = items.map((item) => `- ${item}`).join("\n");
-  // Nothing listable: the reminder asks for the earlier request as it was sent.
-  const ask = items.length
-    ? (language === "zh" ? ["为了帮助我们完成审核，请在你的资料中完成以下更新：", list] : ["To help us complete your review, please make these updates in your profile:", list])
-    : [language === "zh" ? "请在你的资料中完成我们之前要求的更新。" : "Please complete the updates we asked for in your profile."];
-  return (language === "zh" ? [
+  const zh = language === "zh";
+  const asks = items.length ? items : [zh ? `按照我们在${askedOn}的要求更新你的资料。` : `Update your profile as requested on ${askedOn}.`];
+  return [
     greeting(companyName, language),
-    `我们在${askedOn}请你更新资料，目前尚未收到你的更新，特此跟进。`,
-    ...ask,
-    "完成并保存所需更新后，我们将继续审核你的资料。期待欢迎你加入 The Sourcing Club！",
-    SIGN_OFF.zh,
-  ] : [
-    greeting(companyName, language),
-    `We're following up on our request of ${askedOn}. We haven't received the updates to your profile yet.`,
-    ...ask,
-    "Once you've saved the required updates, we'll continue reviewing your profile. We look forward to welcoming you to The Sourcing Club!",
-    SIGN_OFF.en,
-  ]).join("\n\n");
+    zh ? `我们在${askedOn}请你更新资料，特此跟进。请在你的资料中完成以下更新：` : `We're following up on our request of ${askedOn}. Please make these updates in your profile:`,
+    asks.map((item) => `- ${item}`).join("\n"),
+    zh ? "保存后，我们将继续审核你的资料。谢谢！" : "Once you've saved them, we'll continue reviewing your profile. Thank you!",
+    SIGN_OFF[zh ? "zh" : "en"],
+  ].join("\n\n");
 }
 
 export function factoryApprovedDraft(companyName, language = "en") {

@@ -191,6 +191,12 @@ const NOT_ASK = [
 ];
 const sentencesOf = (line) => line.match(/[^.!?。！？]+(?:[.!?。！？]+|$)/g)?.map((part) => part.trim()).filter(Boolean) ?? [];
 const isAsk = (sentence) => ASK.test(sentence) && !NOT_ASK.some((pattern) => pattern.test(sentence));
+/** True for a line that is never a thing to do: a greeting, a pleasantry, a sign-off, a bare name. */
+export const isPleasantry = (line) => {
+  const text = String(line ?? "").trim();
+  return !text || NOT_ASK.some((pattern) => pattern.test(text))
+    || (!ASK.test(text) && /^[\p{Lu}][\p{L}.'-]*(?:\s+[\p{Lu}][\p{L}.'-]*){0,3}$/u.test(text)); // "Youssef", "John Smith", "TSC Operations"
+};
 
 /**
  * What the earlier note asked for, as list items in the draft's language: its

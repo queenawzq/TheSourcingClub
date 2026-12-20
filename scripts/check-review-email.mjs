@@ -291,8 +291,50 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
     check(`a letter is reduced to its asks: ${why}`, JSON.stringify(got) === JSON.stringify(expected), got);
   }
   const nothingListed = followUpDraft("Acme", "December 14, 2026", []);
-  check("a request with nothing to list still gets its reminder", nothingListed.includes("We're following up on our request of December 14, 2026.") && nothingListed.includes("Please complete the updates we asked for in your profile.") && !/\n- /.test(nothingListed), nothingListed);
-  check("and in Chinese", followUpDraft("Acme", "2026年12月14日", [], "zh").includes("请在你的资料中完成我们之前要求的更新。"));
+  check("a request with nothing to list still gets its reminder, as one bullet", nothingListed.includes("We're following up on our request of December 14, 2026.") && nothingListed.includes("\n- Update your profile as requested on December 14, 2026.\n"), nothingListed);
+  check("and in Chinese", followUpDraft("Acme", "2026年12月14日", [], "zh").includes("\n- 按照我们在2026年12月14日的要求更新你的资料。\n"));
+
+  // Every request draft has one shape: a short summary, bullets of what to upload or do, a short close (then the sign-off).
+  // A paragraph of prose, a second list, or a bullet that is a greeting, pleasantry, sign-off or name fails.
+  const SIGN_OFF_START = /^(?:Best regards|祝好)/;
+  const sentenceCount = (text) => (text.match(/[^.!?。！？]+(?:[.!?。！？]+|$)/g) ?? []).filter((part) => part.trim()).length;
+  const shapeProblems = (draft) => {
+    const blocks = parseReviewNote(splitDraftGreeting(draft).rest)
+      .filter((block) => !(block.type === "paragraph" && SIGN_OFF_START.test(block.lines[0])));
+    const at = blocks.findIndex((block) => block.type === "list");
+    const problems = [];
+    if (at < 0 || blocks.filter((block) => block.type === "list").length !== 1) problems.push("not exactly one list");
+    const before = blocks.slice(0, at);
+    const after = blocks.slice(at + 1);
+    if (before.length < 1 || before.length > 2) problems.push(`summary of ${before.length} paragraphs`);
+    if (after.length !== 1) problems.push(`close of ${after.length} paragraphs`);
+    for (const block of [...before, ...after]) {
+      const text = block.lines.join(" ");
+      if (sentenceCount(text) > 2) problems.push(`a paragraph: ${text.slice(0, 50)}`);
+    }
+    for (const item of blocks[at]?.items ?? []) if (suggest.isPleasantry(item)) problems.push(`a bullet that asks nothing: ${item}`);
+    return problems;
+  };
+  const DRAFTS = [
+    ["the first request", needMoreInformationDraft("Acme", ["Upload your licence (Verification).", "Add photos (Factory context)."])],
+    ["the first request in Chinese", needMoreInformationDraft("Acme", ["请上传你的商业登记证书（验证）。"], "zh")],
+    ["the follow-up", followUpDraft("Acme", "December 14, 2026", [ASKED])],
+    ["the follow-up in Chinese", followUpDraft("Acme", "2026年12月14日", ["请上传营业执照。"], "zh")],
+    ["the follow-up with nothing listable", followUpDraft("Acme", "December 14, 2026", [])],
+    ["the follow-up with nothing listable, in Chinese", followUpDraft("Acme", "2026年12月14日", [], "zh")],
+    ...LETTERS.flatMap(([why, note, language]) => ["en", "zh"].map((lang) => [`the follow-up to ${why} (${lang})`,
+      followUpDraft("Acme", lang === "zh" ? "2026年12月14日" : "December 14, 2026", suggest.earlierItems(note, lang, deps), lang)])),
+  ];
+  for (const [why, draft] of DRAFTS) {
+    const problems = shapeProblems(draft);
+    check(`${why} is a summary, bullets and a close`, problems.length === 0, problems);
+  }
+  // The check itself catches both failures.
+  check("the shape check fails a prose draft", shapeProblems("Hi Acme team,\n\nWe looked at your profile. It is missing a licence. Please upload it soon.\n\nThanks.").length > 0);
+  check("the shape check fails a bullet that is a name or a pleasantry",
+    shapeProblems(followUpDraft("Acme", "December 14, 2026", ["Upload your licence.", "Youssef"])).length > 0
+    && shapeProblems(followUpDraft("Acme", "December 14, 2026", ["We look forward to hearing from you."])).length > 0
+    && shapeProblems(followUpDraft("Acme", "2026年12月14日", ["谢谢！"], "zh")).length > 0);
   // The reader's day, not UTC's: 23:30Z on Nov 30 is Dec 1 in China; 02:00Z on Dec 1 is still Nov 30 in Los Angeles.
   check("a China company reads the date on its own day", suggest.askedOnWords("2026-11-30T23:30:00Z", "en", suggest.readerTimeZone("CN", "America/Los_Angeles")) === "December 1, 2026");
   check("a company in a country of several zones reads it on the reviewer's day", suggest.askedOnWords("2026-12-01T02:00:00Z", "en", suggest.readerTimeZone("US", "America/Los_Angeles")) === "November 30, 2026");
@@ -302,7 +344,7 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
   const reminder = followUpDraft("Acme", "December 14, 2026", [ASKED]);
   check("the reminder says when it was asked, lists it, and keeps the template's close", reminder.startsWith("Hi Acme team,\n\nWe're following up on our request of December 14, 2026.")
     && reminder.includes(`profile:\n\n- ${ASKED}\n\nOnce you've saved`) && reminder.endsWith("Best regards,\nThe Sourcing Club Admin Team"), reminder);
-  check("the reminder parses as summary, list, close", parseReviewNote(splitDraftGreeting(reminder).rest).map((block) => block.type).join() === "paragraph,paragraph,list,paragraph,paragraph");
+  check("the reminder parses as summary, list, close, sign-off", parseReviewNote(splitDraftGreeting(reminder).rest).map((block) => block.type).join() === "paragraph,list,paragraph,paragraph");
   check("the Chinese reminder is Chinese", /^Acme团队你好，\n\n我们在2026年12月14日请你更新资料/.test(followUpDraft("Acme", "2026年12月14日", ["上传"], "zh")));
 }
 
