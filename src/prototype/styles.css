@@ -6770,21 +6770,18 @@ select {
 
 /* A destructive action is red, and a darker red on hover: never the primary blue.
    Two classes and :not(:disabled) outrank both .primary-btn:hover rules (here and shell.css). */
-.primary-btn.danger-action {
+.primary-btn.danger-action,
+.primary-btn.walkthrough-recording-button {
   border-color: var(--danger-fill);
   background: var(--danger-fill);
   color: white;
 }
 
-.primary-btn.danger-action:hover:not(:disabled) {
-  border-color: var(--danger-fill-hover);
-  background: var(--danger-fill-hover);
-  color: white;
-}
-
+.primary-btn.danger-action:hover:not(:disabled),
 .primary-btn.walkthrough-recording-button:hover:not(:disabled) {
   border-color: var(--danger-fill-hover);
   background: var(--danger-fill-hover);
+  color: white;
 }
 
 .secondary-btn {
