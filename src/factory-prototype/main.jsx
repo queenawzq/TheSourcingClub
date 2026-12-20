@@ -1008,6 +1008,7 @@ export const factoryMainZhText = {
   "Add the remaining certifications and keep monthly capacity current to strengthen this profile.": "补充其余认证并及时更新每月产能，以完善资料。",
   "Publish changes": "发布更改",
   "Manage docs": "管理文件",
+  "Approved brands on The Sourcing Club can view this document.": "已通过 The Sourcing Club 审核的品牌可查看此证件。",
   "Business registration": "营业执照",
   "Uploaded": "已上传",
   "Not uploaded": "未上传",
@@ -8932,7 +8933,7 @@ function OnboardingVerification({
       <OnboardingAssetUploadCard
         title={registration?.uploadLabel ? `${soleProprietor && registration.soleUploadLabel ? registration.soleUploadLabel : registration.uploadLabel} *` : content.businessLabel}
         // Live only: who can open it (20261220100000).
-        helper={live ? (isZh ? "The Sourcing Club 上经审核通过的品牌可以查看此文件。" : "Approved brands on The Sourcing Club can view this document.") : ""}
+        helper={live ? (isZh ? "已通过 The Sourcing Club 审核的品牌可查看此证件。" : "Approved brands on The Sourcing Club can view this document.") : ""}
         accept={content.businessHelper}
         fileAccept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
         uploadLabel={content.businessUpload}

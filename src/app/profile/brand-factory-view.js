@@ -107,8 +107,10 @@ export function brandFactoryView(parts, now = new Date()) {
           : parts.registryCheckedAt ? "Verified" : verified ? "Uploaded" : "Not uploaded",
         document: parts.brandApproved ? parts.registrationDoc ?? null : null,
       },
+      // Exactly the certifications the vendor's own page lists. A certificate
+      // file no certification points at (one left after the vendor removed
+      // the certification) is not shown.
       ...parts.certifications.map((cert) => trustRow(cert.name, cert.status, cert.document ?? null)),
-      ...(parts.verificationDocs ?? []).filter((doc) => doc.id !== parts.registrationDoc?.id && !parts.certifications.some((cert) => cert.document?.id === doc.id)).map((doc) => ({ name: doc.file_name, status: "Uploaded", document: doc })),
     ],
   };
 }

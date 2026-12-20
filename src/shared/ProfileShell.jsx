@@ -199,9 +199,15 @@ function verificationTone(status) {
  * show their value as text, not a status.
  */
 export function VerificationRow({ name, status, value = false, onOpen = null, openLabel = "View" }) {
+  // An openable row's accessible name is its own visible text ("View
+  // Business registration, Verified"), never a separate label: the vendor's
+  // Chinese screens translate the page's text where it is drawn, which an
+  // aria-label would miss.
   const content = (
     <>
+      {onOpen ? <span className="verification-row-hidden">{openLabel} </span> : null}
       <strong title={name}>{name}</strong>
+      {onOpen ? <span className="verification-row-hidden">, </span> : null}
       <span className="verification-row-end">
         {value ? <span className="verification-row-value">{status}</span> : <span className={`project-status verification-row-status ${verificationTone(status)}`.trim()}>{status}</span>}
         <span className="verification-row-arrow" aria-hidden="true">{onOpen ? "›" : ""}</span>
@@ -209,6 +215,6 @@ export function VerificationRow({ name, status, value = false, onOpen = null, op
     </>
   );
   return onOpen
-    ? <button className="factory-profile-cert verification-row is-openable" type="button" aria-label={`${openLabel} ${name}, ${status}`} onClick={onOpen}>{content}</button>
+    ? <button className="factory-profile-cert verification-row is-openable" type="button" onClick={onOpen}>{content}</button>
     : <div className="factory-profile-cert verification-row">{content}</div>;
 }

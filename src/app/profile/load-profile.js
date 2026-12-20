@@ -164,9 +164,6 @@ export async function loadVendorProfileForBrand(vendorOrgId, brandOrgId = null) 
       })
       .filter(Boolean),
     registrationDoc: verificationDocs.filter((doc) => doc.kind === "business_registration").at(-1) ?? null,
-    // Certificates only: a registration other than the current one is one
-    // the vendor replaced.
-    verificationDocs: verificationDocs.filter((doc) => doc.kind === "certificate"),
     publicMetrics,
     brandApproved,
     registryCheckedAt: registryCheck?.checkedAt ?? null,
