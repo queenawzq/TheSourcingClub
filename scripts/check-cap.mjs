@@ -250,9 +250,31 @@ await check("without WebAssembly the work is SHA-256; otherwise HashWX", async (
   assert.equal(noWasm.format, 2);
   assert.equal(noWasm.instrumentation.blockAutomatedBrowsers, true);
   assert.equal(noWasm.instrumentation.obfuscationLevel, 3, "level 3 needs no obfuscator or esbuild");
-  assert.equal(cap.challengeOptions({ noWasm: false, env: { CAP_ALLOW_AUTOMATED: "1" } }).instrumentation.blockAutomatedBrowsers, false);
+  const local = { CAP_ALLOW_AUTOMATED: "1", VITE_SUPABASE_URL: "http://127.0.0.1:54321" };
+  assert.equal(cap.challengeOptions({ noWasm: false, env: local }).instrumentation.blockAutomatedBrowsers, false);
   assert.equal(cap.challengeOptions({ noWasm: false, env: { CAP_HASHWX_DIFFICULTY: "800000" } }).hashwxDifficulty, 800000);
   assert.equal(cap.challengeOptions({ noWasm: false, env: { CAP_HASHWX_DIFFICULTY: "-3" } }).hashwxDifficulty, cap.HASHWX_DIFFICULTY);
+});
+
+await check("CAP_ALLOW_AUTOMATED loosens the check locally only: never on Vercel, qa or production", async () => {
+  const local = { CAP_ALLOW_AUTOMATED: "1", VITE_SUPABASE_URL: "http://127.0.0.1:54321" };
+  assert.equal(cap.automatedAllowed(local), true, "local e2e");
+  assert.equal(cap.automatedAllowed({ ...local, CAP_ALLOW_AUTOMATED: "true" }), false, "only the exact value 1");
+  for (const [name, env] of [
+    ["production deploy", { ...local, VERCEL: "1", VERCEL_ENV: "production" }],
+    ["preview deploy", { ...local, VERCEL: "1", VERCEL_ENV: "preview" }],
+    ["any Vercel build", { ...local, VERCEL: "1" }],
+    ["qa database", { ...local, VITE_SUPABASE_URL: "https://lafsvocxthdoryezikdb.supabase.co" }],
+    ["production database", { ...local, VITE_SUPABASE_URL: "https://wxzliajdtwekqdvwzqfb.supabase.co" }],
+    ["qa through the server's own variable", { ...local, SUPABASE_URL: "https://lafsvocxthdoryezikdb.supabase.co" }],
+    ["no database set", { CAP_ALLOW_AUTOMATED: "1" }],
+  ]) {
+    assert.equal(cap.automatedAllowed(env), false, name);
+    assert.equal(cap.challengeOptions({ noWasm: false, env }).instrumentation.blockAutomatedBrowsers, true, name);
+  }
+  const { readFileSync } = await import("node:fs");
+  const hook = readFileSync(new URL("../supabase/migrations/20261220300000_signup_check.sql", import.meta.url), "utf8");
+  assert.ok(!/automated/i.test(hook), "the database hook has no way to be loosened");
 });
 
 await check("a HashWX challenge is issued with the module set up", async () => {

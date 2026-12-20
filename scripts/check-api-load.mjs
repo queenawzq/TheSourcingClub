@@ -30,6 +30,24 @@ Module._extensions[".js"] = (module, filename) => {
   if (!compiled.has(filename)) return plainJs(module, filename);
   module._compile(compiled.get(filename), filename);
 };
+// A package whose package.json says "type": "module" is ESM even in a .js
+// file, and Vercel refuses to require() it just the same (capjs-core on the
+// Cap PR's preview). Local Node 22+ quietly allows it.
+const isModulePackage = (filename) => {
+  for (let dir = path.dirname(filename); dir !== path.dirname(dir); dir = path.dirname(dir)) {
+    try {
+      return JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")).type === "module";
+    } catch {}
+  }
+  return false;
+};
+Module._extensions[".js"] = (module, filename) => {
+  if (compiled.has(filename)) return module._compile(compiled.get(filename), filename);
+  if (filename.endsWith(".js") && filename.includes(`${path.sep}node_modules${path.sep}`) && isModulePackage(filename)) {
+    throw Object.assign(new Error(`static import of ${path.relative(process.cwd(), filename)}: an ES module package, use import()`), { code: "ERR_REQUIRE_ESM" });
+  }
+  return plainJs(module, filename);
+};
 Module._extensions[".mjs"] = (_module, filename) => {
   throw Object.assign(new Error(`static import of ${path.relative(process.cwd(), filename)}: use import()`), { code: "ERR_REQUIRE_ESM" });
 };

@@ -2,7 +2,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createClient } from "@supabase/supabase-js";
-import { generateChallenge, setHashwxModule, validateChallenge } from "capjs-core";
+
+// capjs-core is an ES module: Vercel runs api/ as CommonJS and refuses to
+// require() it (ERR_REQUIRE_ESM), so it is loaded with import() when needed.
+let core = null;
+const capCore = () => (core ??= import("capjs-core"));
 import { supabaseServerEnv } from "./_supabase-env.js";
 
 /**
@@ -55,6 +59,7 @@ export function setUpHashwx() {
       // Resolved from the working directory: Vercel compiles api/ to CommonJS,
       // where import.meta is a syntax error that stops the whole route.
       const path = createRequire(`${process.cwd()}/`).resolve("capjs-core/hashwx.wasm");
+      const { setHashwxModule } = await capCore();
       setHashwxModule(await WebAssembly.compile(await readFile(path)));
       return "file";
     } catch {
@@ -62,6 +67,23 @@ export function setUpHashwx() {
     }
   })();
   return hashwxSetUp;
+}
+
+/**
+ * CAP_ALLOW_AUTOMATED=1 lets local e2e's scripted browser through the
+ * real-browser check. It is ignored on any Vercel deploy and against any
+ * database that is not on this machine, so it can never weaken the check on
+ * production, a preview or qa, however the variable is set.
+ */
+const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+export function automatedAllowed(env = process.env) {
+  if (env.CAP_ALLOW_AUTOMATED !== "1") return false;
+  if (env.VERCEL || env.VERCEL_ENV) return false;
+  try {
+    return LOCAL_HOSTS.has(new URL(supabaseServerEnv(env).supabaseUrl).hostname);
+  } catch {
+    return false;
+  }
 }
 
 /** The challenge options for one request. `noWasm` from the widget's ?wasm=0. */
@@ -79,9 +101,9 @@ export function challengeOptions({ noWasm, env = process.env }) {
         }
       : { protocols: ["hashwx"], hashwxDifficulty: positiveInt(env.CAP_HASHWX_DIFFICULTY, HASHWX_DIFFICULTY) }),
     // The real-browser check. Level 3 needs no obfuscator or esbuild at run
-    // time. CAP_ALLOW_AUTOMATED=1 lets a scripted browser through (local e2e).
+    // time. CAP_ALLOW_AUTOMATED=1 lets a scripted browser through, locally only.
     instrumentation: {
-      blockAutomatedBrowsers: env.CAP_ALLOW_AUTOMATED !== "1",
+      blockAutomatedBrowsers: !automatedAllowed(env),
       obfuscationLevel: 3,
     },
   };
@@ -89,6 +111,7 @@ export function challengeOptions({ noWasm, env = process.env }) {
 
 export async function issueChallenge({ secret, noWasm, env }) {
   await setUpHashwx();
+  const { generateChallenge } = await capCore();
   return generateChallenge(secret, challengeOptions({ noWasm, env }));
 }
 
@@ -126,6 +149,7 @@ export function supabaseCapStore(env = process.env) {
 /** Check a solved challenge; on success, a one-time sign-up token. */
 export async function redeem({ secret, body, store }) {
   await setUpHashwx();
+  const { validateChallenge } = await capCore();
   const result = await validateChallenge(secret, body, {
     scope: SIGNUP_SCOPE,
     tokenTtlMs: TOKEN_TTL_MS,
