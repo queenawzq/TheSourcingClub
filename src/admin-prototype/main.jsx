@@ -32,12 +32,35 @@ const rawProfiles = [
     status: "Signup not finished",
     tone: "warning",
     signupFinished: false,
+    confidence: null,
+    confidenceLabel: "Score",
+    scoreWord: "Not checked",
     evidence: "0 of 1 received",
     owner: "Unassigned",
     risk: "",
     summary: "Circular-knit jersey and fleece for small European brands.",
     details: [["Website", "riberaknits.es"]],
     capabilities: ["Knits", "Jersey"],
+    checks: [["Registration document", "Missing", 0, "No registration document uploaded."]]
+  },
+  {
+    // Finished signup with photos and a certificate, but no registration document.
+    id: "vendor-dalian",
+    initials: "DW",
+    name: "Dalian Woven Co.",
+    entityType: "Factory",
+    location: "Dalian, China",
+    status: "Ready for review",
+    tone: "info",
+    confidence: null,
+    confidenceLabel: "Score",
+    scoreWord: "Not checked",
+    evidence: "3 of 4 received",
+    owner: "Unassigned",
+    risk: "",
+    summary: "Woven shirts and outerwear for mid-size brands.",
+    details: [["Website", "dalianwoven.cn"]],
+    capabilities: ["Wovens", "Outerwear"],
     checks: [["Registration document", "Missing", 0, "No registration document uploaded."]]
   },
   {
@@ -180,6 +203,7 @@ const DAY = 24 * 60 * MINUTE;
  */
 const MOCK_QUEUE_FACTS = {
   "vendor-ribera": { kind: "signed_up", ago: 20 * MINUTE, waiting: { hasRegistration: false, termsSigned: false } },
+  "vendor-dalian": { kind: "document", ago: 50 * MINUTE, waiting: { hasRegistration: false, termsSigned: true, reviewed: false } },
   "vendor-cavado": { kind: "signed_up", ago: 2 * DAY, waiting: { hasRegistration: true, termsSigned: false } },
   "vendor-atelier": { kind: "submitted", ago: 18 * MINUTE, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
   "verify-cn-original": { kind: "submitted", ago: 2 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
@@ -213,6 +237,8 @@ function withMockQueueFacts(profile) {
     activityAt: at(-facts.ago),
     submitted: mockAgo(facts.ago),
     waiting: {
+      // The evidence column already says when nothing has arrived.
+      evidenceReceived: Number.parseInt(profile.evidence, 10),
       ...facts.waiting,
       infoRequestedAt: at(facts.waiting.infoRequestedAt),
       repliedAt: at(facts.waiting.repliedAt),
@@ -268,8 +294,8 @@ const rfqDetails = {
   "RFQ-1044": { category: "Linen separates", quantity: "500 units · 4 styles", targetPrice: "$17–$27 / unit", delivery: "Completed", materials: "European flax linen blend", samples: "Fit sample + PP sample", requirements: "Garment wash, natural shell buttons, woven labels, and plastic-free packing." }
 };
 
-function StatusPill({ children, tone = "info", title }) {
-  return <span className={`project-status shared-card-status ${tone}`} title={title}>{children}</span>;
+function StatusPill({ children, tone = "info" }) {
+  return <span className={`project-status shared-card-status ${tone}`}>{children}</span>;
 }
 
 function SearchIcon() {
@@ -308,9 +334,8 @@ function Panel({ title, subtitle, action, onAction, children, className = "" }) 
 function VerificationRow({ profile, onReview }) {
   const productionTags = profile.productionTags ?? [];
   const waiting = waitingPill(profile);
-  // Every row draws five cells (the second is "Assigned" when there is no score), so every row has five columns.
   return (
-    <article className="admin-verification-row has-confidence">
+    <article className={`admin-verification-row${profile.confidence != null || profile.scoreWord || profile.level ? " has-confidence" : ""}`}>
       <div className="admin-entity-identity">
         <span>{profile.initials}</span>
         <div>
@@ -340,7 +365,7 @@ function VerificationRow({ profile, onReview }) {
       <div className="admin-row-stat"><span>Evidence</span><strong>{profile.evidence}</strong></div>
       {/* Why it is waiting says more than its status, so it takes the status pill's place. */}
       {waiting
-        ? <StatusPill tone={waiting.tone} title={waiting.title}>{waiting.label}</StatusPill>
+        ? <StatusPill tone={waiting.tone}>{waiting.label}</StatusPill>
         : <StatusPill tone={profile.tone}>{profile.status}</StatusPill>}
       <button className="secondary-btn compact-btn" type="button" onClick={() => onReview(profile)}>Review</button>
     </article>

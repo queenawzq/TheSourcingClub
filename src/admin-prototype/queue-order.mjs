@@ -39,10 +39,12 @@ export function sortProfiles(profiles, mode = "latest") {
 }
 
 /**
- * Most blocking first: a reply staff are waiting on, then what the company
- * must still send or sign, then our own backlog.
+ * Most blocking first, and only what the row doesn't already say: a reply
+ * staff are waiting on, then the terms, then a missing registration (only when
+ * other evidence is in, since "0 of 1 received" says it already), then our
+ * own backlog.
  */
-const REASON_ORDER = ["no_reply", "replied", "no_registration", "terms_unsigned", "not_reviewed"];
+const REASON_ORDER = ["no_reply", "replied", "terms_unsigned", "no_registration", "not_reviewed"];
 
 const dayWords = (value) => new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -51,6 +53,7 @@ const dayWords = (value) => new Date(value).toLocaleDateString("en-US", { month:
  * `{ key, label, tone }` in the status pill's tones. A row can have several.
  *
  * Facts read: `waiting.registrationExpected`, `waiting.hasRegistration`,
+ * `waiting.evidenceReceived` (the row's "N of M received"),
  * `waiting.termsSigned`, `waiting.reviewed` (staff have opened or decided it
  * before), `waiting.infoRequestedAt`, `waiting.repliedAt` (a resubmission or
  * a new document after the request). A row without `waiting` gets none.
@@ -60,7 +63,7 @@ export function waitingReasons(profile) {
   if (!facts) return [];
   if (["Approved", "Declined"].includes(profile.status)) return [];
   const reasons = [];
-  if (facts.registrationExpected !== false && facts.hasRegistration === false) {
+  if (facts.registrationExpected !== false && facts.hasRegistration === false && facts.evidenceReceived !== 0) {
     reasons.push({ key: "no_registration", label: "No business registration", tone: "warning" });
   }
   if (facts.termsSigned === false) {
@@ -79,16 +82,10 @@ export function waitingReasons(profile) {
 }
 
 /**
- * The one pill a row shows: its most blocking reason, "+N" when there are
- * more, and every reason in the hover text. Null when there is none.
+ * The one pill a row shows: its most blocking reason. Staff open Review for
+ * the rest, which lists everything. Null when there is none.
  */
 export function waitingPill(profile) {
-  const reasons = waitingReasons(profile);
-  if (!reasons.length) return null;
-  const [first, ...rest] = reasons;
-  return {
-    tone: first.tone,
-    label: rest.length ? `${first.label} +${rest.length}` : first.label,
-    title: reasons.map((reason) => reason.label).join(", "),
-  };
+  const [first] = waitingReasons(profile);
+  return first ?? null;
 }
