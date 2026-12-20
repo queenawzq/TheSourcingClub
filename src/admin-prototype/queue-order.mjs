@@ -38,6 +38,12 @@ export function sortProfiles(profiles, mode = "latest") {
   });
 }
 
+/**
+ * Most blocking first: a reply staff are waiting on, then what the company
+ * must still send or sign, then our own backlog.
+ */
+const REASON_ORDER = ["no_reply", "replied", "no_registration", "terms_unsigned", "not_reviewed"];
+
 const dayWords = (value) => new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 /**
@@ -69,5 +75,20 @@ export function waitingReasons(profile) {
   } else if (profile.signupFinished !== false && facts.reviewed === false) {
     reasons.push({ key: "not_reviewed", label: "Not reviewed", tone: "neutral" });
   }
-  return reasons;
+  return reasons.sort((a, b) => REASON_ORDER.indexOf(a.key) - REASON_ORDER.indexOf(b.key));
+}
+
+/**
+ * The one pill a row shows: its most blocking reason, "+N" when there are
+ * more, and every reason in the hover text. Null when there is none.
+ */
+export function waitingPill(profile) {
+  const reasons = waitingReasons(profile);
+  if (!reasons.length) return null;
+  const [first, ...rest] = reasons;
+  return {
+    tone: first.tone,
+    label: rest.length ? `${first.label} +${rest.length}` : first.label,
+    title: reasons.map((reason) => reason.label).join(", "),
+  };
 }

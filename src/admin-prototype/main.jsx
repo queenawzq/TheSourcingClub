@@ -11,7 +11,7 @@ import { CompanyDetails, CompanyOverride } from "./CompanyOverride.jsx";
 import { requestedReviewProfile, reviewLinkGoesToQueue } from "./review-link.mjs";
 import { countryIn } from "../shared/company-address.mjs";
 import { verificationMockProfiles } from "./verification-mock.js";
-import { ACTIVITY_WORDS, SORT_OPTIONS, sortProfiles, waitingReasons } from "./queue-order.mjs";
+import { ACTIVITY_WORDS, SORT_OPTIONS, sortProfiles, waitingPill } from "./queue-order.mjs";
 import { brandRequestGaps, brandVerification } from "../shared/brand-verification.mjs";
 import { suggestedApprovalMessage } from "../shared/approval-message.mjs";
 import ReviewNote from "../shared/ReviewNote.jsx";
@@ -268,8 +268,8 @@ const rfqDetails = {
   "RFQ-1044": { category: "Linen separates", quantity: "500 units · 4 styles", targetPrice: "$17–$27 / unit", delivery: "Completed", materials: "European flax linen blend", samples: "Fit sample + PP sample", requirements: "Garment wash, natural shell buttons, woven labels, and plastic-free packing." }
 };
 
-function StatusPill({ children, tone = "info" }) {
-  return <span className={`project-status shared-card-status ${tone}`}>{children}</span>;
+function StatusPill({ children, tone = "info", title }) {
+  return <span className={`project-status shared-card-status ${tone}`} title={title}>{children}</span>;
 }
 
 function SearchIcon() {
@@ -307,7 +307,7 @@ function Panel({ title, subtitle, action, onAction, children, className = "" }) 
 
 function VerificationRow({ profile, onReview }) {
   const productionTags = profile.productionTags ?? [];
-  const reasons = waitingReasons(profile);
+  const waiting = waitingPill(profile);
   // Every row draws five cells (the second is "Assigned" when there is no score), so every row has five columns.
   return (
     <article className="admin-verification-row has-confidence">
@@ -338,11 +338,10 @@ function VerificationRow({ profile, onReview }) {
         ? <div className="admin-row-stat is-none"><span>{profile.confidenceLabel ?? "Score"}</span><strong>{profile.scoreWord}</strong></div>
         : <div className="admin-row-stat"><span>Assigned</span><strong>{profile.owner || "Unassigned"}</strong></div>}
       <div className="admin-row-stat"><span>Evidence</span><strong>{profile.evidence}</strong></div>
-      <div className="compact-tags">
-        {/* Why it is waiting says more than its status, so it takes the status pill's place. */}
-        {reasons.length === 0 && <StatusPill tone={profile.tone}>{profile.status}</StatusPill>}
-        {reasons.map((reason) => <StatusPill tone={reason.tone} key={reason.key}>{reason.label}</StatusPill>)}
-      </div>
+      {/* Why it is waiting says more than its status, so it takes the status pill's place. */}
+      {waiting
+        ? <StatusPill tone={waiting.tone} title={waiting.title}>{waiting.label}</StatusPill>
+        : <StatusPill tone={profile.tone}>{profile.status}</StatusPill>}
       <button className="secondary-btn compact-btn" type="button" onClick={() => onReview(profile)}>Review</button>
     </article>
   );
