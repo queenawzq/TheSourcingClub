@@ -158,7 +158,72 @@ async function companyFor(authorization, orgId) {
   if (error?.code === "42501") return { status: 403, error: "platform staff access is required" };
   if (error?.code === "P0002" || error?.code === "22P02") return { status: 404, error: "that company was not found" };
   if (error || !data) return { status: 500, error: "that company could not be read" };
-  return { company: data.company ?? {} };
+  return { company: data.company ?? {}, caller };
+}
+
+/**
+ * The request the company has not answered yet, from admin_review_history()
+ * (newest first): the latest decision, when it asked for more information and
+ * the company has not sent its profile back since. `{ request: null }` when
+ * there is none; `{ failed: true }` when the history could not be read.
+ */
+export function openRequest(history) {
+  if (!Array.isArray(history)) return { request: null };
+  const latest = history.find((event) => event?.kind === "decision");
+  if (latest?.data?.state !== "needs_information") return { request: null };
+  const askedAt = Date.parse(latest.at);
+  const answered = history.some((event) => ["submitted", "resubmitted"].includes(event?.kind) && Date.parse(event.at) > askedAt);
+  return { request: answered ? null : { at: latest.at, note: String(latest.data?.note ?? "") } };
+}
+
+const SIGN_OFF_LINE = /^(?:Best regards|Kind regards|Regards|Thanks|Thank you|The Sourcing Club Admin Team|祝好|此致|The Sourcing Club 管理团队)\b/i;
+const CHINESE = /[\u3400-\u9fff]/;
+
+/**
+ * What the earlier note asked for, as list items in the draft's language: its
+ * own list when it has one (every draft this route writes has), otherwise its
+ * sentences, without the greeting and the sign-off. Only the words staff sent
+ * this company are reused; nothing is made up.
+ */
+export function earlierItems(note, language = "en", { parseReviewNote, splitDraftGreeting }) {
+  const blocks = parseReviewNote(splitDraftGreeting(note).rest);
+  const listed = blocks.filter((block) => block.type === "list").flatMap((block) => block.items);
+  const written = listed.length ? listed : blocks
+    .filter((block) => block.type === "paragraph")
+    .map((block) => block.lines.filter((line) => !SIGN_OFF_LINE.test(line)).join(" ").trim())
+    .filter(Boolean);
+  // A note in both languages: the half in this draft's language.
+  const inLanguage = written.filter((item) => CHINESE.test(item) === (language === "zh"));
+  return (inLanguage.length ? inLanguage : written).slice(0, 8);
+}
+
+// What an item is about, so a check already asked for in the earlier note's
+// own words is not asked again in ours. Registration first: "registration
+// certificate" is not a certification.
+const REGISTRATION = /registration|licen[cs]e|登记|执照/i;
+const TOPICS = [
+  /certif|证书|认证/i,
+  /photo|image|video|walkthrough|照片|图片|视频/i,
+  /website|网站/i,
+  /address|地址/i,
+];
+const withoutRegistration = (text) => String(text ?? "")
+  .replace(/(?:business )?registration certificate|certificate of (?:commercial )?registration|登记证书/gi, "");
+
+/** True when the earlier note already asks about what this item asks for. */
+export function askedBefore(item, note) {
+  if (REGISTRATION.test(item)) return REGISTRATION.test(note);
+  const fields = String(item).match(/^Fill in your (.+?): /)?.[1].split(", ");
+  if (fields) return fields.every((field) => new RegExp(`\\b${field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(note));
+  const topic = TOPICS.find((pattern) => pattern.test(item));
+  return Boolean(topic && topic.test(withoutRegistration(note)));
+}
+
+/** The day of the request, in words: "December 14, 2026" or "2026年12月14日" (UTC: the server's day). */
+export function askedOnWords(at, language = "en") {
+  const when = new Date(at);
+  if (Number.isNaN(when.getTime())) return "";
+  return when.toLocaleDateString(language === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 }
 
 export default async function handler(request, response) {
@@ -201,14 +266,41 @@ export default async function handler(request, response) {
   const leftOut = notAsked.length
     ? `Not asked: ${notAsked.join(", ")}. A company under review cannot change these from its profile.`
     : "";
+
+  // A request the company has not answered: the draft is a reminder of it.
+  const history = await found.caller.rpc("admin_review_history", { target_org: body.orgId });
+  const asked = history.error ? null : openRequest(history.data).request;
+  const historyNotice = history.error ? "The earlier request could not be read, so this draft lists the open checks only." : "";
+  const notice = [historyNotice, leftOut].filter(Boolean).join(" ") || null;
+
+  const { needMoreInformationDraft, followUpDraft } = await loadTemplates();
+  const name = String(found.company.name ?? "").trim();
+  const itemsIn = (lang) => (lang === "zh" ? requestItems(gaps, entityType, "zh").items : items);
+
+  if (asked) {
+    const { parseReviewNote } = await import("../src/shared/review-note.mjs");
+    const { splitDraftGreeting } = await loadTemplates();
+    // What was asked, then what is open since that the earlier note does not already ask about.
+    const listFor = (lang) => [...new Set([
+      ...earlierItems(asked.note, lang, { parseReviewNote, splitDraftGreeting }),
+      ...itemsIn(lang).filter((item) => !askedBefore(item, asked.note)),
+    ])].slice(0, 8);
+    if (listFor("en").length || listFor("zh").length) {
+      const message = inDraftLanguage((lang) => followUpDraft(name, askedOnWords(asked.at, lang), listFor(lang), lang), language);
+      response.status(200).json({ message, error: null, model: null, source: "follow_up", notice });
+      return;
+    }
+  }
+
   if (!items.length) {
-    response.status(200).json(soft(`Nothing is open that the company can do from its profile. ${leftOut} Write the message yourself if you still need something.`));
+    const why = notAsked.length
+      ? `Nothing to ask the company for. The open checks (${notAsked.join(", ")}) are for staff to complete.`
+      : "Nothing to ask the company for: no check is open.";
+    response.status(200).json(soft(`${[historyNotice, why].filter(Boolean).join(" ")} Write the message yourself if you need anything else.`));
     return;
   }
 
   // Queena's template as written: the company's name and the open items are all that is filled in.
-  const { needMoreInformationDraft } = await loadTemplates();
-  const name = String(found.company.name ?? "").trim();
-  const message = inDraftLanguage((lang) => needMoreInformationDraft(name, lang === "zh" ? requestItems(gaps, entityType, "zh").items : items, lang), language);
-  response.status(200).json({ message, error: null, model: null, source: "template", notice: leftOut || null });
+  const message = inDraftLanguage((lang) => needMoreInformationDraft(name, itemsIn(lang), lang), language);
+  response.status(200).json({ message, error: null, model: null, source: "template", notice });
 }

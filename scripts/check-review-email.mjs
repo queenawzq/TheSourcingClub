@@ -253,6 +253,35 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
   check("the brand's draft lists its asks in Queena's template", /- Fill in your/.test(note) && !/Sign the terms/.test(note) && !/registration/i.test(note.split("profile:")[1] ?? ""), note);
 }
 
+// Dec 20: after an earlier request, "Suggest with AI" drafts a reminder of it instead of nothing.
+{
+  const { followUpDraft, splitDraftGreeting } = await import("../src/shared/review-email-templates.mjs");
+  const deps = { parseReviewNote, splitDraftGreeting };
+  const ASKED = "Please upload your business licence and two or three photos of your production floor, then confirm your profile.";
+  const decision = { kind: "decision", at: "2026-12-14T10:00:00Z", data: { state: "needs_information", note: ASKED } };
+  check("an unanswered request is open", suggest.openRequest([decision, { kind: "submitted", at: "2026-12-01T00:00:00Z" }]).request?.note === ASKED);
+  check("a request answered by sending the profile back is not", suggest.openRequest([{ kind: "resubmitted", at: "2026-12-15T00:00:00Z" }, decision]).request === null);
+  check("a later approval closes it", suggest.openRequest([{ kind: "decision", at: "2026-12-16T00:00:00Z", data: { state: "approved" } }, decision]).request === null);
+  check("no history, no request", suggest.openRequest([]).request === null && suggest.openRequest(null).request === null);
+  check("a note with no list is reused as one item, as written", suggest.earlierItems(ASKED, "en", deps).join() === ASKED);
+  const drafted = needMoreInformationDraft("Acme", ["Upload your licence (Verification).", "Add photos (Factory context)."]);
+  check("a drafted note gives back its own list, not its greeting or close", suggest.earlierItems(drafted, "en", deps).join("|") === "Upload your licence (Verification).|Add photos (Factory context).", suggest.earlierItems(drafted, "en", deps));
+  const both = `${drafted}\n\n${needMoreInformationDraft("Acme", ["上传你的执照（验证）。"], "zh")}`;
+  check("a note in both languages gives each draft its own half", suggest.earlierItems(both, "zh", deps).join() === "上传你的执照（验证）。" && suggest.earlierItems(both, "en", deps).length === 2);
+  const HARBOUR = "1. A clear scan of your certificate of commercial registration. The number cannot be read.\n2. Your current OEKO-TEX certificate.\n3. A website or a public listing for the company.";
+  check("a registration already asked for is not asked again", suggest.askedBefore("Upload a clear scan or photo of your original business registration certificate (Verification).", HARBOUR));
+  check("nor a website", suggest.askedBefore('Fill in your website: your profile marks it "Not added yet".', HARBOUR));
+  check("photos the note never asked for are added", !suggest.askedBefore("Add photos of your own facility and products, taken by you (Factory context).", HARBOUR));
+  check("a registration certificate is not a certification", !suggest.askedBefore("Upload the certificate for each certification you listed (Verification).", "Upload your business registration certificate."));
+  check("a field the note never named is added", !suggest.askedBefore('Fill in your MOQ, website: your profile marks each one "Not added yet".', HARBOUR));
+  check("the date is in words", suggest.askedOnWords("2026-12-14T10:00:00Z") === "December 14, 2026" && suggest.askedOnWords("2026-12-14T10:00:00Z", "zh") === "2026年12月14日");
+  const reminder = followUpDraft("Acme", "December 14, 2026", [ASKED]);
+  check("the reminder says when it was asked, lists it, and keeps the template's close", reminder.startsWith("Hi Acme team,\n\nWe're following up on our request of December 14, 2026.")
+    && reminder.includes(`profile:\n\n- ${ASKED}\n\nOnce you've saved`) && reminder.endsWith("Best regards,\nThe Sourcing Club Admin Team"), reminder);
+  check("the reminder parses as summary, list, close", parseReviewNote(splitDraftGreeting(reminder).rest).map((block) => block.type).join() === "paragraph,paragraph,list,paragraph,paragraph");
+  check("the Chinese reminder is Chinese", /^Acme团队你好，\n\n我们在2026年12月14日请你更新资料/.test(followUpDraft("Acme", "2026年12月14日", ["上传"], "zh")));
+}
+
 // A Chinese draft is Chinese all through: its items too (the profile's own field names stay as they are).
 {
   const gapsZh = [

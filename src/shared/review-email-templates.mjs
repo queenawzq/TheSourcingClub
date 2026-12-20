@@ -48,6 +48,30 @@ export function needMoreInformationDraft(companyName, items, language = "en") {
   ]).join("\n\n");
 }
 
+/**
+ * A reminder of a request the company has not answered: when it was asked,
+ * then the same list (what was asked before, and anything open since) and the
+ * same close as needMoreInformationDraft. `askedOn` is the date already in words.
+ */
+export function followUpDraft(companyName, askedOn, items, language = "en") {
+  const list = items.map((item) => `- ${item}`).join("\n");
+  return (language === "zh" ? [
+    greeting(companyName, language),
+    `我们在${askedOn}请你更新资料，目前尚未收到你的更新，特此跟进。`,
+    "为了帮助我们完成审核，请在你的资料中完成以下更新：",
+    list,
+    "完成并保存所需更新后，我们将继续审核你的资料。期待欢迎你加入 The Sourcing Club！",
+    SIGN_OFF.zh,
+  ] : [
+    greeting(companyName, language),
+    `We're following up on our request of ${askedOn}. We haven't received the updates to your profile yet.`,
+    "To help us complete your review, please make these updates in your profile:",
+    list,
+    "Once you've saved the required updates, we'll continue reviewing your profile. We look forward to welcoming you to The Sourcing Club!",
+    SIGN_OFF.en,
+  ]).join("\n\n");
+}
+
 export function factoryApprovedDraft(companyName, language = "en") {
   return (language === "zh" ? [
     greeting(companyName, language),
