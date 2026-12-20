@@ -261,7 +261,6 @@ export function toReviewProfile(row) {
     // What its one waiting reason is read from (queue-order.mjs).
     waiting: row.activity ? {
       hasRegistration: row.activity.hasRegistration,
-      evidenceReceived: row.evidenceReceived,
       termsSigned: row.activity.termsSigned,
       infoRequestedAt: row.activity.infoRequestedAt,
       repliedAt: row.activity.repliedAt,

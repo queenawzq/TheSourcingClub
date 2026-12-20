@@ -40,8 +40,7 @@ export function sortProfiles(profiles, mode = "latest") {
 
 /**
  * Most blocking first, and only what the row doesn't already say: a reply
- * staff are waiting on, then a missing registration (only when other evidence
- * is in, since "0 of 1 received" says it already), then the terms.
+ * staff are waiting on, then a missing registration, then the terms.
  */
 const REASON_ORDER = ["no_reply", "replied", "no_registration", "terms_unsigned"];
 
@@ -52,7 +51,6 @@ const dayWords = (value) => new Date(value).toLocaleDateString("en-US", { month:
  * `{ key, label, tone }` in the status pill's tones. A row can have several.
  *
  * Facts read: `waiting.registrationExpected`, `waiting.hasRegistration`,
- * `waiting.evidenceReceived` (the row's "N of M received"),
  * `waiting.termsSigned`, `waiting.infoRequestedAt`, `waiting.repliedAt` (a resubmission or
  * a new document after the request). A row without `waiting` gets none.
  */
@@ -61,7 +59,7 @@ export function waitingReasons(profile) {
   if (!facts) return [];
   if (["Approved", "Declined"].includes(profile.status)) return [];
   const reasons = [];
-  if (facts.registrationExpected !== false && facts.hasRegistration === false && facts.evidenceReceived !== 0) {
+  if (facts.registrationExpected !== false && facts.hasRegistration === false) {
     reasons.push({ key: "no_registration", label: "No business registration", tone: "warning" });
   }
   if (facts.termsSigned === false) {

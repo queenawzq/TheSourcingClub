@@ -237,8 +237,6 @@ function withMockQueueFacts(profile) {
     activityAt: at(-facts.ago),
     submitted: mockAgo(facts.ago),
     waiting: {
-      // The evidence column already says when nothing has arrived.
-      evidenceReceived: Number.parseInt(profile.evidence, 10),
       ...facts.waiting,
       infoRequestedAt: at(facts.waiting.infoRequestedAt),
       repliedAt: at(facts.waiting.repliedAt),
