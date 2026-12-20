@@ -82,20 +82,16 @@ const hasChinese = (text) => /[\u4e00-\u9fff]/.test(text);
 // The items are the checks' own English; the rest of a draft is one language.
 const proseOf = (text) => text.split("\n").filter((line) => !line.startsWith("- ")).join("\n");
 const hasLatinProse = (text) => /[A-Za-z]{4,}/.test(proseOf(text).replace(/The Sourcing Club/g, "").replace(/Acme/g, ""));
-// One language per company, never two: Chinese in CN/HK/TW/MO or when every member who chose a language chose 中文.
-// Members who chose differently: the company's language wins. A member who never chose (null) does not count.
+// One language per company, from its country only: Chinese in CN/HK/TW/MO, else English; never both.
 for (const [reader, expected] of [
-  [{ countryCode: "CN", locales: ["zh"] }, "zh"], [{ countryCode: "CN", locales: ["zh-CN", "zh"] }, "zh"],
-  [{ countryCode: "TR", locales: ["en", null] }, "en"], [{ countryCode: "US", locales: [] }, "en"],
-  [{ countryCode: "HK", locales: ["en"] }, "zh"], [{ countryCode: "CN", locales: [null] }, "zh"], [{ countryCode: "CN", locales: [] }, "zh"],
-  [{ countryCode: "GB", locales: ["en", "zh"] }, "en"], [{ countryCode: "GB", locales: ["zh-CN"] }, "zh"], [{ countryCode: "GB", locales: ["zh", null] }, "zh"],
+  [{ countryCode: "CN" }, "zh"], [{ countryCode: "hk" }, "zh"], [{ countryCode: "TW" }, "zh"], [{ countryCode: "MO" }, "zh"],
+  [{ countryCode: "US" }, "en"], [{ countryCode: "DE" }, "en"], [{ countryCode: "TR" }, "en"], [{}, "en"],
 ]) check(`draft language ${JSON.stringify(reader)}: ${expected}`, draftLanguage(reader) === expected, draftLanguage(reader));
-check("draft language is never \"both\"", [{}, { countryCode: "HK", locales: ["en", "zh"] }, { countryCode: "US", locales: ["zh", "en"] }].every((reader) => ["en", "zh"].includes(draftLanguage(reader))));
 for (const type of ["Brand", "Factory", "Trading company"]) {
-  for (const reader of [{ countryCode: "CN", locales: ["zh"] }, { countryCode: "TR", locales: ["en"] }, { countryCode: "HK", locales: ["en"] }, { countryCode: "CN", locales: [null] }]) {
+  for (const reader of [{ countryCode: "CN" }, { countryCode: "TR" }, { countryCode: "HK" }, { countryCode: "US" }]) {
     const message = suggestedApprovalMessage(type, { companyName: "Acme", ...reader });
     const language = draftLanguage(reader);
-    const label = `${type} (${reader.countryCode}/${reader.locales})`;
+    const label = `${type} (${reader.countryCode})`;
     const draft = type === "Brand" ? brandApprovedDraft("Acme", language) : factoryApprovedDraft("Acme", language);
     check(`${label}'s suggested message has no "TSC"`, !/\bTSC\b/.test(message));
     check(`${label}'s message is Queena's template, ${language} only`, message === draft
@@ -392,45 +388,39 @@ check("the language check catches English in Chinese and Chinese in English",
   check("every missing field is named in Chinese", items.length === 1 && !/[A-Za-z]{3,}/.test(items[0].replace(/MOQ/g, "")), items);
 }
 
-// One language per company in the review emails too: a member who never chose gets the company's language.
+// One language per company in the review emails too: every member gets the company's language, by its country.
 {
-  const { companyReaders, inReadersLanguage, messageFor } = await import("../api/_review-decision-sender.js");
-  const { draftLanguage: languageOf } = await import("../src/shared/approval-message.mjs");
-  // A service that answers the four reads the sender makes.
-  const fakeService = ({ country, type = "factory", profiles }) => ({
+  const { companyLanguage, messageFor } = await import("../api/_review-decision-sender.js");
+  const { followUpDraft } = await import("../src/shared/review-email-templates.mjs");
+  // A service that answers the two profile reads the sender makes.
+  const fakeService = ({ country, type = "factory" }) => ({
     from: (table) => {
-      const answer = {
-        factory_profiles: { data: type === "factory" ? { country_code: country } : null, error: null },
-        brand_profiles: { data: type === "brand" ? { country_code: country } : null, error: null },
-        org_members: { data: profiles.map((profile) => ({ user_id: profile.id })), error: null },
-        user_profiles: { data: profiles, error: null },
-      }[table];
-      const chain = { select: () => chain, eq: () => chain, in: () => chain, maybeSingle: () => Promise.resolve(answer), then: (resolve, reject) => Promise.resolve(answer).then(resolve, reject) };
+      const answer = { data: (table === "factory_profiles") === (type === "factory") ? { country_code: country } : null, error: null };
+      const chain = { select: () => chain, eq: () => chain, maybeSingle: () => Promise.resolve(answer) };
       return chain;
     },
   });
-  const DONGGUAN = "东莞托晟服饰有限公司";
-  const unchosen = [{ id: "u1", locale: "en", locale_chosen_at: null }, { id: "u2", locale: "en", locale_chosen_at: null }];
-  const readersCn = await companyReaders(fakeService({ country: "CN", profiles: unchosen }), "org");
-  const note = needMoreInformationDraft(DONGGUAN, suggest.requestItems([{ label: "Business registration", result: "Missing", detail: "" }], "Factory", "zh").items, languageOf(readersCn.company));
-  const row = { org_id: "org", recipient_user_id: "u1", recipient_name: "王明", locale: "en", decision: "needs_information", note, orgs: { name: DONGGUAN, type: "factory" } };
-  const resolved = await inReadersLanguage(row, readersCn);
-  check("a member who never chose, at a CN company, is emailed in Chinese", resolved.locale === "zh", resolved.locale);
-  const email = await messageFor(resolved, { appUrl: "https://app.example.com" });
-  check(`${DONGGUAN}'s request email is Chinese all through`, !mixedLanguage(`${email.subject}\n${email.text}`, "zh") && /[\u4e00-\u9fff]/.test(email.subject), mixedLanguage(`${email.subject}\n${email.text}`, "zh"));
-  check("and its link opens the app in Chinese", email.text.includes("lang=zh"));
-  const chosenEn = [{ id: "u1", locale: "en", locale_chosen_at: "2026-12-01T00:00:00Z" }, ...unchosen.slice(1)];
-  const readersChosen = await companyReaders(fakeService({ country: "CN", profiles: chosenEn }), "org");
-  check("a member who chose English keeps English", (await inReadersLanguage(row, readersChosen)).locale === "en");
-  check("a member who chose 中文 keeps it, anywhere", (await inReadersLanguage({ ...row, locale: "zh" }, await companyReaders(fakeService({ country: "US", profiles: [{ id: "u1", locale: "zh", locale_chosen_at: "2026-12-01T00:00:00Z" }] }), "org"))).locale === "zh");
-  check("a member who never chose, at a US company, gets English", (await inReadersLanguage(row, await companyReaders(fakeService({ country: "US", type: "brand", profiles: unchosen }), "org"))).locale === "en");
-  check("a GB company whose members chose 中文: a newcomer who never chose gets Chinese",
-    (await inReadersLanguage({ ...row, recipient_user_id: "u2" }, await companyReaders(fakeService({ country: "GB", profiles: [{ id: "u1", locale: "zh", locale_chosen_at: "2026-12-01T00:00:00Z" }, unchosen[1]] }), "org"))).locale === "zh");
-  check("a read that fails keeps the queued language", (await inReadersLanguage(row, null)).locale === "en"
-    && (await companyReaders({ from: () => { throw new Error("down"); } }, "org")) === null);
-  // The English email to an English company is English all through.
-  const english = await messageFor({ ...row, locale: "en", note: needMoreInformationDraft("Acme", ["Upload your licence (Verification)."], "en"), orgs: { name: "Acme", type: "factory" } }, { appUrl: "https://app.example.com" });
-  check("an English request email has no Chinese", !mixedLanguage(`${english.subject}\n${english.text}`, "en"), mixedLanguage(`${english.subject}\n${english.text}`, "en"));
+  for (const [name, country, type, expected] of [
+    ["东莞托晟服饰有限公司", "CN", "factory", "zh"], ["Harbour Line Apparel", "US", "factory", "en"],
+    ["Acme", "DE", "brand", "en"], ["Acme", "HK", "brand", "zh"],
+  ]) {
+    const language = await companyLanguage(fakeService({ country, type }), "org");
+    check(`${name} (${country}) is emailed in ${expected}`, language === expected, language);
+    const items = suggest.requestItems([{ label: "Business registration", result: "Missing", detail: "" }, { label: "Company details", result: "Review", detail: "Not filled in: introduction, lead time." }], "Factory", language).items;
+    for (const [decision, note] of [
+      ["needs_information", needMoreInformationDraft(name, items, language)],
+      ["needs_information", followUpDraft(name, suggest.askedOnWords("2026-11-30T10:00:00Z", language), items, language)],
+      ["approved", factoryApprovedDraft(name, language)],
+    ]) {
+      // A member queued with English gets the company's language, as the sender sets it.
+      const queued = { org_id: "org", recipient_user_id: "u1", locale: "en", decision, note, orgs: { name, type } };
+      const email = await messageFor({ ...queued, locale: language ?? queued.locale }, { appUrl: "https://app.example.com" });
+      const all = `${email.subject}\n${email.text}`.replaceAll(name, " ");
+      check(`${name}'s ${decision} email (${/following up|跟进/.test(note) ? "follow-up" : "draft"}) is ${expected} all through`, !mixedLanguage(all, expected), mixedLanguage(all, expected));
+      check(`${name}'s ${decision} email link ${expected === "zh" ? "opens" : "does not open"} the app in Chinese`, email.text.includes("lang=zh") === (expected === "zh"));
+    }
+  }
+  check("a read that fails keeps the queued language", (await companyLanguage({ from: () => { throw new Error("down"); } }, "org")) === null);
 }
 
 if (failures) {

@@ -200,23 +200,16 @@ export async function verificationQueue() {
  * dash. A field added to onboarding tomorrow arrives here on its own.
  */
 export async function orgSubmission(orgId) {
-  const [submissionResult, tierResult, teamResult, choiceResult] = await Promise.all([
+  const [submissionResult, tierResult, teamResult] = await Promise.all([
     supabase.rpc("admin_verification_detail", { target_org: orgId }),
     supabase.rpc("admin_factory_tier_eligibility", { target_org: orgId }),
     // Read-only for staff: what each person may do (org_members_read lets
     // staff read memberships; nothing lets them change one).
     supabase.from("org_members").select("role, permissions, title, user_profiles (email), orgs (type)").eq("org_id", orgId),
-    // Who chose a language (20261220400000): 'en' is also the default. Its own
-    // read, so a database without the column loses only this.
-    supabase.from("org_members").select("user_profiles (email, locale_chosen_at)").eq("org_id", orgId),
   ]);
   const submission = unwrap(submissionResult, "load the submitted profile");
   const team = new Map((teamResult.data ?? []).map((row) => [row.user_profiles?.email, row]));
-  const chose = choiceResult.error ? null
-    : new Set((choiceResult.data ?? []).filter((row) => row.user_profiles?.locale_chosen_at).map((row) => row.user_profiles.email));
-  const members = (submission?.members ?? []).map((listed) => {
-    // A member who never chose a language does not decide the draft's (draftLanguage).
-    const member = chose && !chose.has(listed.email) ? { ...listed, locale: null } : listed;
+  const members = (submission?.members ?? []).map((member) => {
     const row = team.get(member.email);
     if (!row) return member;
     const kind = row.orgs?.type === "factory" ? "factory" : "brand";
