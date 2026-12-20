@@ -4,8 +4,7 @@
  * Staff edit it per company; an empty box sends the usual approval. It reaches
  * the company as typed: the approval email's "A note from our team" box and
  * the body of the "Your profile is verified" notification. Its language is
- * draftLanguage(): one language when the members and the company agree, else
- * English followed by Chinese.
+ * draftLanguage(): one language per company, never two in one message.
  */
 
 import { brandApprovedDraft, factoryApprovedDraft } from "./review-email-templates.mjs";
@@ -19,22 +18,17 @@ export function readsChinese({ countryCode = null, locales = [] } = {}) {
 }
 
 /**
- * The language of a draft: "en", "zh", or "both" (English followed by Chinese).
- * Each member reads the email in the language they chose (no choice is
- * English), and the company's own language is Chinese in a Chinese-speaking
- * region. All of them the same: that one. Otherwise both, so every member can
- * read the note inside an email in their own language.
+ * The company's one language, "en" or "zh", from its country only: Chinese in
+ * CN/HK/TW/MO, else English. Every review draft, and the review email and
+ * notice that carry it, is in this language alone, never two.
  */
-export function draftLanguage({ countryCode = null, locales = [] } = {}) {
-  const company = CHINESE_REGIONS.has(String(countryCode ?? "").trim().toUpperCase()) ? "zh" : "en";
-  const members = (locales ?? []).map((locale) => (String(locale ?? "").toLowerCase().startsWith("zh") ? "zh" : "en"));
-  const all = new Set([company, ...members]);
-  return all.size === 1 ? company : "both";
+export function draftLanguage({ countryCode = null } = {}) {
+  return CHINESE_REGIONS.has(String(countryCode ?? "").trim().toUpperCase()) ? "zh" : "en";
 }
 
-/** A draft in the chosen language: "both" is the English draft, then the Chinese one. */
+/** A draft in the company's one language. */
 export function inDraftLanguage(build, language) {
-  return language === "both" ? `${build("en")}\n\n${build("zh")}` : build(language);
+  return build(language === "zh" ? "zh" : "en");
 }
 
 /**

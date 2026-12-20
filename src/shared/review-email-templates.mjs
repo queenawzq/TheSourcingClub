@@ -2,8 +2,8 @@
  * The three review emails' drafts, the design's templates as written. Only
  * the company's name and the list of open
  * items are filled in. Each builds one language; approval-message.mjs
- * draftLanguage decides which, and joins English and Chinese when members and
- * the company differ. The Chinese is a translation of her English, for her to check.
+ * draftLanguage decides which, one per company, never both in one message.
+ * The Chinese is a translation of her English, for her to check.
  */
 const SIGN_OFF = {
   en: "Best regards,\nThe Sourcing Club Admin Team",
@@ -46,6 +46,25 @@ export function needMoreInformationDraft(companyName, items, language = "en") {
     "Once you've saved the required updates, we'll continue reviewing your profile. We look forward to welcoming you to The Sourcing Club!",
     SIGN_OFF.en,
   ]).join("\n\n");
+}
+
+/**
+ * A reminder of a request the company has not answered, in the shape every
+ * request has: a one-line summary, bullets of what to upload or do, a short
+ * close. The bullets are what was asked before and anything open since; with
+ * nothing listable, one bullet points back at the earlier request. `askedOn`
+ * is the date already in words.
+ */
+export function followUpDraft(companyName, askedOn, items, language = "en") {
+  const zh = language === "zh";
+  const asks = items.length ? items : [zh ? "完成我们上次请求中列出的更新。" : "Complete the updates we asked for in our earlier request."];
+  return [
+    greeting(companyName, language),
+    zh ? `我们在${askedOn}请你更新资料，特此跟进。请在你的资料中完成以下更新：` : `We're following up on our request of ${askedOn}. Please make these updates in your profile:`,
+    asks.map((item) => `- ${item}`).join("\n"),
+    zh ? "保存后，我们将继续审核你的资料。谢谢！" : "Once you've saved them, we'll continue reviewing your profile. Thank you!",
+    SIGN_OFF[zh ? "zh" : "en"],
+  ].join("\n\n");
 }
 
 export function factoryApprovedDraft(companyName, language = "en") {

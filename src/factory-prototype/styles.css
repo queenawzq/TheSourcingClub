@@ -1540,7 +1540,8 @@ body:has(.factory-onboarding-page) {
 }
 
 .walkthrough-recording-button {
-  background: #d92d20;
+  border-color: var(--danger-fill);
+  background: var(--danger-fill);
 }
 
 .factory-review-grid {

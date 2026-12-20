@@ -35,6 +35,8 @@
 :root {
   --primary: #1a4df2;
   --primary-hover: #123fd6;
+  --danger-fill: #c83d3d;
+  --danger-fill-hover: #a32f2f;
   --bg-page: #f8fafc;
   --surface: #ffffff;
   --border: #d7e0ea;
