@@ -186,9 +186,9 @@ export function ProfileCompletionSummaryRow({ label, value }) {
 
 /** The status word's pill tone: checked by TSC, on file, or nothing yet. */
 function verificationTone(status) {
-  if (["Verified", "Confirmed", "Checked", "已验证"].includes(status)) return "is-verified";
+  if (["Verified", "已验证"].includes(status)) return "is-verified";
   if (["Not uploaded", "未上传"].includes(status)) return "is-muted";
-  if (status === "Rejected") return "warning";
+  if (["Rejected", "已拒绝"].includes(status)) return "warning";
   return "";
 }
 
@@ -201,7 +201,7 @@ function verificationTone(status) {
 export function VerificationRow({ name, status, value = false, onOpen = null, openLabel = "View" }) {
   const content = (
     <>
-      <strong>{name}</strong>
+      <strong title={name}>{name}</strong>
       <span className="verification-row-end">
         {value ? <span className="verification-row-value">{status}</span> : <span className={`project-status verification-row-status ${verificationTone(status)}`.trim()}>{status}</span>}
         <span className="verification-row-arrow" aria-hidden="true">{onOpen ? "›" : ""}</span>
@@ -209,6 +209,6 @@ export function VerificationRow({ name, status, value = false, onOpen = null, op
     </>
   );
   return onOpen
-    ? <button className="factory-profile-cert verification-row is-openable" type="button" aria-label={`${openLabel} ${name}`} onClick={onOpen}>{content}</button>
+    ? <button className="factory-profile-cert verification-row is-openable" type="button" aria-label={`${openLabel} ${name}, ${status}`} onClick={onOpen}>{content}</button>
     : <div className="factory-profile-cert verification-row">{content}</div>;
 }

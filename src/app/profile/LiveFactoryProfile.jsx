@@ -204,8 +204,9 @@ export default function LiveFactoryProfile({ org, page = "profile", editor = nul
   const { refreshOrgs } = useAuth();
   const { navigate } = useRouter();
   const { parts, error, reload } = useProfileParts(org);
-  // The registration and certificates open view only, as a brand sees them.
-  const [openDocument, documentDialog] = useDocumentPreview();
+  // The registration and certificates open view only, as a brand sees them,
+  // with the dialog's words in the person's language.
+  const [openDocument, documentDialog] = useDocumentPreview(getUiLanguage() === "zh");
   useEffect(() => {
     window.addEventListener(ADDRESS_READ, reload);
     return () => window.removeEventListener(ADDRESS_READ, reload);

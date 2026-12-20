@@ -2,6 +2,9 @@
    approve-fund-modal frame StepUpdatesModal uses. */
 .approve-fund-modal.document-preview-modal {
   width: min(880px, calc(100vw - 32px));
+  /* The frame's own padding, stated here because the PDF's white ring below
+     reaches 28px into it: change the two together. */
+  padding: 30px;
 }
 .document-preview-modal .document-preview-panel {
   position: relative;

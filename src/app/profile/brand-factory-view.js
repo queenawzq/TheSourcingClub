@@ -95,14 +95,17 @@ export function brandFactoryView(parts, now = new Date()) {
     trust: [
       // The registration, in the vendor's own page's word (registrationWord),
       // so the same document reads the same on both sides. It opens view
-      // only, as a certificate does (20261220100000).
+      // only, as a certificate does, and only for a brand TSC has approved
+      // (20261220100000). A brand not yet approved cannot read the file, so
+      // its word comes from the review: a verified vendor sent one.
       {
         // v3.1: approved although its licence's scope is trading only: the brand is told.
         name: `Business registration${parts.registryCheckedAt && parts.registryTradingScope ? " · licence scope: trading" : ""}`,
         documentTitle: "Business registration",
-        status: registrationWord(parts),
-        verified: Boolean(parts.registryCheckedAt),
-        document: parts.registrationDoc ?? null,
+        status: parts.brandApproved || parts.registrationDoc
+          ? registrationWord(parts)
+          : parts.registryCheckedAt ? "Verified" : verified ? "Uploaded" : "Not uploaded",
+        document: parts.brandApproved ? parts.registrationDoc ?? null : null,
       },
       ...parts.certifications.map((cert) => trustRow(cert.name, cert.status, cert.document ?? null)),
       ...(parts.verificationDocs ?? []).filter((doc) => doc.id !== parts.registrationDoc?.id && !parts.certifications.some((cert) => cert.document?.id === doc.id)).map((doc) => ({ name: doc.file_name, status: "Uploaded", document: doc })),

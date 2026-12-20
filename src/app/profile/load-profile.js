@@ -106,9 +106,11 @@ export async function loadOwnProfile(org) {
 
 /**
  * A published vendor's profile as a brand may read it, or null when there is
- * no such profile (never published, or not a vendor).
+ * no such profile (never published, or not a vendor). `brandOrgId` is the
+ * reading brand: only a brand TSC has approved opens the registration
+ * (20261220100000), so the page knows not to offer it.
  */
-export async function loadVendorProfileForBrand(vendorOrgId) {
+export async function loadVendorProfileForBrand(vendorOrgId, brandOrgId = null) {
   const profile = unwrap(
     await supabase
       .from("factory_profiles")
@@ -120,7 +122,7 @@ export async function loadVendorProfileForBrand(vendorOrgId) {
   );
   if (!profile) return null;
 
-  const [terms, selected, capacity, refs, claims, media, verificationDocs, publicMetrics, registryCheck, certificateChecked] = await Promise.all([
+  const [terms, selected, capacity, refs, claims, media, verificationDocs, publicMetrics, registryCheck, certificateChecked, brandApproved] = await Promise.all([
     listTermsByKind(KINDS),
     getSelectedTerms("factory_profile", vendorOrgId),
     getCapacity(vendorOrgId),
@@ -129,14 +131,22 @@ export async function loadVendorProfileForBrand(vendorOrgId) {
     supabase.from("factory_certifications").select("id, term_id, status, document_id").eq("org_id", vendorOrgId).order("created_at")
       .then((result) => unwrap(result, "load this vendor's certifications")),
     publicMedia(vendorOrgId),
-    supabase.from("documents").select("id, kind, bucket, storage_path, file_name, mime_type, created_at")
-      .eq("org_id", vendorOrgId).in("kind", ["business_registration", "certificate"])
+    // What the vendor's own page shows: its current registration and its
+    // certificates, never a file staff rejected (the database reads the same,
+    // can_preview_vendor_document, 20261220100000).
+    supabase.from("documents").select("id, kind, bucket, storage_path, file_name, mime_type, status, created_at")
+      .eq("org_id", vendorOrgId).in("kind", ["business_registration", "certificate"]).neq("status", "rejected")
       .order("created_at").then((result) => unwrap(result, "load this vendor's documents")),
     supabase.rpc("public_factory_metrics", { target_org: vendorOrgId }).then((result) => unwrap(result, "load factory performance")),
     // When TSC last found the company on an official registry (month only).
     registryFact(vendorOrgId),
     // Which certificates staff found on the issuer's own lookup (month only).
     certificateChecks(vendorOrgId),
+    // Whether TSC has approved the reading brand (org_is_approved()).
+    brandOrgId
+      ? supabase.from("brand_profiles").select("verification_status").eq("org_id", brandOrgId).maybeSingle()
+        .then((result) => unwrap(result, "load your company's status")?.verification_status === "verified")
+      : Promise.resolve(false),
   ]);
   const certificationTerms = terms.certification ?? [];
 
@@ -154,8 +164,11 @@ export async function loadVendorProfileForBrand(vendorOrgId) {
       })
       .filter(Boolean),
     registrationDoc: verificationDocs.filter((doc) => doc.kind === "business_registration").at(-1) ?? null,
-    verificationDocs,
+    // Certificates only: a registration other than the current one is one
+    // the vendor replaced.
+    verificationDocs: verificationDocs.filter((doc) => doc.kind === "certificate"),
     publicMetrics,
+    brandApproved,
     registryCheckedAt: registryCheck?.checkedAt ?? null,
     registryCheckKind: registryCheck?.kind ?? null,
     registryTradingScope: Boolean(registryCheck?.tradingScope),

@@ -4466,7 +4466,7 @@ function LiveProfileVerificationEditor({ live }) {
     <div className="factory-onboarding-section verification-step profile-verification-editor">
       <div className="verification-upload-block">
         <strong>Business registration certificate</strong>
-        <small>Brands on The Sourcing Club can view this document.</small>
+        <small>Approved brands on The Sourcing Club can view this document.</small>
         {live.registration && (
           <div className="certification-file-row">
             <div>
@@ -8932,7 +8932,7 @@ function OnboardingVerification({
       <OnboardingAssetUploadCard
         title={registration?.uploadLabel ? `${soleProprietor && registration.soleUploadLabel ? registration.soleUploadLabel : registration.uploadLabel} *` : content.businessLabel}
         // Live only: who can open it (20261220100000).
-        helper={live ? (isZh ? "The Sourcing Club 上的品牌可以查看此文件。" : "Brands on The Sourcing Club can view this document.") : ""}
+        helper={live ? (isZh ? "The Sourcing Club 上经审核通过的品牌可以查看此文件。" : "Approved brands on The Sourcing Club can view this document.") : ""}
         accept={content.businessHelper}
         fileAccept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
         uploadLabel={content.businessUpload}
