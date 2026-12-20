@@ -338,10 +338,10 @@ function VerificationRow({ profile, onReview }) {
         ? <div className="admin-row-stat is-none"><span>{profile.confidenceLabel ?? "Score"}</span><strong>{profile.scoreWord}</strong></div>
         : <div className="admin-row-stat"><span>Assigned</span><strong>{profile.owner || "Unassigned"}</strong></div>}
       <div className="admin-row-stat"><span>Evidence</span><strong>{profile.evidence}</strong></div>
-      <div className="admin-row-pills">
+      <div className="compact-tags">
         {/* Why it is waiting says more than its status, so it takes the status pill's place. */}
         {reasons.length === 0 && <StatusPill tone={profile.tone}>{profile.status}</StatusPill>}
-        {reasons.map((reason) => <span className={`project-status shared-card-status admin-reason-pill ${reason.tone}`} key={reason.key}>{reason.label}</span>)}
+        {reasons.map((reason) => <StatusPill tone={reason.tone} key={reason.key}>{reason.label}</StatusPill>)}
       </div>
       <button className="secondary-btn compact-btn" type="button" onClick={() => onReview(profile)}>Review</button>
     </article>
@@ -512,7 +512,7 @@ function QueuePage({ kind, profiles, rfqRows, quoteRows, onReview, onOpenRfq, on
           </label>
         ) : null}
         {kind === "Verification" ? (
-          <label className="rfqs-sort admin-profile-type-filter admin-queue-sort">
+          <label className="rfqs-sort admin-profile-type-filter">
             <span>Sort by</span>
             <select value={profileSort} onChange={(event) => setProfileSort(event.target.value)}>
               {SORT_OPTIONS.map((option) => <option value={option.key} key={option.key}>{option.label}</option>)}
