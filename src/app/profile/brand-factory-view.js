@@ -9,20 +9,21 @@
  * brand's orders), is left out rather than filled with an example.
  */
 import { minutesPerPieceFor, monthlyUnits } from "../../lib/domain/capacity.js";
-import { chipLabels, factoryProfileView } from "./factory-profile-view.js";
+import { chipLabels, factoryProfileView, registrationWord } from "./factory-profile-view.js";
 import { TRADING_CHIP_KINDS } from "./trading-profile-view.js";
-import { checkedMonth } from "../../shared/registration-number.mjs";
 
 const NOT_GIVEN = "—";
 const count = (value) => Number(value).toLocaleString("en");
 const given = (value) => value && value !== NOT_GIVEN;
 const unique = (items) => [...new Set(items.filter(Boolean))];
 
-/** The certification's status in the design's words: checked by TSC, or only claimed. */
-function trustRow(name, status) {
-  return status === "verified"
-    ? { name, status: "Verified", verified: true }
-    : { name, status: "Listed", verified: false };
+/**
+ * A certification in the vendor's own page's words: checked by TSC, its file
+ * on record, or no file yet.
+ */
+function trustRow(name, status, document) {
+  if (status === "verified") return { name, status: "Verified", verified: true, document };
+  return { name, status: document ? "Uploaded" : "Not uploaded", verified: false, document };
 }
 
 /**
@@ -92,29 +93,18 @@ export function brandFactoryView(parts, now = new Date()) {
       ["Availability", row("Booking level")],
     ],
     trust: [
-      // One word, as on the vendor's own page: "Verified" once staff found the
-      // company on an official registry (factory_registry_fact), with the
-      // month as a dated fact, never a score.
+      // The registration, in the vendor's own page's word (registrationWord),
+      // so the same document reads the same on both sides. It opens view
+      // only, as a certificate does (20261220100000).
       {
-        // Says what was checked: an official registry, or the company's own
-        // uploaded registration document.
         // v3.1: approved although its licence's scope is trading only: the brand is told.
-        name: parts.registryCheckedAt
-          ? `${parts.registryCheckKind === "document" ? "Registration document" : "Official registry"} · checked ${checkedMonth(parts.registryCheckedAt)}${parts.registryTradingScope ? " · licence scope: trading" : ""}`
-          : "Business registration",
-        // No file link: a brand does not open a factory's registration
-        // documents (20261108600000), and so cannot see whether one is on
-        // file. Its words come from the review instead.
-        // Two words for two kinds of check (verification v2): "Confirmed"
-        // on an official registry, "Checked" on the company's own document.
-        status: parts.registryCheckedAt ? (parts.registryCheckKind === "document" ? "Checked" : "Confirmed") : verified ? "Uploaded" : "In review",
+        name: `Business registration${parts.registryCheckedAt && parts.registryTradingScope ? " · licence scope: trading" : ""}`,
+        documentTitle: "Business registration",
+        status: registrationWord(parts),
         verified: Boolean(parts.registryCheckedAt),
+        document: parts.registrationDoc ?? null,
       },
-      // A certificate staff found on its issuer's lookup says when.
-      ...parts.certifications.map((cert) => ({
-        ...trustRow(cert.checkedAt ? `${cert.name} · checked ${checkedMonth(cert.checkedAt)}` : cert.name, cert.status),
-        document: cert.document,
-      })),
+      ...parts.certifications.map((cert) => trustRow(cert.name, cert.status, cert.document ?? null)),
       ...(parts.verificationDocs ?? []).filter((doc) => doc.id !== parts.registrationDoc?.id && !parts.certifications.some((cert) => cert.document?.id === doc.id)).map((doc) => ({ name: doc.file_name, status: "Uploaded", document: doc })),
     ],
   };

@@ -304,10 +304,11 @@ export function factoryProfileView(parts, now = new Date(), language = "en") {
   const registration = registrationWord(parts);
   const number = parts.registrationNumber;
   const certifications = [
-    { name: "Business registration", status: registration },
+    // A row with a file opens it, view only (DocumentPreviewDialog).
+    { name: "Business registration", status: registration, document: parts.registrationDoc ?? null },
     // Read-only: the number given on the verification step.
-    ...(number ? [{ name: "Registration number", status: number.number ?? "None (sole proprietor)" }] : []),
-    ...parts.certifications.map((cert) => ({ name: cert.name, status: documentStatus(cert.status, cert.hasFile) })),
+    ...(number ? [{ name: "Registration number", status: number.number ?? "None (sole proprietor)", value: true }] : []),
+    ...parts.certifications.map((cert) => ({ name: cert.name, status: documentStatus(cert.status, cert.hasFile), document: cert.document ?? null })),
   ];
   const references = parts.references.map((reference) => reference.title);
   const samples = parts.samples.map((sample) => ({ title: sample.title, meta: sample.caption ?? "", src: sample.src }));

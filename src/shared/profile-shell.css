@@ -158,3 +158,72 @@
     padding-inline: 10px;
   }
 }
+
+/* Live verification rows (VerificationRow): one height for every row; a row
+   with a file opens as a whole, with the clickable-card hover and a "›". */
+.factory-profile-cert-list .factory-profile-cert.verification-row {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  height: 48px;
+  padding: 0 12px 0 14px;
+  background: white;
+  font: inherit;
+  text-align: left;
+}
+.factory-profile-cert-list .verification-row > strong {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-profile-cert-list .verification-row.is-openable {
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+.factory-profile-cert-list .verification-row.is-openable:hover,
+.factory-profile-cert-list .verification-row.is-openable:focus-visible {
+  border-color: #9eb8fa;
+  background: #f9fbff;
+}
+.factory-profile-cert-list .verification-row .verification-row-end {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+}
+.factory-profile-cert-list .verification-row .verification-row-arrow {
+  width: 10px;
+  color: #5a6b87;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 22px;
+  text-align: center;
+  transform: translateY(-2px);
+}
+.factory-profile-cert-list .verification-row .verification-row-value {
+  color: #60769b;
+  font-size: 12px;
+  font-weight: 600;
+}
+.factory-profile-cert-list .verification-row .project-status.verification-row-status {
+  border-color: #d7e0ea;
+  background: #ecf1f6;
+  color: #0b1020;
+  white-space: nowrap;
+}
+.factory-profile-cert-list .verification-row .project-status.verification-row-status.is-verified {
+  border-color: #9ddce9;
+  background: #eafbff;
+  color: #087e96;
+}
+.factory-profile-cert-list .verification-row .project-status.verification-row-status.is-muted {
+  border-color: #cad5e2;
+  background: #f1f4f8;
+  color: #5a6b87;
+}
+.factory-profile-cert-list .verification-row .project-status.verification-row-status.warning {
+  border-color: #f2b253;
+  background: #fff7e8;
+  color: #a76500;
+}

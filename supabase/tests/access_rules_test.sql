@@ -124,14 +124,17 @@ select is(
 -- ---------------------------------------------------------------------------
 -- Private documents
 -- ---------------------------------------------------------------------------
--- The single most damaging thing to get wrong: business registrations are
--- commercially sensitive and cannot be un-leaked.
+-- The single most damaging thing to get wrong: private files cannot be
+-- un-leaked. A signed-in brand reads a PUBLISHED vendor's registration and
+-- certificates (20261220100000, a product decision) and nothing else;
+-- vendor_document_preview_test.sql covers the other kinds, unpublished
+-- vendors, other vendors and signed-out visitors.
 -- ---------------------------------------------------------------------------
 
 select is(
   (select count(*)::int from public.documents where org_id in ('bbbbbbbb-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-000000000002')),
-  0,
-  'a brand CANNOT read a factory''s private documents, published or not'
+  1,
+  'a brand reads a published factory''s registration (20261220100000)'
 );
 
 reset role;

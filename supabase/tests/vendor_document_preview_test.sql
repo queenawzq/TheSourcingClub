@@ -1,9 +1,10 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(7);
-insert into auth.users(id,email) values ('dd000000-0000-0000-0000-000000000001','preview-brand@example.com'),('dd000000-0000-0000-0000-000000000002','preview-outsider@example.com');
-insert into public.orgs(id,type,name,slug) values ('dd000000-0000-0000-0000-000000000010','brand','Preview Brand','pgtap-preview-brand'),('dd000000-0000-0000-0000-000000000020','factory','Preview Factory','pgtap-preview-factory');
-insert into public.org_members(org_id,user_id,role) values ('dd000000-0000-0000-0000-000000000010','dd000000-0000-0000-0000-000000000001','owner');
+select plan(16);
+insert into auth.users(id,email) values ('dd000000-0000-0000-0000-000000000001','preview-brand@example.com'),('dd000000-0000-0000-0000-000000000002','preview-outsider@example.com'),('dd000000-0000-0000-0000-000000000003','preview-other-vendor@example.com');
+insert into public.orgs(id,type,name,slug) values ('dd000000-0000-0000-0000-000000000010','brand','Preview Brand','pgtap-preview-brand'),('dd000000-0000-0000-0000-000000000020','factory','Preview Factory','pgtap-preview-factory'),('dd000000-0000-0000-0000-000000000021','factory','Other Vendor','pgtap-preview-other-vendor');
+insert into public.org_members(org_id,user_id,role) values ('dd000000-0000-0000-0000-000000000010','dd000000-0000-0000-0000-000000000001','owner'),('dd000000-0000-0000-0000-000000000021','dd000000-0000-0000-0000-000000000003','owner');
+insert into storage.objects(bucket_id,name) values ('org-private','dd000000-0000-0000-0000-000000000020/license.pdf'),('org-private','dd000000-0000-0000-0000-000000000020/certificate.pdf');
 insert into public.factory_profiles(org_id,published_at) values ('dd000000-0000-0000-0000-000000000020',now());
 insert into public.documents(id,org_id,kind,bucket,storage_path,file_name) values
 ('dd000000-0000-0000-0000-000000000030','dd000000-0000-0000-0000-000000000020','business_registration','org-private','dd000000-0000-0000-0000-000000000020/license.pdf','license.pdf'),
@@ -11,17 +12,33 @@ insert into public.documents(id,org_id,kind,bucket,storage_path,file_name) value
 ('dd000000-0000-0000-0000-000000000032','dd000000-0000-0000-0000-000000000020','contract','org-private','dd000000-0000-0000-0000-000000000020/contract.pdf','contract.pdf');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"dd000000-0000-0000-0000-000000000001","role":"authenticated"}';
-select ok(not public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000030'),'A brand cannot open a factory''s registration document (20261108600000)');
-select is((select count(*)::int from public.documents where id = 'dd000000-0000-0000-0000-000000000030'), 0, 'nor read its row');
-select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name = 'dd000000-0000-0000-0000-000000000020/license.pdf'), 0, 'nor its file');
+-- A signed-in brand opens a published vendor's registration and certificates (20261220100000).
+select ok(public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000030'),'A brand can open a published vendor''s registration document');
+select is((select count(*)::int from public.documents where id = 'dd000000-0000-0000-0000-000000000030'), 1, 'and read its row');
+select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name = 'dd000000-0000-0000-0000-000000000020/license.pdf'), 1, 'and its file');
 select ok(public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000031'),'Brand can preview unverified certificate');
+select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name = 'dd000000-0000-0000-0000-000000000020/certificate.pdf'), 1, 'and the certificate''s file');
 select ok(not public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000032'),'Contracts stay private');
+-- Someone in no company.
 set local request.jwt.claims = '{"sub":"dd000000-0000-0000-0000-000000000002","role":"authenticated"}';
 select ok(not public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000030'),'Nonbrand cannot preview');
+select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name like 'dd000000-0000-0000-0000-000000000020/%'), 0, 'nor read either file');
+-- Another vendor.
+set local request.jwt.claims = '{"sub":"dd000000-0000-0000-0000-000000000003","role":"authenticated"}';
+select ok(not public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000030'),'Another vendor cannot open the registration');
+select ok(not public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000031'),'nor the certificate');
+select is((select count(*)::int from public.documents where org_id = 'dd000000-0000-0000-0000-000000000020'), 0, 'nor read their rows');
+-- A signed-out visitor.
+reset role;
+set local role anon;
+select throws_ok($$select public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000030')$$, '42501', null, 'A signed-out visitor cannot call it');
+select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name like 'dd000000-0000-0000-0000-000000000020/%'), 0, 'nor read either file');
 reset role;
 update public.factory_profiles set published_at = null where org_id = 'dd000000-0000-0000-0000-000000000020';
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"dd000000-0000-0000-0000-000000000001","role":"authenticated"}';
 select ok(not public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000030'),'Unpublished vendor documents stay private');
+select ok(not public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000031'),'certificates too');
+select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name like 'dd000000-0000-0000-0000-000000000020/%'), 0, 'and their files');
 select * from finish();
 rollback;

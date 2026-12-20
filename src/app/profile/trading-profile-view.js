@@ -158,7 +158,8 @@ export function tradingProfileView(parts, now = new Date()) {
   const registration = parts.registryCheckedAt ? "Verified"
     : parts.registrationDoc?.status === "rejected" ? "Rejected"
     : parts.registrationDoc ? "Uploaded" : "Not uploaded";
-  const certificates = parts.certifications.map((cert) => ({ name: cert.name, status: documentStatus(cert.status, cert.hasFile) }));
+  // Each row with a file opens it, view only (DocumentPreviewDialog).
+  const certificates = parts.certifications.map((cert) => ({ name: cert.name, status: documentStatus(cert.status, cert.hasFile), document: cert.document ?? null }));
   const samples = parts.samples.map((sample) => ({ title: sample.title, meta: sample.caption ?? "", src: sample.src }));
   const references = parts.references.map((reference) => reference.title);
   const live = orders.filter((order) => order.status !== "cancelled");
@@ -233,7 +234,7 @@ export function tradingProfileView(parts, now = new Date()) {
     ],
     samples,
     trust: [
-      { name: "Business registration", status: registration },
+      { name: "Business registration", status: registration, document: parts.registrationDoc ?? null },
       ...certificates,
     ].map((item) => ({ ...item, verified: item.status === "Verified" || item.status === "Uploaded" })),
     references,
