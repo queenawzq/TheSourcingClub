@@ -3,7 +3,7 @@
 -- fixture ids.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(27);
 
 insert into auth.users (id, email) values
   ('c2012200-0000-0000-0000-000000000001', 'pgtap-qa20-admin@example.com'),
@@ -116,6 +116,20 @@ select ok((select changed_at from public.admin_queue_signals where org_id = 'd20
 select ok(exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'admin_queue_signals'),
   'the signal is in supabase_realtime');
 select is((select count(*)::int from pg_proc where proname = 'admin_verification_queue_activity'), 1, 'one activity function, no overloads');
+
+-- Nobody but staff reads the signal; a signed-out visitor has no grant at all.
+select ok(not has_table_privilege('anon', 'public.admin_queue_signals', 'select'),
+  'a signed-out visitor cannot read the signal');
+select ok(not has_table_privilege('authenticated', 'public.admin_queue_signals', 'insert'),
+  'a signed-in person cannot write one');
+
+-- Removing evidence signals too.
+update public.admin_queue_signals set changed_at = '2000-01-01'
+ where org_id = 'd2012200-0000-0000-0000-0000000000f4';
+delete from public.documents
+ where org_id = 'd2012200-0000-0000-0000-0000000000f4' and storage_path like '%/business_registration/reg.pdf';
+select ok((select changed_at from public.admin_queue_signals where org_id = 'd2012200-0000-0000-0000-0000000000f4') > '2000-01-02',
+  'deleting a document stamps the company again');
 
 select * from finish();
 rollback;

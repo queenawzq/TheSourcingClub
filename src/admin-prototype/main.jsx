@@ -208,11 +208,11 @@ const MOCK_QUEUE_FACTS = {
   "vendor-atelier": { kind: "submitted", ago: 18 * MINUTE, waiting: { hasRegistration: true, termsSigned: true } },
   "verify-cn-original": { kind: "submitted", ago: 2 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true } },
   "verify-cn-copy": { kind: "document", ago: 5 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true } },
-  "verify-brand-new": { kind: "submitted", ago: 3 * 60 * MINUTE, waiting: { registrationExpected: false, termsSigned: true } },
+  "verify-brand-new": { kind: "submitted", ago: 3 * 60 * MINUTE, waiting: { hasRegistration: false, termsSigned: true } },
   "verify-tr-trader": { kind: "resubmitted", ago: DAY + 3 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true } },
   "verify-pt-vies": { kind: "submitted", ago: DAY + 6 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true } },
   "verify-tr-trading": { kind: "submitted", ago: 3 * DAY, waiting: { hasRegistration: true, termsSigned: true } },
-  "brand-maison": { kind: "submitted", ago: 10 * DAY, waiting: { registrationExpected: false, termsSigned: true, infoRequestedAt: -8 * DAY } },
+  "brand-maison": { kind: "submitted", ago: 10 * DAY, waiting: { hasRegistration: false, termsSigned: true, infoRequestedAt: -8 * DAY } },
   "vendor-seoul": { kind: "document", ago: DAY, waiting: { hasRegistration: true, termsSigned: true } },
   "trading-pacific": { kind: "submitted", ago: 4 * DAY, waiting: { hasRegistration: true, termsSigned: true } },
 };
@@ -2170,21 +2170,27 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
   const actions = useActions();
   const viewer = useViewer();
 
-  // Live updates (live only: the prototype's adapter has no watchQueue). The
-  // queue and the overview's figures re-read when a company signs up,
-  // submits, uploads evidence or signs, or staff change a review; every 30 s
-  // as the fallback; and when the tab is shown again. Skipped while hidden.
+  // Live updates. The queue and the overview's figures re-read when a company
+  // signs up, submits, uploads or removes evidence or signs, or staff change a
+  // review; when the tab is shown again; and as the fallback, every 2 minutes
+  // while the live connection is up, every 30 s while it is not. Skipped while
+  // hidden. The prototype's watchQueue is a no-op, so its mock queue is only
+  // re-read on the fallback.
   const watchQueue = actions.watchQueue;
   useEffect(() => {
     if (!watchQueue) return undefined;
     let timer;
+    let connected = false;
+    let lastRead = Date.now();
     const refresh = () => {
       if (document.visibilityState === "hidden") return;
       clearTimeout(timer);
-      timer = setTimeout(() => { reloadQueue(); reloadMetrics(); }, 400);
+      timer = setTimeout(() => { lastRead = Date.now(); reloadQueue(); reloadMetrics(); }, 400);
     };
-    const stop = watchQueue(refresh);
-    const every = setInterval(refresh, 30000);
+    const stop = watchQueue(refresh, (isConnected) => { connected = isConnected; });
+    const every = setInterval(() => {
+      if (!connected || Date.now() - lastRead >= 120000) refresh();
+    }, 30000);
     const shown = () => { if (document.visibilityState === "visible") refresh(); };
     document.addEventListener("visibilitychange", shown);
     return () => {

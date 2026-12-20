@@ -422,6 +422,36 @@ export function toAdminUser(user) {
  * Otherwise the list keeps its order. A link to a request that is not listed
  * at all is sent to the RFQ list before the console mounts (console.jsx).
  */
+/**
+ * A queue re-read (live updates, the fallback) asks for each row's score
+ * again only when something on that company changed: one score read per
+ * company on every refresh was ~48 requests a tab. The key is what the queue
+ * row itself says changed (profile update, latest event, evidence, review
+ * state, registry checks); a score older than 10 minutes is read again anyway.
+ */
+const levelCache = new Map();
+const LEVEL_MAX_AGE = 10 * 60 * 1000;
+function cachedLevel(profile, row) {
+  const key = JSON.stringify([
+    row.submittedAt, row.activity?.at, row.evidenceReceived, row.evidenceExpected,
+    row.state, row.verificationStatus, row.signupFinished, profile.checks,
+  ]);
+  const hit = levelCache.get(profile.id);
+  if (hit && hit.key === key && Date.now() - hit.at < LEVEL_MAX_AGE) {
+    return hit.level.then((scored) => ({
+      ...profile,
+      ...Object.fromEntries(["confidence", "confidenceLabel", "scoreWord", "level", "levelTone"]
+        .filter((field) => field in scored).map((field) => [field, scored[field]])),
+    }));
+  }
+  const level = withLevel(profile);
+  levelCache.set(profile.id, { key, at: Date.now(), level });
+  // A score that could not be read is not kept: the next refresh asks again.
+  const forget = () => { if (levelCache.get(profile.id)?.level === level) levelCache.delete(profile.id); };
+  level.then((scored) => { if (!("confidenceLabel" in scored) && !("level" in scored)) forget(); }, forget);
+  return level;
+}
+
 export function linkedRfqFirst(rows, search = globalThis.location?.search ?? "") {
   const id = new URLSearchParams(search).get("rfq_id");
   const linked = id ? rows.find((row) => row.id === id) : null;
@@ -434,7 +464,7 @@ export function createAdminAdapter({ user, signOut }) {
     viewer: { isAdmin: true, org: null, user },
 
     verificationQueue: () => Promise.all([verificationQueue(), adminRegistryStates()])
-      .then(([rows, states]) => Promise.all(rows.map((row) => withLevel(withRegistry(toReviewProfile(row), states.get(row.orgId)))))),
+      .then(([rows, states]) => Promise.all(rows.map((row) => cachedLevel(withRegistry(toReviewProfile(row), states.get(row.orgId)), row)))),
     adminRfqs: () => rfqQueue().then((rows) => linkedRfqFirst(rows.map(toRfqRow))),
     adminQuotes: () => quoteQueue().then((rows) => rows.map(toQuoteRow)),
     adminMetrics: async () => {

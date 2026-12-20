@@ -221,14 +221,14 @@ function queueActivity(row) {
  * Calls `onChange` when anything the queue shows may have changed: a company
  * signed up, submitted, uploaded evidence or signed, or staff changed a
  * review (admin_queue_signals, staff-readable, in supabase_realtime). Returns
- * the unsubscribe.
+ * the unsubscribe. `onConnected(true|false)` follows the live connection.
  */
-export function watchVerificationQueue(onChange) {
+export function watchVerificationQueue(onChange, onConnected) {
   const channel = supabase
     .channel(`admin-queue:${Math.random().toString(36).slice(2)}`)
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "admin_queue_signals" }, onChange)
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "admin_queue_signals" }, onChange)
-    .subscribe();
+    .subscribe((status) => onConnected?.(status === "SUBSCRIBED"));
   return () => { supabase.removeChannel(channel); };
 }
 

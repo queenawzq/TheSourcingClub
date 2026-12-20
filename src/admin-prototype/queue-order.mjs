@@ -44,13 +44,27 @@ export function sortProfiles(profiles, mode = "latest") {
  */
 const REASON_ORDER = ["no_reply", "replied", "no_registration", "terms_unsigned"];
 
-const dayWords = (value) => new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+/** "Dec 12", with the year when it is not this year: "Dec 12, 2025". */
+export function dayWords(value, now = new Date()) {
+  const date = new Date(value);
+  const options = { month: "short", day: "numeric" };
+  if (date.getFullYear() !== now.getFullYear()) options.year = "numeric";
+  return date.toLocaleDateString("en-US", options);
+}
+
+/**
+ * A registration is required of factories and trading companies, and optional
+ * for brands (src/shared/brand-verification.mjs), so a brand never reads "No
+ * business registration". Decided here, by the row's type, for the prototype
+ * and the live console alike.
+ */
+export const registrationExpected = (profile) => profile?.entityType !== "Brand";
 
 /**
  * Why a company is still waiting, from facts, never a guess. Each reason is
  * `{ key, label, tone }` in the status pill's tones. A row can have several.
  *
- * Facts read: `waiting.registrationExpected`, `waiting.hasRegistration`,
+ * Facts read: the row's `entityType`, `waiting.hasRegistration`,
  * `waiting.termsSigned`, `waiting.infoRequestedAt`, `waiting.repliedAt` (a resubmission or
  * a new document after the request). A row without `waiting` gets none.
  */
@@ -59,7 +73,7 @@ export function waitingReasons(profile) {
   if (!facts) return [];
   if (["Approved", "Declined"].includes(profile.status)) return [];
   const reasons = [];
-  if (facts.registrationExpected !== false && facts.hasRegistration === false) {
+  if (registrationExpected(profile) && facts.hasRegistration === false) {
     reasons.push({ key: "no_registration", label: "No business registration", tone: "warning" });
   }
   if (facts.termsSigned === false) {
@@ -69,7 +83,7 @@ export function waitingReasons(profile) {
     const asked = time(facts.infoRequestedAt);
     const replied = time(facts.repliedAt);
     reasons.push(replied != null && asked != null && replied > asked
-      ? { key: "replied", label: `Replied ${dayWords(facts.repliedAt)}`, tone: "ready" }
+      ? { key: "replied", label: `Replied ${dayWords(facts.repliedAt)}`, tone: "info" }
       : { key: "no_reply", label: `No reply since ${dayWords(facts.infoRequestedAt)}`, tone: "warning" });
   }
   return reasons.sort((a, b) => REASON_ORDER.indexOf(a.key) - REASON_ORDER.indexOf(b.key));
