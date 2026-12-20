@@ -122,6 +122,8 @@ const mockAdapter = {
   }),
   adminUsers: () => users,
   actions: {
+    // Nothing changes behind the mock: no live updates to listen for.
+    watchQueue: () => () => {},
     orgDocuments: () => mockDocuments,
     orgSubmission: (orgId) => submissionFor(orgId),
     // A promise, as the live one is: the history reads it with .then.

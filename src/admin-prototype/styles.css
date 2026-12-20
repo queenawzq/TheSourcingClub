@@ -148,7 +148,12 @@
 
 .admin-verification-row {
   display: grid;
-  grid-template-columns: minmax(220px, 1.5fr) minmax(120px, 0.65fr) auto auto;
+  /* Fixed pill and button columns, so every row's columns line up. Five
+     tracks for the five cells every row draws (identity, score or assigned,
+     evidence, pill, button), with or without a score. 172px holds the
+     widest pill, "No reply since <date>, <year>" (up to ~167.5px for any
+     date of 2025), with room to spare. */
+  grid-template-columns: minmax(220px, 1.5fr) minmax(90px, 0.35fr) minmax(120px, 0.5fr) 172px 76px;
   gap: 16px;
   align-items: center;
   min-height: 82px;
@@ -159,7 +164,11 @@
 }
 
 .admin-verification-row.has-confidence {
-  grid-template-columns: minmax(220px, 1.5fr) minmax(90px, 0.45fr) minmax(120px, 0.65fr) auto auto;
+  grid-template-columns: minmax(220px, 1.5fr) minmax(90px, 0.35fr) minmax(120px, 0.5fr) 172px 76px;
+}
+
+.admin-verification-row > .shared-card-status {
+  justify-self: end;
 }
 
 .admin-entity-identity {
@@ -628,6 +637,14 @@
   margin-top: -8px;
   margin-bottom: 24px;
   border-bottom: 1px solid #dce4ed;
+}
+
+/* The prototype's .rfqs-tabs loads after this file and resets margin-bottom
+   to 0, which put the tabs' rule flush on the panel heading. Scoped to the
+   queue pages so the disputes screens keep their own spacing. */
+.admin-queue-page > .admin-verification-tabs {
+  margin-top: -8px;
+  margin-bottom: 24px;
 }
 
 .admin-verification-tabs button {
@@ -1639,7 +1656,8 @@
 @media (max-width: 1120px) {
   .admin-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-overview-grid { grid-template-columns: 1fr; }
-  .admin-verification-row { grid-template-columns: minmax(220px, 1fr) 90px auto auto; }
+  .admin-verification-row,
+  .admin-verification-row.has-confidence { grid-template-columns: minmax(220px, 1fr) 90px 172px 76px; }
   .admin-verification-row .admin-row-stat:nth-of-type(3) { display: none; }
   .admin-review-layout { grid-template-columns: 1fr; }
   .admin-review-side { grid-template-columns: repeat(3, minmax(0, 1fr)); }
