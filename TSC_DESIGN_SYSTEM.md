@@ -331,7 +331,7 @@ CSS variables cannot be used directly in media query conditions, so these breakp
 - Primary/secondary button text: 12px / 18px / Bold.
 - Primary: `#1A4DF2` fill, white text.
 - Secondary: white fill, `#CAD5E2` stroke, primary text.
-- Danger: `#C83D3D` fill and stroke (`--danger-fill`), white text; `#A32F2F` on hover (`--danger-fill-hover`), never the primary blue. Only for irreversible actions: decline, delete, stop recording. Class `primary-btn danger-action`.
+- Danger: `#C83D3D` fill and stroke (`--danger-fill`), white text; `#A32F2F` on hover (`--danger-fill-hover`), never the primary blue. Only for destructive or stopping actions: decline, delete, stop recording. Class `primary-btn danger-action`.
 - Text is always vertically and horizontally centered.
 
 ### Pill / Tag / Status Chip

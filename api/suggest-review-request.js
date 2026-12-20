@@ -24,7 +24,11 @@ const SECTIONS_ZH = {
   brand: { details: "品牌基本信息", context: "品牌背景", verify: "信任", evidence: "品牌背景" },
 };
 // The profile fields a "Not filled in" check can name, for a Chinese draft; any other name stays as it is.
-const FIELDS_ZH = { website: "网站", "legal name": "法定名称", MOQ: "起订量", intro: "简介", location: "所在地", "year founded": "成立年份", "team size": "团队规模" };
+const FIELDS_ZH = {
+  website: "网站", "legal name": "法定名称", MOQ: "起订量", intro: "简介", introduction: "简介", location: "所在地",
+  "year founded": "成立年份", "team size": "团队规模", "lead time": "交货周期", "business email": "企业邮箱",
+  "business type": "业务类型", country: "国家或地区", headquarters: "总部所在地", "order size": "订单规模",
+};
 const kindOf = (entityType) => (/brand/i.test(entityType) ? "brand" : /trading/i.test(entityType) ? "trading" : "factory");
 
 const missingFields = (gap) =>
@@ -187,6 +191,7 @@ const NOT_ASK = [
   /(?:您好|你好|早上好|下午好)[，,!！]?$/, // 王总您好，
   /\b(?:look forward|thank|thanks|regards|sincerely|cheers|best wishes|let us know if|feel free|don't hesitate|do not hesitate|hearing from you)\b/i,
   /^(?:谢谢|感谢|此致|敬礼|祝好|期待)/,
+  /如有(?:任何)?(?:问题|疑问)|随时(?:与我们)?联系|随时告知|如需(?:帮助|协助)|欢迎(?:随时)?(?:联系|咨询)|有任何问题/, // 如有问题请随时联系我们
   /:\s*$|：\s*$/, // a list's own lead-in ("please make these updates in your profile:")
 ];
 const sentencesOf = (line) => line.match(/[^.!?。！？]+(?:[.!?。！？]+|$)/g)?.map((part) => part.trim()).filter(Boolean) ?? [];
@@ -207,16 +212,26 @@ export const isPleasantry = (line) => {
  */
 export function earlierItems(note, language = "en", { parseReviewNote, splitDraftGreeting }) {
   const blocks = parseReviewNote(splitDraftGreeting(note).rest);
-  const listed = blocks.filter((block) => block.type === "list").flatMap((block) => block.items);
+  const lastList = blocks.at(-1)?.type === "list" ? blocks.at(-1) : null;
+  const listed = blocks.filter((block) => block.type === "list")
+    // A signature typed as a dash line at the end ("— youssef", "- John, TSC") is a name, not a thing to do.
+    .flatMap((block) => (block === lastList && looksLikeSignature(block.items.at(-1)) ? block.items.slice(0, -1) : block.items))
+    .filter((item) => !isPleasantry(item));
   const written = listed.length ? listed : blocks
     .filter((block) => block.type === "paragraph")
     .flatMap((block) => block.lines)
     .map((line) => sentencesOf(line).filter(isAsk).join(" "))
     .filter(Boolean);
-  // A note in both languages: the half in this draft's language.
-  const inLanguage = written.filter((item) => CHINESE.test(item) === (language === "zh"));
-  return (inLanguage.length ? inLanguage : written).slice(0, 8);
+  // One language per draft: only what was written in this draft's language.
+  return written.filter((item) => CHINESE.test(item) === (language === "zh")).slice(0, 8);
 }
+
+// Up to four short words, nothing asked and no document or field named: "youssef", "John, TSC".
+const NAMED_THING = /licen[cs]e|registration|certif|photo|image|video|website|address|MOQ|capacity|证|照|网站|地址|产能/i;
+const looksLikeSignature = (item) => {
+  const text = String(item ?? "").trim();
+  return text.split(/[\s,]+/).filter(Boolean).length <= 4 && !ASK.test(text) && !NAMED_THING.test(text) && !/\d/.test(text);
+};
 
 // What an item is about, so a check already asked for in the earlier note's
 // own words is not asked again in ours. Registration first: "registration
@@ -309,7 +324,7 @@ export default async function handler(request, response) {
     locales: Array.isArray(body.reader?.locales) ? body.reader.locales.slice(0, 10).map((locale) => String(locale ?? "").slice(0, 10)) : [],
   };
   const language = draftLanguage(reader);
-  const { items, notAsked } = requestItems(gaps, entityType, language === "zh" ? "zh" : "en");
+  const { items, notAsked } = requestItems(gaps, entityType, language);
   const leftOut = notAsked.length
     ? `Not asked: ${notAsked.join(", ")}. A company under review cannot change these from its profile.`
     : "";
@@ -323,7 +338,6 @@ export default async function handler(request, response) {
 
   const { needMoreInformationDraft, followUpDraft } = await loadTemplates();
   const name = String(found.company.name ?? "").trim();
-  const itemsIn = (lang) => (lang === "zh" ? requestItems(gaps, entityType, "zh").items : items);
 
   if (asked) {
     const { parseReviewNote } = await import("../src/shared/review-note.mjs");
@@ -331,7 +345,7 @@ export default async function handler(request, response) {
     // What was asked, then what is open since that the earlier note does not already ask about.
     const listFor = (lang) => [...new Set([
       ...earlierItems(asked.note, lang, { parseReviewNote, splitDraftGreeting }),
-      ...itemsIn(lang).filter((item) => !askedBefore(item, asked.note)),
+      ...items.filter((item) => !askedBefore(item, asked.note)),
     ])].slice(0, 8);
     // A note with nothing to list and nothing open since still gets its reminder.
     const message = inDraftLanguage((lang) => followUpDraft(name, askedOnWords(asked.at, lang, zone), listFor(lang), lang), language);
@@ -350,6 +364,6 @@ export default async function handler(request, response) {
   }
 
   // Queena's template as written: the company's name and the open items are all that is filled in.
-  const message = inDraftLanguage((lang) => needMoreInformationDraft(name, itemsIn(lang), lang), language);
+  const message = inDraftLanguage((lang) => needMoreInformationDraft(name, items, lang), language);
   response.status(200).json({ message, error: null, model: null, source: "template", notice });
 }

@@ -145,6 +145,46 @@ export function classifySendError(error) {
 
 const NOT_TRIED = "not tried: the email service was not answering";
 
+const loadLanguage = () => import("../src/shared/approval-message.mjs");
+
+/**
+ * One language per company: a review email is in the language its reader
+ * chose, and a reader who never chose (locale_chosen_at empty: 'en' is only
+ * the default) gets the company's language, the one its drafts are written
+ * in. Read once per company per run. A read that fails keeps the queued
+ * locale, as before.
+ * @returns {Promise<{ company: {countryCode, locales}, chose: Set<string> } | null>}
+ */
+export async function companyReaders(service, orgId) {
+  try {
+    const [factory, brand, members] = await Promise.all([
+      service.from("factory_profiles").select("country_code").eq("org_id", orgId).maybeSingle(),
+      service.from("brand_profiles").select("country_code").eq("org_id", orgId).maybeSingle(),
+      service.from("org_members").select("user_id").eq("org_id", orgId),
+    ]);
+    if (factory.error || brand.error || members.error) return null;
+    const ids = (members.data ?? []).map((row) => row.user_id);
+    const profiles = ids.length
+      ? await service.from("user_profiles").select("id, locale, locale_chosen_at").in("id", ids)
+      : { data: [], error: null };
+    if (profiles.error) return null;
+    const chosen = (profiles.data ?? []).filter((row) => row.locale_chosen_at);
+    return {
+      company: { countryCode: factory.data?.country_code ?? brand.data?.country_code ?? null, locales: chosen.map((row) => row.locale) },
+      chose: new Set(chosen.map((row) => row.id)),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** The row with its reader's language: their own choice, else the company's. */
+export async function inReadersLanguage(row, readers) {
+  if (!readers) return row;
+  const { recipientLanguage } = await loadLanguage();
+  return { ...row, locale: recipientLanguage(readers.chose.has(row.recipient_user_id) ? row.locale : null, readers.company) };
+}
+
 /**
  * Sends what is due for one company (`orgId`) or for every company (no orgId).
  * Rows are only claimed when there is a way to send them, so on a site with no
@@ -160,10 +200,13 @@ export async function sendReviewDecisionEmails(service, request, { orgId = null,
   if (error) throw new Error("the review email queue could not be read");
 
   const appUrl = publicAppUrl(request);
+  const readersOf = new Map();
   // Once the service has not answered, the rest of the batch is not tried:
   // each would wait the full timeout for the same answer.
   let down = false;
-  for (const [index, row] of (rows ?? []).entries()) {
+  for (const [index, queued] of (rows ?? []).entries()) {
+    if (!readersOf.has(queued.org_id)) readersOf.set(queued.org_id, await companyReaders(service, queued.org_id));
+    const row = await inReadersLanguage(queued, readersOf.get(queued.org_id));
     const finish = (outcome, provider = null, errorText = null, newKey = false) => service.rpc("finish_review_decision_email", {
       target_org: row.org_id,
       target_user: row.recipient_user_id,

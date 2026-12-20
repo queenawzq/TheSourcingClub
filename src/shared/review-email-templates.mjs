@@ -2,8 +2,8 @@
  * The three review emails' drafts, the design's templates as written. Only
  * the company's name and the list of open
  * items are filled in. Each builds one language; approval-message.mjs
- * draftLanguage decides which, and joins English and Chinese when members and
- * the company differ. The Chinese is a translation of her English, for her to check.
+ * draftLanguage decides which, one per company, never both in one message.
+ * The Chinese is a translation of her English, for her to check.
  */
 const SIGN_OFF = {
   en: "Best regards,\nThe Sourcing Club Admin Team",
@@ -57,7 +57,7 @@ export function needMoreInformationDraft(companyName, items, language = "en") {
  */
 export function followUpDraft(companyName, askedOn, items, language = "en") {
   const zh = language === "zh";
-  const asks = items.length ? items : [zh ? `按照我们在${askedOn}的要求更新你的资料。` : `Update your profile as requested on ${askedOn}.`];
+  const asks = items.length ? items : [zh ? "完成我们上次请求中列出的更新。" : "Complete the updates we asked for in our earlier request."];
   return [
     greeting(companyName, language),
     zh ? `我们在${askedOn}请你更新资料，特此跟进。请在你的资料中完成以下更新：` : `We're following up on our request of ${askedOn}. Please make these updates in your profile:`,

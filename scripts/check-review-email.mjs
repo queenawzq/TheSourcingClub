@@ -82,23 +82,24 @@ const hasChinese = (text) => /[\u4e00-\u9fff]/.test(text);
 // The items are the checks' own English; the rest of a draft is one language.
 const proseOf = (text) => text.split("\n").filter((line) => !line.startsWith("- ")).join("\n");
 const hasLatinProse = (text) => /[A-Za-z]{4,}/.test(proseOf(text).replace(/The Sourcing Club/g, "").replace(/Acme/g, ""));
-// One language when every member (no choice is English) and the company agree; else English, then Chinese.
+// One language per company, never two: Chinese in CN/HK/TW/MO or when every member who chose a language chose 中文.
+// Members who chose differently: the company's language wins. A member who never chose (null) does not count.
 for (const [reader, expected] of [
   [{ countryCode: "CN", locales: ["zh"] }, "zh"], [{ countryCode: "CN", locales: ["zh-CN", "zh"] }, "zh"],
   [{ countryCode: "TR", locales: ["en", null] }, "en"], [{ countryCode: "US", locales: [] }, "en"],
-  [{ countryCode: "HK", locales: ["en"] }, "both"], [{ countryCode: "CN", locales: [null] }, "both"],
-  [{ countryCode: "GB", locales: ["en", "zh"] }, "both"], [{ countryCode: "GB", locales: ["zh-CN"] }, "both"],
+  [{ countryCode: "HK", locales: ["en"] }, "zh"], [{ countryCode: "CN", locales: [null] }, "zh"], [{ countryCode: "CN", locales: [] }, "zh"],
+  [{ countryCode: "GB", locales: ["en", "zh"] }, "en"], [{ countryCode: "GB", locales: ["zh-CN"] }, "zh"], [{ countryCode: "GB", locales: ["zh", null] }, "zh"],
 ]) check(`draft language ${JSON.stringify(reader)}: ${expected}`, draftLanguage(reader) === expected, draftLanguage(reader));
+check("draft language is never \"both\"", [{}, { countryCode: "HK", locales: ["en", "zh"] }, { countryCode: "US", locales: ["zh", "en"] }].every((reader) => ["en", "zh"].includes(draftLanguage(reader))));
 for (const type of ["Brand", "Factory", "Trading company"]) {
-  for (const reader of [{ countryCode: "CN", locales: ["zh"] }, { countryCode: "TR", locales: ["en"] }, { countryCode: "HK", locales: ["en"] }]) {
+  for (const reader of [{ countryCode: "CN", locales: ["zh"] }, { countryCode: "TR", locales: ["en"] }, { countryCode: "HK", locales: ["en"] }, { countryCode: "CN", locales: [null] }]) {
     const message = suggestedApprovalMessage(type, { companyName: "Acme", ...reader });
     const language = draftLanguage(reader);
     const label = `${type} (${reader.countryCode}/${reader.locales})`;
-    const of = (lang) => (type === "Brand" ? brandApprovedDraft("Acme", lang) : factoryApprovedDraft("Acme", lang));
-    const draft = language === "both" ? `${of("en")}\n\n${of("zh")}` : of(language);
+    const draft = type === "Brand" ? brandApprovedDraft("Acme", language) : factoryApprovedDraft("Acme", language);
     check(`${label}'s suggested message has no "TSC"`, !/\bTSC\b/.test(message));
-    check(`${label}'s message is Queena's template, ${language}`, message === draft
-      && (language === "zh" ? !hasLatinProse(message) && hasChinese(message) : language === "en" ? !hasChinese(message) : message.startsWith("Hi Acme team,") && hasChinese(message)));
+    check(`${label}'s message is Queena's template, ${language} only`, message === draft
+      && (language === "zh" ? !hasLatinProse(message) && hasChinese(message) : !hasChinese(message)));
   }
 }
 check("an empty company name greets \"Hi there,\" / \"你好，\"", suggestedApprovalMessage("Brand", { companyName: " ", countryCode: "US" }).startsWith("Hi there,\n")
@@ -253,6 +254,17 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
   check("the brand's draft lists its asks in Queena's template", /- Fill in your/.test(note) && !/Sign the terms/.test(note) && !/registration/i.test(note.split("profile:")[1] ?? ""), note);
 }
 
+// One language per draft and per email: no Chinese in English, no Latin sentence in Chinese. Names
+// (the company's, The Sourcing Club, a certificate's, TSC's postal address), email addresses and links are not sentences.
+const NAMES = /The Sourcing Club|Acme|OEKO-TEX|BSCI|New York, USA|https?:\/\/\S+|[\w.+-]+@[\w.-]+/g;
+function mixedLanguage(text, language) {
+  const words = String(text).replace(NAMES, " ");
+  if (language === "zh") return words.match(/[A-Za-z]{3,}(?:[\s,.'-]+[A-Za-z]{2,})+/)?.[0] ?? null;
+  return words.match(/[\u3400-\u9fff]+/)?.[0] ?? null;
+}
+check("the language check catches English in Chinese and Chinese in English",
+  mixedLanguage("请上传营业执照。Please upload it.", "zh") && mixedLanguage("Please upload 营业执照.", "en") && !mixedLanguage("请上传 OEKO-TEX 证书，发至 a@b.com。", "zh"));
+
 // Dec 20: after an earlier request, "Suggest with AI" drafts a reminder of it instead of nothing.
 {
   const { followUpDraft, splitDraftGreeting } = await import("../src/shared/review-email-templates.mjs");
@@ -267,7 +279,7 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
   const drafted = needMoreInformationDraft("Acme", ["Upload your licence (Verification).", "Add photos (Factory context)."]);
   check("a drafted note gives back its own list, not its greeting or close", suggest.earlierItems(drafted, "en", deps).join("|") === "Upload your licence (Verification).|Add photos (Factory context).", suggest.earlierItems(drafted, "en", deps));
   const both = `${drafted}\n\n${needMoreInformationDraft("Acme", ["上传你的执照（验证）。"], "zh")}`;
-  check("a note in both languages gives each draft its own half", suggest.earlierItems(both, "zh", deps).join() === "上传你的执照（验证）。" && suggest.earlierItems(both, "en", deps).length === 2);
+  check("a note in two languages gives each draft only its own language", suggest.earlierItems(both, "zh", deps).join() === "上传你的执照（验证）。" && suggest.earlierItems(both, "en", deps).length === 2);
   const HARBOUR = "1. A clear scan of your certificate of commercial registration. The number cannot be read.\n2. Your current OEKO-TEX certificate.\n3. A website or a public listing for the company.";
   check("a registration already asked for is not asked again", suggest.askedBefore("Upload a clear scan or photo of your original business registration certificate (Verification).", HARBOUR));
   check("nor a website", suggest.askedBefore('Fill in your website: your profile marks it "Not added yet".', HARBOUR));
@@ -281,7 +293,14 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
     ["Sincerely, a full name and a team", "Please add your address.\n\nSincerely,\nJohn Smith\nTSC Operations", "en", ["Please add your address."]],
     ["the request template with its dashes removed", "Hi X team,\n\nWe're excited to share that The Sourcing Club is ready to launch! We apologize for the delay in reviewing your profile and thank you for your patience.\n\nTo help us complete your review, please make these updates in your profile:\n\nPlease upload your licence.\n\nOnce you've saved the required updates, we'll continue reviewing your profile. We look forward to welcoming you to The Sourcing Club!\n\nBest regards,\nThe Sourcing Club Admin Team", "en", ["Please upload your licence."]],
     ["a Chinese letter: 您好, 谢谢, 此致 敬礼", "王总您好，\n\n请上传营业执照。\n\n谢谢！\n此致\n敬礼", "zh", ["请上传营业执照。"]],
-    ["the same Chinese letter, for an English draft", "王总您好，\n\n请上传营业执照。\n\n谢谢！\n此致\n敬礼", "en", ["请上传营业执照。"]],
+    ["the same Chinese letter, for an English draft: nothing in Chinese", "王总您好，\n\n请上传营业执照。\n\n谢谢！\n此致\n敬礼", "en", []],
+    ["Chinese pleasantries with 请 are not asks", "你好，\n\n请上传营业执照。\n\n如有问题请随时联系我们。", "zh", ["请上传营业执照。"]],
+    ["nor in a list", "你好，\n\n- 请上传营业执照。\n- 请随时与我们联系\n- 如需帮助请告知", "zh", ["请上传营业执照。"]],
+    ["nor in the same line", "你好，\n\n请上传营业执照。如需帮助请告知。欢迎随时咨询。", "zh", ["请上传营业执照。"]],
+    ["a signature as a dash line after a letter", "Hi team,\n\nPlease add photos of your factory.\n\nThanks!\n\n— youssef", "en", ["Please add photos of your factory."]],
+    ["a signature as a dash line, capitalised", "Hi team,\n\nPlease add photos of your factory.\n\n- John", "en", ["Please add photos of your factory."]],
+    ["a signature at the end of the list itself", "Hi,\n\n- please add photos\n- youssef", "en", ["please add photos"]],
+    ["a signature with the team's name", "Hi,\n\n- please add photos\n- John, TSC", "en", ["please add photos"]],
     ["a list with a letter around it", "Dear Mr. Wang,\n\n- Upload your business licence\n- Add photos\n\nWe look forward to hearing from you.\nKind regards,\nAnna Chen", "en", ["Upload your business licence", "Add photos"]],
     ["a greeting and nothing else", "Hi Harbour Line Apparel team,", "en", []],
     ["a lead-in with nothing after it", "Thank you for submitting your profile. Before we can verify Harbour Line Apparel we need a few more things from you:", "en", []],
@@ -291,8 +310,10 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
     check(`a letter is reduced to its asks: ${why}`, JSON.stringify(got) === JSON.stringify(expected), got);
   }
   const nothingListed = followUpDraft("Acme", "December 14, 2026", []);
-  check("a request with nothing to list still gets its reminder, as one bullet", nothingListed.includes("We're following up on our request of December 14, 2026.") && nothingListed.includes("\n- Update your profile as requested on December 14, 2026.\n"), nothingListed);
-  check("and in Chinese", followUpDraft("Acme", "2026年12月14日", [], "zh").includes("\n- 按照我们在2026年12月14日的要求更新你的资料。\n"));
+  check("a request with nothing to list still gets its reminder, as one bullet that does not repeat the date",
+    nothingListed.includes("We're following up on our request of December 14, 2026.") && nothingListed.includes("\n- Complete the updates we asked for in our earlier request.\n") && nothingListed.split("December 14").length === 2, nothingListed);
+  const nothingListedZh = followUpDraft("Acme", "2026年12月14日", [], "zh");
+  check("and in Chinese", nothingListedZh.includes("\n- 完成我们上次请求中列出的更新。\n") && nothingListedZh.split("2026年12月14日").length === 2, nothingListedZh);
 
   // Every request draft has one shape: a short summary, bullets of what to upload or do, a short close (then the sign-off).
   // A paragraph of prose, a second list, or a bullet that is a greeting, pleasantry, sign-off or name fails.
@@ -328,6 +349,8 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
   for (const [why, draft] of DRAFTS) {
     const problems = shapeProblems(draft);
     check(`${why} is a summary, bullets and a close`, problems.length === 0, problems);
+    const lang = /(?:in Chinese|\(zh\))$/.test(why) ? "zh" : "en";
+    check(`${why} is in one language (${lang})`, !mixedLanguage(draft, lang), mixedLanguage(draft, lang));
   }
   // The check itself catches both failures.
   check("the shape check fails a prose draft", shapeProblems("Hi Acme team,\n\nWe looked at your profile. It is missing a licence. Please upload it soon.\n\nThanks.").length > 0);
@@ -363,6 +386,51 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
     const draft = needMoreInformationDraft("Acme", zh, "zh");
     check(`${type}: the Chinese request draft has no English prose`, !/[A-Za-z]{4,}/.test(draft.replace(/The Sourcing Club/g, "").replace(/Acme/g, "")), draft);
   }
+  // Every field a profile can be missing has a Chinese name.
+  const fields = "MOQ, business email, business type, country, headquarters, introduction, lead time, legal name, location, order size, team size, website, year founded";
+  const items = suggest.requestItems([{ label: "Company details", result: "Review", detail: `Not filled in: ${fields}.` }], "Factory", "zh").items;
+  check("every missing field is named in Chinese", items.length === 1 && !/[A-Za-z]{3,}/.test(items[0].replace(/MOQ/g, "")), items);
+}
+
+// One language per company in the review emails too: a member who never chose gets the company's language.
+{
+  const { companyReaders, inReadersLanguage, messageFor } = await import("../api/_review-decision-sender.js");
+  const { draftLanguage: languageOf } = await import("../src/shared/approval-message.mjs");
+  // A service that answers the four reads the sender makes.
+  const fakeService = ({ country, type = "factory", profiles }) => ({
+    from: (table) => {
+      const answer = {
+        factory_profiles: { data: type === "factory" ? { country_code: country } : null, error: null },
+        brand_profiles: { data: type === "brand" ? { country_code: country } : null, error: null },
+        org_members: { data: profiles.map((profile) => ({ user_id: profile.id })), error: null },
+        user_profiles: { data: profiles, error: null },
+      }[table];
+      const chain = { select: () => chain, eq: () => chain, in: () => chain, maybeSingle: () => Promise.resolve(answer), then: (resolve, reject) => Promise.resolve(answer).then(resolve, reject) };
+      return chain;
+    },
+  });
+  const DONGGUAN = "东莞托晟服饰有限公司";
+  const unchosen = [{ id: "u1", locale: "en", locale_chosen_at: null }, { id: "u2", locale: "en", locale_chosen_at: null }];
+  const readersCn = await companyReaders(fakeService({ country: "CN", profiles: unchosen }), "org");
+  const note = needMoreInformationDraft(DONGGUAN, suggest.requestItems([{ label: "Business registration", result: "Missing", detail: "" }], "Factory", "zh").items, languageOf(readersCn.company));
+  const row = { org_id: "org", recipient_user_id: "u1", recipient_name: "王明", locale: "en", decision: "needs_information", note, orgs: { name: DONGGUAN, type: "factory" } };
+  const resolved = await inReadersLanguage(row, readersCn);
+  check("a member who never chose, at a CN company, is emailed in Chinese", resolved.locale === "zh", resolved.locale);
+  const email = await messageFor(resolved, { appUrl: "https://app.example.com" });
+  check(`${DONGGUAN}'s request email is Chinese all through`, !mixedLanguage(`${email.subject}\n${email.text}`, "zh") && /[\u4e00-\u9fff]/.test(email.subject), mixedLanguage(`${email.subject}\n${email.text}`, "zh"));
+  check("and its link opens the app in Chinese", email.text.includes("lang=zh"));
+  const chosenEn = [{ id: "u1", locale: "en", locale_chosen_at: "2026-12-01T00:00:00Z" }, ...unchosen.slice(1)];
+  const readersChosen = await companyReaders(fakeService({ country: "CN", profiles: chosenEn }), "org");
+  check("a member who chose English keeps English", (await inReadersLanguage(row, readersChosen)).locale === "en");
+  check("a member who chose 中文 keeps it, anywhere", (await inReadersLanguage({ ...row, locale: "zh" }, await companyReaders(fakeService({ country: "US", profiles: [{ id: "u1", locale: "zh", locale_chosen_at: "2026-12-01T00:00:00Z" }] }), "org"))).locale === "zh");
+  check("a member who never chose, at a US company, gets English", (await inReadersLanguage(row, await companyReaders(fakeService({ country: "US", type: "brand", profiles: unchosen }), "org"))).locale === "en");
+  check("a GB company whose members chose 中文: a newcomer who never chose gets Chinese",
+    (await inReadersLanguage({ ...row, recipient_user_id: "u2" }, await companyReaders(fakeService({ country: "GB", profiles: [{ id: "u1", locale: "zh", locale_chosen_at: "2026-12-01T00:00:00Z" }, unchosen[1]] }), "org"))).locale === "zh");
+  check("a read that fails keeps the queued language", (await inReadersLanguage(row, null)).locale === "en"
+    && (await companyReaders({ from: () => { throw new Error("down"); } }, "org")) === null);
+  // The English email to an English company is English all through.
+  const english = await messageFor({ ...row, locale: "en", note: needMoreInformationDraft("Acme", ["Upload your licence (Verification)."], "en"), orgs: { name: "Acme", type: "factory" } }, { appUrl: "https://app.example.com" });
+  check("an English request email has no Chinese", !mixedLanguage(`${english.subject}\n${english.text}`, "en"), mixedLanguage(`${english.subject}\n${english.text}`, "en"));
 }
 
 if (failures) {
