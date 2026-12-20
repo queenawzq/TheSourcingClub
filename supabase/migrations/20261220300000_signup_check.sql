@@ -39,6 +39,9 @@ create or replace function public.hook_before_user_created(event jsonb)
 returns jsonb
 language sql
 volatile
+-- Definer, not invoker: the table then needs no grant to any role, Auth's
+-- included, and this function (search_path empty, names qualified, executable
+-- by Auth alone) is the only way to read or spend a token.
 security definer
 set search_path = ''
 as $$
@@ -68,6 +71,10 @@ $$;
 
 revoke all on function public.hook_before_user_created(jsonb) from public, anon, authenticated;
 grant execute on function public.hook_before_user_created(jsonb) to supabase_auth_admin;
+-- Auth must be able to reach the schema to call the hook at all (Supabase's
+-- hook docs list this grant). Most projects already allow it through PUBLIC;
+-- granting it here means no hosted project depends on that.
+grant usage on schema public to supabase_auth_admin;
 
 -- The token is spent by then; it does not belong in the account's metadata.
 -- On update too: Auth writes the metadata again after the insert.

@@ -14,6 +14,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { EmailSignInCodeInput, useCodeResendCountdown } from "../shared/EmailSignInCode.jsx";
 import { createRoot } from "react-dom/client";
 import { AuthProvider, lastCompanyKind, useAuth } from "../lib/auth.jsx";
+import { signUpCheck } from "../lib/cap-check.mjs";
 import { saveMyTimeZone } from "../lib/domain/calls.js";
 import { syncUiLanguage, useUiLanguage } from "../lib/ui-language.js";
 import FactoryLanguageLayer from "./FactoryLanguageLayer.jsx";
@@ -186,6 +187,11 @@ function SignIn({ invitation = null }) {
   // buttons and the emailed-code sign-in sit outside it and must follow the
   // same box. It starts as this tab's saved choice.
   const [keepSignedIn, setKeepSignedIn] = useState(keepChoice);
+  // The sign-up check starts when the sign-up form is on screen, so its token
+  // is usually ready by the time Create account is pressed. Here, not in the
+  // shared AuthScreen, so the prototypes never load it.
+  const showsSignUpForm = mode === "signup" && !resetFor && !codeFor;
+  useEffect(() => (showsSignUpForm ? signUpCheck.mount() : undefined), [showsSignUpForm]);
 
   async function authenticate(submitted) {
     if (submitted.provider === "google") {

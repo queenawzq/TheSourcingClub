@@ -102,6 +102,40 @@ await check("a check that fails gives no token", async () => {
   close();
 });
 
+await check("after a failed check, the next press solves a new one (the server came back)", async () => {
+  const { made, loader } = fakeCap();
+  const signUp = createSignUpCheck({ loader });
+  const close = signUp.mount();
+  await tick(); await tick();
+  made[0].settle({ success: false });
+  assert.equal(await signUp.take(), null, "first press: refused");
+  await tick(); await tick();
+  assert.equal(made.length, 2, "a new check started at once");
+  made[1].settle({ success: false });
+  await tick(); await tick();
+  assert.equal(signUp.status(), "failed", "it failed too: the server was still down");
+  const second = signUp.take({ waitMs: 5000 });
+  await tick(); await tick();
+  assert.equal(made.length, 3, "the failed one is not reused: a third check is solved");
+  made[2].settle({ success: true, token: "BACK" });
+  assert.equal(await second, "BACK", "second press works once the server is back");
+  close();
+});
+
+await check("the prototypes and the shared AuthScreen never load the check", async () => {
+  const { readFileSync, readdirSync, statSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const root = new URL("../src/", import.meta.url).pathname;
+  const files = (dir) => readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? files(path) : /\.(jsx?|mjs)$/.test(name) ? [path] : [];
+  });
+  const offenders = ["prototype", "factory-prototype", "admin-prototype", "shared"]
+    .flatMap((dir) => files(join(root, dir)))
+    .filter((path) => /cap-check|cap-widget|capjs/.test(readFileSync(path, "utf8")));
+  assert.deepEqual(offenders.map((path) => path.slice(root.length)), []);
+});
+
 await check("a check that never answers gives no token after the wait", async () => {
   const { loader } = fakeCap();
   const signUp = createSignUpCheck({ loader });
@@ -214,6 +248,15 @@ await check("the same answer again is refused", async () => {
   const body = { token: c.token, solutions: solveSha(c.challenges) };
   assert.equal((await cap.redeem({ secret: SECRET, body, store: s })).success, true);
   assert.deepEqual(await cap.redeem({ secret: SECRET, body, store: s }), { success: false, reason: "already_redeemed" });
+});
+
+await check("a database that can't record the challenge is an error (500), not a refusal", async () => {
+  const c = await smallChallenge();
+  const broken = { async consumeNonce() { throw new Error("database down"); }, async keepToken() {} };
+  await assert.rejects(
+    cap.redeem({ secret: SECRET, body: { token: c.token, solutions: solveSha(c.challenges) }, store: broken }),
+    /nonce store/,
+  );
 });
 
 await check("a wrong answer is refused", async () => {

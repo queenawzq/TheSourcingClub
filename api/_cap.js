@@ -160,6 +160,9 @@ export async function redeem({ secret, body, store }) {
       return token;
     },
   });
+  // A database that can't record the challenge is our failure, not a wrong
+  // answer: the route answers 500 for it, never a refusal.
+  if (result.reason === "nonce_store_error") throw new Error(`nonce store: ${result.error ?? "failed"}`);
   if (!result.success) return { success: false, reason: result.reason };
   return { success: true, token: result.token, expires: result.expires };
 }

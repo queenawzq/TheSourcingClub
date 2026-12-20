@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(16);
+select plan(21);
 
 create function pg_temp.event(token text, provider text default 'email')
 returns jsonb language sql as $$
@@ -87,6 +87,18 @@ select ok(not has_function_privilege('authenticated', 'public.hook_before_user_c
   'a signed-in user cannot run the hook');
 select ok(has_function_privilege('supabase_auth_admin', 'public.hook_before_user_created(jsonb)', 'execute'),
   'Auth can run the hook');
+select ok(has_schema_privilege('supabase_auth_admin', 'public', 'usage'),
+  'Auth can reach the schema the hook is in');
+select ok(not has_function_privilege('anon', 'public.hook_before_user_created(jsonb)', 'execute'),
+  'a signed-out visitor cannot run the hook');
+select ok(not exists (
+    select 1 from information_schema.routine_privileges
+    where routine_schema = 'public' and routine_name = 'hook_before_user_created' and grantee = 'PUBLIC'),
+  'nobody can run the hook through PUBLIC');
+select ok(not has_table_privilege('authenticated', 'public.signup_checks', 'select'),
+  'a signed-in user cannot read the table');
+select ok(not has_table_privilege('authenticated', 'public.signup_checks', 'insert'),
+  'a signed-in user cannot write to the table');
 
 set local role anon;
 select throws_ok($$ select count(*) from public.signup_checks $$, '42501', null,

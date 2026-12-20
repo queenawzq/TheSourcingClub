@@ -94,7 +94,12 @@ export function createSignUpCheck({ win = globalThis.window, loader = loadCap, n
      */
     async take({ waitMs = 30_000 } = {}) {
       let current = run ?? start();
-      if (current.solvedAt !== undefined && now() - current.startedAt > TOKEN_FRESH_MS) {
+      // A check that finished without a token (the server was unreachable)
+      // is not waited on again: a new one is solved, so the press after the
+      // server comes back works.
+      const failed = current.solvedAt !== undefined && !current.token;
+      const old = current.solvedAt !== undefined && now() - current.startedAt > TOKEN_FRESH_MS;
+      if (failed || old) {
         stop(current);
         current = start();
       }

@@ -27,7 +27,10 @@ export default async function handler(request, response) {
     const result = await redeem({ secret, body, store });
     response.setHeader("cache-control", "no-store");
     if (!result.success) {
-      response.status(403).json({ success: false, reason: result.reason, error: result.reason });
+      // Why, only in our logs: the answer would tell a bot which detector
+      // fired. The browser is logged so a real one refused shows up there.
+      console.warn("cap-redeem refused:", result.reason, "|", String(request.headers?.["user-agent"] ?? "").slice(0, 300));
+      response.status(403).json({ success: false });
       return;
     }
     response.status(200).json(result);
