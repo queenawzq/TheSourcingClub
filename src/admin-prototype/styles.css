@@ -639,6 +639,14 @@
   border-bottom: 1px solid #dce4ed;
 }
 
+/* The prototype's .rfqs-tabs loads after this file and resets margin-bottom
+   to 0, which put the tabs' rule flush on the panel heading. Scoped to the
+   queue pages so the disputes screens keep their own spacing. */
+.admin-queue-page > .admin-verification-tabs {
+  margin-top: -8px;
+  margin-bottom: 24px;
+}
+
 .admin-verification-tabs button {
   display: inline-flex;
   align-items: center;
