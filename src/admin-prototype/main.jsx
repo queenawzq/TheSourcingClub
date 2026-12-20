@@ -203,18 +203,18 @@ const DAY = 24 * 60 * MINUTE;
  */
 const MOCK_QUEUE_FACTS = {
   "vendor-ribera": { kind: "signed_up", ago: 20 * MINUTE, waiting: { hasRegistration: false, termsSigned: false } },
-  "vendor-dalian": { kind: "document", ago: 50 * MINUTE, waiting: { hasRegistration: false, termsSigned: true, reviewed: false } },
+  "vendor-dalian": { kind: "document", ago: 50 * MINUTE, waiting: { hasRegistration: false, termsSigned: true } },
   "vendor-cavado": { kind: "signed_up", ago: 2 * DAY, waiting: { hasRegistration: true, termsSigned: false } },
-  "vendor-atelier": { kind: "submitted", ago: 18 * MINUTE, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
-  "verify-cn-original": { kind: "submitted", ago: 2 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
-  "verify-cn-copy": { kind: "document", ago: 5 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
-  "verify-brand-new": { kind: "submitted", ago: 3 * 60 * MINUTE, waiting: { registrationExpected: false, termsSigned: true, reviewed: false } },
-  "verify-tr-trader": { kind: "resubmitted", ago: DAY + 3 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true, reviewed: true } },
-  "verify-pt-vies": { kind: "submitted", ago: DAY + 6 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
-  "verify-tr-trading": { kind: "submitted", ago: 3 * DAY, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
-  "brand-maison": { kind: "submitted", ago: 10 * DAY, waiting: { registrationExpected: false, termsSigned: true, reviewed: true, infoRequestedAt: -8 * DAY } },
-  "vendor-seoul": { kind: "document", ago: DAY, waiting: { hasRegistration: true, termsSigned: true, reviewed: true } },
-  "trading-pacific": { kind: "submitted", ago: 4 * DAY, waiting: { hasRegistration: true, termsSigned: true, reviewed: false } },
+  "vendor-atelier": { kind: "submitted", ago: 18 * MINUTE, waiting: { hasRegistration: true, termsSigned: true } },
+  "verify-cn-original": { kind: "submitted", ago: 2 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true } },
+  "verify-cn-copy": { kind: "document", ago: 5 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true } },
+  "verify-brand-new": { kind: "submitted", ago: 3 * 60 * MINUTE, waiting: { registrationExpected: false, termsSigned: true } },
+  "verify-tr-trader": { kind: "resubmitted", ago: DAY + 3 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true } },
+  "verify-pt-vies": { kind: "submitted", ago: DAY + 6 * 60 * MINUTE, waiting: { hasRegistration: true, termsSigned: true } },
+  "verify-tr-trading": { kind: "submitted", ago: 3 * DAY, waiting: { hasRegistration: true, termsSigned: true } },
+  "brand-maison": { kind: "submitted", ago: 10 * DAY, waiting: { registrationExpected: false, termsSigned: true, infoRequestedAt: -8 * DAY } },
+  "vendor-seoul": { kind: "document", ago: DAY, waiting: { hasRegistration: true, termsSigned: true } },
+  "trading-pacific": { kind: "submitted", ago: 4 * DAY, waiting: { hasRegistration: true, termsSigned: true } },
 };
 
 function mockAgo(ms) {
@@ -566,7 +566,7 @@ function QueuePage({ kind, profiles, rfqRows, quoteRows, onReview, onOpenRfq, on
         </nav>
       )}
       {isProfiles ? (
-        <Panel title={`${filteredProfiles.length} profiles`} subtitle="Select a profile to inspect all evidence and checks.">
+        <Panel title={`${filteredProfiles.length} profile${filteredProfiles.length === 1 ? "" : "s"}`} subtitle="Select a profile to inspect all evidence and checks.">
           {filteredProfiles.length > 0
             ? filteredProfiles.map((profile) => <VerificationRow profile={profile} onReview={onReview} key={profile.id} />)
             : <div className="admin-empty-state"><strong>No profiles in this view</strong><p>Try another status or profile type.</p></div>}
@@ -2171,6 +2171,31 @@ function App({ testEmailsIntro, testEmailsUnavailable, showNotifications, valida
   const { data: userRows, loading: usersLoading, error: usersError, reload: reloadUsers } = useAdminUsers();
   const actions = useActions();
   const viewer = useViewer();
+
+  // Live updates (live only: the prototype's adapter has no watchQueue). The
+  // queue and the overview's figures re-read when a company signs up,
+  // submits, uploads evidence or signs, or staff change a review; every 30 s
+  // as the fallback; and when the tab is shown again. Skipped while hidden.
+  const watchQueue = actions.watchQueue;
+  useEffect(() => {
+    if (!watchQueue) return undefined;
+    let timer;
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      clearTimeout(timer);
+      timer = setTimeout(() => { reloadQueue(); reloadMetrics(); }, 400);
+    };
+    const stop = watchQueue(refresh);
+    const every = setInterval(refresh, 30000);
+    const shown = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(every);
+      document.removeEventListener("visibilitychange", shown);
+      stop?.();
+    };
+  }, [watchQueue, reloadQueue, reloadMetrics]);
 
   // A re-read that fails (after a record on the review page) keeps the last queue on screen: the
   // workspace only blanks when the first read fails, never under an open dialog (Nov 24 testers).

@@ -126,11 +126,23 @@ function queueOrder(a, b) {
 export async function verificationQueue() {
   // A page at a time by org_id, then back in the queue's own order: see
   // queueOrder below.
-  const rows = (await readEveryPage(
-    () => supabase.rpc("admin_verification_queue_all").order("org_id"),
-    "load the verification queue",
-    "org_id",
-  )).sort(queueOrder);
+  const [queueRows, activityRows] = await Promise.all([
+    readEveryPage(
+      () => supabase.rpc("admin_verification_queue_all").order("org_id"),
+      "load the verification queue",
+      "org_id",
+    ),
+    // What happened last and why each company is waiting. A database
+    // without this function yet (a site live during the deploy) still
+    // draws the queue, with the old dates and no reasons.
+    readEveryPage(
+      () => supabase.rpc("admin_verification_queue_activity").order("org_id"),
+      "load the queue's activity",
+      "org_id",
+    ).catch(() => []),
+  ]);
+  const rows = queueRows.sort(queueOrder);
+  const activityByOrg = new Map((activityRows ?? []).map((row) => [row.org_id, row]));
 
   const factoryIds = (rows ?? []).filter((row) => row.org_type === "factory").map((row) => row.org_id);
   const productionByOrg = new Map();
@@ -188,7 +200,36 @@ export async function verificationQueue() {
     // False for a company that sent its registration but has not finished
     // signup (signed the terms): its own queue tab, never Active.
     signupFinished: row.signup_finished !== false,
+    activity: queueActivity(activityByOrg.get(row.org_id)),
   }));
+}
+
+/** The latest event that needs staff, and the facts a waiting reason reads. */
+function queueActivity(row) {
+  if (!row) return null;
+  return {
+    at: row.activity_at,
+    kind: row.activity_kind,
+    hasRegistration: row.has_registration,
+    termsSigned: row.terms_signed,
+    infoRequestedAt: row.info_requested_at,
+    repliedAt: row.replied_at,
+  };
+}
+
+/**
+ * Calls `onChange` when anything the queue shows may have changed: a company
+ * signed up, submitted, uploaded evidence or signed, or staff changed a
+ * review (admin_queue_signals, staff-readable, in supabase_realtime). Returns
+ * the unsubscribe.
+ */
+export function watchVerificationQueue(onChange) {
+  const channel = supabase
+    .channel(`admin-queue:${Math.random().toString(36).slice(2)}`)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "admin_queue_signals" }, onChange)
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "admin_queue_signals" }, onChange)
+    .subscribe();
+  return () => { supabase.removeChannel(channel); };
 }
 
 /**

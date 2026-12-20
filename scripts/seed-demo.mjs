@@ -126,6 +126,16 @@ const COUNTRY_CASES = {
   verifyHk: { name: "Kowloon Bay Garments", email: "demo-verify-hk@example.com" },
 };
 for (const [key, login] of Object.entries(COUNTRY_CASES)) callUsers[key] = await demoUser(login);
+// The verification queue's waiting reasons and latest-activity kinds that no
+// company above shows (queue-order.mjs): one that only signed up, one with a
+// certificate in but no business registration, and one that replied to a
+// request for more information. No sign-in buttons, like the cases above.
+const QUEUE_CASES = {
+  queueSignedUp: { name: "Brightwater Knits", email: "demo-queue-signed-up@example.com" },
+  queueNoRegistration: { name: "Pinecrest Outerwear", email: "demo-queue-no-registration@example.com" },
+  queueReplied: { name: "Seabrook Denim", email: "demo-queue-replied@example.com" },
+};
+for (const [key, login] of Object.entries(QUEUE_CASES)) callUsers[key] = await demoUser(login);
 const demoUsers = { ...callUsers, switcher, brand, brandMember, factory, factoryMember, secondFactory, pendingBrand, unsignedBrand, unsignedFactory, newFactory, returnedFactory, turkeyFactory, newBrand, secondBrand, tradingCompany, otherDomainFactory, chinaNewFactory, zhFactory, admin: adminUser, reviewer: reviewerUser };
 // Every login in the shared list gets a sign-in button on the test sites, so
 // one with no setup here would be a button that fails.
@@ -623,6 +633,47 @@ const RETURNED_NOTE = [
 must(await adminUser.client.rpc("admin_review_decision_with_tier", {
   target_org: returnedFactoryOrg.id, decision: "needs_information", note: RETURNED_NOTE, risk: null, tier: null,
 }), "ask the returned factory for more information");
+
+// The verification queue's cases (QUEUE_CASES above).
+{
+  const make = (key) => callUsers[key].client.rpc("create_org", { org_name: QUEUE_CASES[key].name, org_kind: "factory" });
+  const uploadEvidence = async (key, org, kind, name) => {
+    const path = `${org.id}/${kind}/${crypto.randomUUID()}-${name.replace(/\s+/g, "-")}`;
+    must(await callUsers[key].client.storage.from("org-private").upload(path, demoPdf(name), { contentType: "application/pdf" }), `upload ${name}`);
+    return must(await admin.from("documents").insert({
+      org_id: org.id, kind, bucket: "org-private", storage_path: path,
+      file_name: name, mime_type: "application/pdf", status: "pending",
+    }).select("id").single(), `record ${name}`);
+  };
+
+  // Signed up and stopped: "Signed up …", under Signup not finished.
+  const signedUp = must(await make("queueSignedUp"), "create the signed-up-only factory");
+  must(await admin.from("factory_profiles").upsert({ org_id: signedUp.id, country_code: "GB", location: "Leeds, UK" }), "signed-up-only profile");
+
+  // Finished, a certificate in, no registration: "No business registration".
+  const noRegistration = must(await make("queueNoRegistration"), "create the no-registration factory");
+  must(await admin.from("factory_profiles").upsert({
+    org_id: noRegistration.id, legal_name: "Pinecrest Outerwear Ltd", country_code: "GB", location: "Manchester, UK",
+    intro: "Waxed cotton and quilted outerwear.", onboarding_completed_at: new Date().toISOString(),
+    verification_status: "pending", published_at: new Date().toISOString(),
+  }), "no-registration profile");
+  const certificateFile = await uploadEvidence("queueNoRegistration", noRegistration, "certificate", "OEKO-TEX certificate.pdf");
+  must(await admin.from("factory_certifications").insert({
+    org_id: noRegistration.id, term_id: await termId("certification", "oeko-tex-standard-100"), expires_at: "2027-06-30", document_id: certificateFile.id,
+  }), "no-registration certificate");
+
+  // Asked for more, then uploaded its licence: "Replied <date>".
+  const replied = must(await make("queueReplied"), "create the replied factory");
+  must(await admin.from("factory_profiles").upsert({
+    org_id: replied.id, legal_name: "Seabrook Denim Ltd", country_code: "PT", location: "Guimarães, Portugal",
+    intro: "Denim jeans and jackets, washed in-house.", onboarding_completed_at: new Date().toISOString(),
+    verification_status: "pending", published_at: new Date().toISOString(),
+  }), "replied profile");
+  must(await adminUser.client.rpc("admin_review_decision_with_tier", {
+    target_org: replied.id, decision: "needs_information", note: "Please upload your certificate of commercial registration.", risk: null, tier: null,
+  }), "ask the replied factory for its registration");
+  await uploadEvidence("queueReplied", replied, "business_registration", "Certidao permanente.pdf");
+}
 
 // The Nov 11 verification demo (notes/demo-call-2026-11-11): each factory as
 // the real licence it will upload prints it, finished onboarding, nothing

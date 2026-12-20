@@ -52,6 +52,7 @@ import {
   testDataPreview,
   userDirectory,
   verificationQueue,
+  watchVerificationQueue,
   deleteFactory,
   deleteBrand,
 } from "../../lib/domain/admin.js";
@@ -251,8 +252,20 @@ export function toReviewProfile(row) {
       ? "Brand"
       : row.vendorKind === "trading_company" ? "Trading company" : "Factory",
     location: row.location ?? "Location not given",
-    submitted: ago(row.submittedAt),
+    // The latest event that needs staff (admin_verification_queue_activity),
+    // never the profile's updated_at. Without it: the old submission date.
+    submitted: ago(row.activity?.at ?? row.submittedAt),
     submittedAt: row.submittedAt ?? null,
+    activityKind: row.activity?.kind ?? null,
+    activityAt: row.activity?.at ?? row.submittedAt ?? null,
+    // What its one waiting reason is read from (queue-order.mjs).
+    waiting: row.activity ? {
+      hasRegistration: row.activity.hasRegistration,
+      evidenceReceived: row.evidenceReceived,
+      termsSigned: row.activity.termsSigned,
+      infoRequestedAt: row.activity.infoRequestedAt,
+      repliedAt: row.activity.repliedAt,
+    } : null,
     signupFinished: row.signupFinished !== false,
     status,
     tone,
@@ -435,6 +448,7 @@ export function createAdminAdapter({ user, signOut }) {
     adminUsers: () => userDirectory().then((rows) => rows.map(toAdminUser)),
 
     actions: {
+      watchQueue: watchVerificationQueue,
       deleteFactory,
       deleteBrand,
       claimReview,

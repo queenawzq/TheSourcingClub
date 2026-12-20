@@ -148,7 +148,8 @@
 
 .admin-verification-row {
   display: grid;
-  grid-template-columns: minmax(220px, 1.5fr) minmax(120px, 0.65fr) auto auto;
+  /* Fixed pill and button columns, so every row's columns line up. */
+  grid-template-columns: minmax(220px, 1.5fr) minmax(120px, 0.65fr) 188px 76px;
   gap: 16px;
   align-items: center;
   min-height: 82px;
@@ -159,7 +160,11 @@
 }
 
 .admin-verification-row.has-confidence {
-  grid-template-columns: minmax(220px, 1.5fr) minmax(90px, 0.45fr) minmax(120px, 0.65fr) auto auto;
+  grid-template-columns: minmax(220px, 1.5fr) minmax(90px, 0.45fr) minmax(120px, 0.65fr) 188px 76px;
+}
+
+.admin-verification-row > .shared-card-status {
+  justify-self: end;
 }
 
 .admin-entity-identity {

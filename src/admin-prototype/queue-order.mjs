@@ -40,11 +40,10 @@ export function sortProfiles(profiles, mode = "latest") {
 
 /**
  * Most blocking first, and only what the row doesn't already say: a reply
- * staff are waiting on, then the terms, then a missing registration (only when
- * other evidence is in, since "0 of 1 received" says it already), then our
- * own backlog.
+ * staff are waiting on, then a missing registration (only when other evidence
+ * is in, since "0 of 1 received" says it already), then the terms.
  */
-const REASON_ORDER = ["no_reply", "replied", "terms_unsigned", "no_registration", "not_reviewed"];
+const REASON_ORDER = ["no_reply", "replied", "no_registration", "terms_unsigned"];
 
 const dayWords = (value) => new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -54,8 +53,7 @@ const dayWords = (value) => new Date(value).toLocaleDateString("en-US", { month:
  *
  * Facts read: `waiting.registrationExpected`, `waiting.hasRegistration`,
  * `waiting.evidenceReceived` (the row's "N of M received"),
- * `waiting.termsSigned`, `waiting.reviewed` (staff have opened or decided it
- * before), `waiting.infoRequestedAt`, `waiting.repliedAt` (a resubmission or
+ * `waiting.termsSigned`, `waiting.infoRequestedAt`, `waiting.repliedAt` (a resubmission or
  * a new document after the request). A row without `waiting` gets none.
  */
 export function waitingReasons(profile) {
@@ -75,8 +73,6 @@ export function waitingReasons(profile) {
     reasons.push(replied != null && asked != null && replied > asked
       ? { key: "replied", label: `Replied ${dayWords(facts.repliedAt)}`, tone: "ready" }
       : { key: "no_reply", label: `No reply since ${dayWords(facts.infoRequestedAt)}`, tone: "warning" });
-  } else if (profile.signupFinished !== false && facts.reviewed === false) {
-    reasons.push({ key: "not_reviewed", label: "Not reviewed", tone: "neutral" });
   }
   return reasons.sort((a, b) => REASON_ORDER.indexOf(a.key) - REASON_ORDER.indexOf(b.key));
 }
