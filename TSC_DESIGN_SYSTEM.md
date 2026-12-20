@@ -158,6 +158,8 @@ These token names exist in the prototype stylesheets and should be used instead 
 
 | Token | Value | Use |
 |---|---:|---|
+| `--danger-fill` | `#c83d3d` | Danger button fill and stroke |
+| `--danger-fill-hover` | `#a32f2f` | Danger button fill and stroke on hover |
 | `--card-radius` | `8px` | Standard card and list-row radius |
 | `--card-padding` | `24px` | Default full card padding |
 | `--card-row-padding` | `20px 24px` | Standard compact list row padding |
@@ -329,6 +331,7 @@ CSS variables cannot be used directly in media query conditions, so these breakp
 - Primary/secondary button text: 12px / 18px / Bold.
 - Primary: `#1A4DF2` fill, white text.
 - Secondary: white fill, `#CAD5E2` stroke, primary text.
+- Danger: `#C83D3D` fill and stroke (`--danger-fill`), white text; `#A32F2F` on hover (`--danger-fill-hover`), never the primary blue. Only for irreversible actions: decline, delete, stop recording. Class `primary-btn danger-action`.
 - Text is always vertically and horizontally centered.
 
 ### Pill / Tag / Status Chip

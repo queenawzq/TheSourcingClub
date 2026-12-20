@@ -6783,6 +6783,7 @@ select {
 }
 
 .primary-btn.walkthrough-recording-button:hover:not(:disabled) {
+  border-color: var(--danger-fill-hover);
   background: var(--danger-fill-hover);
 }
 

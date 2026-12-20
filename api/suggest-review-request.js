@@ -176,21 +176,36 @@ export function openRequest(history) {
   return { request: answered ? null : { at: latest.at, note: String(latest.data?.note ?? "") } };
 }
 
-const SIGN_OFF_LINE = /^(?:Best regards|Kind regards|Regards|Thanks|Thank you|The Sourcing Club Admin Team|祝好|此致|The Sourcing Club 管理团队)\b/i;
 const CHINESE = /[\u3400-\u9fff]/;
+
+// A note without a list is a letter. Only its asks are reused: a salutation, a
+// closing, a signature or the request template's own lines would otherwise be
+// sent back to the company as things to do.
+const ASK = /\b(?:please|kindly|could you|can you|would you|we (?:still )?need|we(?:'d| would) (?:need|like)|we(?:'re| are) (?:still )?missing|make sure|ensure)\b|^(?:upload|re-?upload|add|send|provide|share|fill in|fill out|update|attach|confirm|check|correct|include|complete|submit|resubmit|give|tell us|let us have)\b|请|麻烦|需要|务必/i;
+const NOT_ASK = [
+  /^(?:dear|hi|hello|hey|good (?:morning|afternoon|evening))\b/i, // salutations
+  /(?:您好|你好|早上好|下午好)[，,!！]?$/, // 王总您好，
+  /\b(?:look forward|thank|thanks|regards|sincerely|cheers|best wishes|let us know if|feel free|don't hesitate|do not hesitate|hearing from you)\b/i,
+  /^(?:谢谢|感谢|此致|敬礼|祝好|期待)/,
+  /:\s*$|：\s*$/, // a list's own lead-in ("please make these updates in your profile:")
+];
+const sentencesOf = (line) => line.match(/[^.!?。！？]+(?:[.!?。！？]+|$)/g)?.map((part) => part.trim()).filter(Boolean) ?? [];
+const isAsk = (sentence) => ASK.test(sentence) && !NOT_ASK.some((pattern) => pattern.test(sentence));
 
 /**
  * What the earlier note asked for, as list items in the draft's language: its
- * own list when it has one (every draft this route writes has), otherwise its
- * sentences, without the greeting and the sign-off. Only the words staff sent
- * this company are reused; nothing is made up.
+ * own list when it has one (every draft this route writes has), otherwise the
+ * sentences that ask for something, one item per line. Greetings, closings,
+ * names and the template's own sentences are left out. Only the words staff
+ * sent this company are reused; nothing is made up.
  */
 export function earlierItems(note, language = "en", { parseReviewNote, splitDraftGreeting }) {
   const blocks = parseReviewNote(splitDraftGreeting(note).rest);
   const listed = blocks.filter((block) => block.type === "list").flatMap((block) => block.items);
   const written = listed.length ? listed : blocks
     .filter((block) => block.type === "paragraph")
-    .map((block) => block.lines.filter((line) => !SIGN_OFF_LINE.test(line)).join(" ").trim())
+    .flatMap((block) => block.lines)
+    .map((line) => sentencesOf(line).filter(isAsk).join(" "))
     .filter(Boolean);
   // A note in both languages: the half in this draft's language.
   const inLanguage = written.filter((item) => CHINESE.test(item) === (language === "zh"));
@@ -219,11 +234,37 @@ export function askedBefore(item, note) {
   return Boolean(topic && topic.test(withoutRegistration(note)));
 }
 
-/** The day of the request, in words: "December 14, 2026" or "2026年12月14日" (UTC: the server's day). */
-export function askedOnWords(at, language = "en") {
+// Countries with one time zone, where a company's day is known from its country.
+// A country with several (US, Canada, Brazil, Mexico, Indonesia, Australia…) is
+// not listed: the reviewer's own zone is used, the one the History tab shows.
+const COUNTRY_ZONES = {
+  CN: "Asia/Shanghai", HK: "Asia/Hong_Kong", MO: "Asia/Macau", TW: "Asia/Taipei", VN: "Asia/Ho_Chi_Minh",
+  TH: "Asia/Bangkok", KH: "Asia/Phnom_Penh", MM: "Asia/Yangon", BD: "Asia/Dhaka", IN: "Asia/Kolkata",
+  PK: "Asia/Karachi", LK: "Asia/Colombo", NP: "Asia/Kathmandu", MY: "Asia/Kuala_Lumpur", SG: "Asia/Singapore",
+  PH: "Asia/Manila", KR: "Asia/Seoul", JP: "Asia/Tokyo", TR: "Europe/Istanbul", IT: "Europe/Rome",
+  FR: "Europe/Paris", DE: "Europe/Berlin", NL: "Europe/Amsterdam", BE: "Europe/Brussels", GB: "Europe/London",
+  IE: "Europe/Dublin", PL: "Europe/Warsaw", RO: "Europe/Bucharest", BG: "Europe/Sofia", GR: "Europe/Athens",
+  MA: "Africa/Casablanca", TN: "Africa/Tunis", EG: "Africa/Cairo", ET: "Africa/Addis_Ababa", CO: "America/Bogota",
+  PE: "America/Lima", GT: "America/Guatemala", HN: "America/Tegucigalpa", SV: "America/El_Salvador",
+};
+const validZone = (zone) => {
+  try {
+    return zone ? Boolean(new Intl.DateTimeFormat("en-US", { timeZone: zone })) && zone : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The zone the company reads the date in: its country's, else the reviewer's, else UTC. */
+export function readerTimeZone(countryCode, reviewerZone) {
+  return COUNTRY_ZONES[String(countryCode ?? "").toUpperCase()] ?? validZone(reviewerZone) ?? "UTC";
+}
+
+/** The day of the request, in words, on the reader's day: "December 14, 2026" or "2026年12月14日". */
+export function askedOnWords(at, language = "en", timeZone = "UTC") {
   const when = new Date(at);
   if (Number.isNaN(when.getTime())) return "";
-  return when.toLocaleDateString(language === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+  return when.toLocaleDateString(language === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "long", day: "numeric", timeZone: validZone(timeZone) ?? "UTC" });
 }
 
 export default async function handler(request, response) {
@@ -271,6 +312,7 @@ export default async function handler(request, response) {
   const history = await found.caller.rpc("admin_review_history", { target_org: body.orgId });
   const asked = history.error ? null : openRequest(history.data).request;
   const historyNotice = history.error ? "The earlier request could not be read, so this draft lists the open checks only." : "";
+  const zone = readerTimeZone(reader.countryCode, String(body.reader?.timeZone ?? "").slice(0, 64));
   const notice = [historyNotice, leftOut].filter(Boolean).join(" ") || null;
 
   const { needMoreInformationDraft, followUpDraft } = await loadTemplates();
@@ -285,18 +327,19 @@ export default async function handler(request, response) {
       ...earlierItems(asked.note, lang, { parseReviewNote, splitDraftGreeting }),
       ...itemsIn(lang).filter((item) => !askedBefore(item, asked.note)),
     ])].slice(0, 8);
-    if (listFor("en").length || listFor("zh").length) {
-      const message = inDraftLanguage((lang) => followUpDraft(name, askedOnWords(asked.at, lang), listFor(lang), lang), language);
-      response.status(200).json({ message, error: null, model: null, source: "follow_up", notice });
-      return;
-    }
+    // A note with nothing to list and nothing open since still gets its reminder.
+    const message = inDraftLanguage((lang) => followUpDraft(name, askedOnWords(asked.at, lang, zone), listFor(lang), lang), language);
+    response.status(200).json({ message, error: null, model: null, source: "follow_up", notice });
+    return;
   }
 
   if (!items.length) {
     const why = notAsked.length
       ? `Nothing to ask the company for. The open checks (${notAsked.join(", ")}) are for staff to complete.`
       : "Nothing to ask the company for: no check is open.";
-    response.status(200).json(soft(`${[historyNotice, why].filter(Boolean).join(" ")} Write the message yourself if you need anything else.`));
+    // Not an error: the dialog shows it as a note, and it stays true with no draft.
+    const unread = history.error ? "The earlier request could not be read." : "";
+    response.status(200).json({ message: "", error: null, model: null, source: "none", notice: `${[unread, why].filter(Boolean).join(" ")} Write the message yourself if you need anything else.` });
     return;
   }
 

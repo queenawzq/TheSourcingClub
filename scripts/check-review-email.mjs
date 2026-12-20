@@ -274,6 +274,30 @@ check("what the company cannot do is still reported as not asked", notTheirs.not
   check("photos the note never asked for are added", !suggest.askedBefore("Add photos of your own facility and products, taken by you (Factory context).", HARBOUR));
   check("a registration certificate is not a certification", !suggest.askedBefore("Upload the certificate for each certification you listed (Verification).", "Upload your business registration certificate."));
   check("a field the note never named is added", !suggest.askedBefore('Fill in your MOQ, website: your profile marks each one "Not added yet".', HARBOUR));
+  // A letter without a list: only its asks come back, never its greeting, closing, name or the template's own lines.
+  const LETTERS = [
+    ["Dear …, a closing line and a first name", "Dear Mr. Wang,\n\nPlease upload your business licence.\n\nWe look forward to hearing from you.\n\nBest regards,\nYoussef", "en", ["Please upload your business licence."]],
+    ["Hello … Thanks, a name, in one paragraph", "Hello,\nCould you send the certificate?\nThanks,\nJohn", "en", ["Could you send the certificate?"]],
+    ["Sincerely, a full name and a team", "Please add your address.\n\nSincerely,\nJohn Smith\nTSC Operations", "en", ["Please add your address."]],
+    ["the request template with its dashes removed", "Hi X team,\n\nWe're excited to share that The Sourcing Club is ready to launch! We apologize for the delay in reviewing your profile and thank you for your patience.\n\nTo help us complete your review, please make these updates in your profile:\n\nPlease upload your licence.\n\nOnce you've saved the required updates, we'll continue reviewing your profile. We look forward to welcoming you to The Sourcing Club!\n\nBest regards,\nThe Sourcing Club Admin Team", "en", ["Please upload your licence."]],
+    ["a Chinese letter: 您好, 谢谢, 此致 敬礼", "王总您好，\n\n请上传营业执照。\n\n谢谢！\n此致\n敬礼", "zh", ["请上传营业执照。"]],
+    ["the same Chinese letter, for an English draft", "王总您好，\n\n请上传营业执照。\n\n谢谢！\n此致\n敬礼", "en", ["请上传营业执照。"]],
+    ["a list with a letter around it", "Dear Mr. Wang,\n\n- Upload your business licence\n- Add photos\n\nWe look forward to hearing from you.\nKind regards,\nAnna Chen", "en", ["Upload your business licence", "Add photos"]],
+    ["a greeting and nothing else", "Hi Harbour Line Apparel team,", "en", []],
+    ["a lead-in with nothing after it", "Thank you for submitting your profile. Before we can verify Harbour Line Apparel we need a few more things from you:", "en", []],
+  ];
+  for (const [why, note, language, expected] of LETTERS) {
+    const got = suggest.earlierItems(note, language, deps);
+    check(`a letter is reduced to its asks: ${why}`, JSON.stringify(got) === JSON.stringify(expected), got);
+  }
+  const nothingListed = followUpDraft("Acme", "December 14, 2026", []);
+  check("a request with nothing to list still gets its reminder", nothingListed.includes("We're following up on our request of December 14, 2026.") && nothingListed.includes("Please complete the updates we asked for in your profile.") && !/\n- /.test(nothingListed), nothingListed);
+  check("and in Chinese", followUpDraft("Acme", "2026年12月14日", [], "zh").includes("请在你的资料中完成我们之前要求的更新。"));
+  // The reader's day, not UTC's: 23:30Z on Nov 30 is Dec 1 in China; 02:00Z on Dec 1 is still Nov 30 in Los Angeles.
+  check("a China company reads the date on its own day", suggest.askedOnWords("2026-11-30T23:30:00Z", "en", suggest.readerTimeZone("CN", "America/Los_Angeles")) === "December 1, 2026");
+  check("a company in a country of several zones reads it on the reviewer's day", suggest.askedOnWords("2026-12-01T02:00:00Z", "en", suggest.readerTimeZone("US", "America/Los_Angeles")) === "November 30, 2026");
+  check("the Chinese date too", suggest.askedOnWords("2026-11-30T23:30:00Z", "zh", suggest.readerTimeZone("CN")) === "2026年12月1日");
+  check("an unknown zone falls back to UTC, never throws", suggest.readerTimeZone("US", "Not/AZone") === "UTC" && suggest.askedOnWords("2026-11-30T23:30:00Z", "en", "Not/AZone") === "November 30, 2026");
   check("the date is in words", suggest.askedOnWords("2026-12-14T10:00:00Z") === "December 14, 2026" && suggest.askedOnWords("2026-12-14T10:00:00Z", "zh") === "2026年12月14日");
   const reminder = followUpDraft("Acme", "December 14, 2026", [ASKED]);
   check("the reminder says when it was asked, lists it, and keeps the template's close", reminder.startsWith("Hi Acme team,\n\nWe're following up on our request of December 14, 2026.")

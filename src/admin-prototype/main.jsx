@@ -1152,12 +1152,18 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
         companyName: profile.name,
         entityType: profile.entityType,
         gaps: requestGaps,
-        reader: { countryCode: submission?.profile?.country_code, locales: (submission?.members ?? []).map((member) => member.locale) },
+        reader: {
+          countryCode: submission?.profile?.country_code,
+          locales: (submission?.members ?? []).map((member) => member.locale),
+          // The day a follow-up names: the reviewer's zone when the country has several.
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        },
       });
       if (result?.message) {
         setRequestNote(result.message);
         setRequestSuggestionNotice(result.notice || "");
-      } else setRequestSuggestionError(result?.error || "The suggestion could not be generated. You can still write the message manually.");
+      } else if (!result?.error && result?.notice) setRequestSuggestionNotice(result.notice);
+      else setRequestSuggestionError(result?.error || "The suggestion could not be generated. You can still write the message manually.");
     } catch (error) {
       setRequestSuggestionError(error.message || "The suggestion could not be generated. You can still write the message manually.");
     } finally {
