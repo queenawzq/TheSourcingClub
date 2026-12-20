@@ -602,7 +602,8 @@ links point.
   funds"), copied verbatim from the designed cards. Since payments moved to
   Stripe that is what happens, so the terms stay at v1.
 - **The privacy policy names every processor** (Supabase, Vercel, Resend,
-  OpenRouter, Google Sheets, Netlify Forms, from v2 Stripe, from v3 Zoom, from v5 Payoneer),
+  OpenRouter, Google Sheets, Netlify Forms, from v2 Stripe, from v3 Zoom, from v5 Payoneer,
+  and Cloudflare from `20261220300000`),
   and from v4 what OpenRouter does: translation, drafting, message
   screening and help with profile reviews. Adding a service that touches
   personal data means publishing a new version of it.
@@ -963,6 +964,8 @@ and the backend answers to it rather than the other way round.
   opens Google and returns an error is worse than one that is not there. To
   turn it on: set the two secrets in `supabase/.env`, flip `enabled` in
   `[auth.external.google]`, set the env var.
+
+- **Creating an account runs Cloudflare Turnstile, and it fails open** (`20261220310000`, `src/lib/turnstile.mjs`). Sign-up only: logging in, resetting a password, emailed codes and the demo buttons send nothing. The check starts when the sign-up form opens, so its token is usually ready before Create account is pressed (invisible unless Cloudflare wants a tick, then its box sits above Create account, and a press waits for the tick with the button unchanged); the token goes in the sign-up's metadata and is used once; Auth's "before user created" hook (`hook_before_user_created`, a Postgres function calling Cloudflare through the `http` extension, 1.5 s) refuses a bad or reused token ("The security check didn't finish. Try again."), and a sign-up that sends neither a token nor a reason. When the check cannot run (Cloudflare's script blocked or slow, Cloudflare not answering us, an error in the hook) the sign-up goes through and `signup_security_checks` records `not_run`; staff see "Security check didn't run" on the company's review page (`admin_signup_check_flags()`). Auth's own `[auth.captcha]` is not used on purpose: it would lock out every sign-in from a network that cannot reach Cloudflare, mainland China included. `admin.createUser` never reaches the hook; `admin.generateLink` for a new address does and is refused. **Turning it on** needs three things: the site key as `VITE_TURNSTILE_SITE_KEY` in Vercel (and a rebuild), the secret in the project's Vault (`select vault.create_secret('<secret>', 'turnstile_secret_key');`), and the hook in the dashboard (Authentication > Auth Hooks > Before User Created > Postgres > `public.hook_before_user_created`). Deleting the Vault secret turns the check off at once. Without a key in the build the form sends nothing, so the secret must go in only after the build with the key is live, or every sign-up is refused. Locally see the commented block in `supabase/config.toml`. `npm run check:turnstile` (in the build) runs the browser side against a fake Cloudflare.
 
 Local emails land in Mailpit at http://127.0.0.1:54324, from
 `supabase/templates/magic_link.html`.

@@ -1174,6 +1174,7 @@ export function VerificationDetail({ profile, submission, documents, onDocumentU
         <button className="admin-back-link" type="button" onClick={onBack}>‹ Back to verification queue</button>
         <header className="admin-review-header">
           <div className="admin-entity-identity large"><span>{profile.initials}</span><div><small>{profile.entityType} profile</small><h1>{companyValues.companyName}</h1><p>{profile.location === "Location not given" && savedAddress ? savedAddress : profile.location} · {profile.signupFinished === false ? "Updated" : "Submitted"} {profile.submitted}</p></div></div>
+          {submission?.signupCheckNotRun && <span className="project-status shared-card-status warning admin-signup-check-pill" title="Cloudflare's check could not run when this account signed up.">Security check didn’t run</span>}
           <StatusPill tone={profile.tone}>{profile.status}</StatusPill>
         </header>
 

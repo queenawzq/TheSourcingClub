@@ -18,6 +18,7 @@
  * It is not a way to sign in without a password.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { takeSignUpCheck } from "./turnstile.mjs";
 import { supabase, isConfigured, sentTwice, setKeepSignedIn, keepNewAccount, isThisTabsSession, leaveSharedSignIn, landedFromSignInLink, linkRefusedInAddress, linkCannotFinish, dropSignInHere } from "./supabase.js";
 import { createOrg, listMyInvitations, listMyOrgs } from "./domain/org.js";
 import { closeCallWindowsForSignOut } from "../app/message/call-window.js";
@@ -107,6 +108,10 @@ function readable(authError) {
   }
   if (code === "email_not_confirmed") {
     return authFailure("email_not_confirmed");
+  }
+  // Cloudflare's check refused the sign-up (hook_before_user_created).
+  if (/security_check_failed/.test(message)) {
+    return authFailure("security_check");
   }
   if (code === "over_email_send_rate_limit" || /rate limit/i.test(message)) {
     return authFailure("rate_limited");
@@ -481,7 +486,7 @@ export function AuthProvider({ children }) {
        * failing the whole signup would leave an account they cannot sign into
        * twice, because the address is already taken.
        */
-      async signUpWithPassword({ email, password, fullName, companyName, accountType }) {
+      async signUpWithPassword({ email, password, fullName, companyName, accountType, securityCheck: givenCheck }) {
         setLostAccess(null);
         setError(null);
 
@@ -494,6 +499,10 @@ export function AuthProvider({ children }) {
         // signed in, in this browser, unless another tab keeps its own there.
         keepNewAccount();
         const address = email.trim().toLowerCase();
+        // Cloudflare's check (src/lib/turnstile.mjs): the form's answer, or
+        // taken here for a form that did not. It never stops the sign-up
+        // here: the database decides.
+        const securityCheck = givenCheck ?? await takeSignUpCheck();
         const answered = await answerInTime(supabase.auth.signUp({
           email: address,
           password,
@@ -502,6 +511,7 @@ export function AuthProvider({ children }) {
               full_name: fullName?.trim() || null,
               company_name: companyName?.trim() || null,
               account_type: accountType === "factory" ? "factory" : "brand",
+              ...securityCheck,
             },
             emailRedirectTo: window.location.origin + window.location.pathname,
           },

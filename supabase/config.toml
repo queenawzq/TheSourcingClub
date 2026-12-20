@@ -253,10 +253,26 @@ token_verifications = 30
 web3 = 30
 
 # Configure one of the supported captcha providers: `hcaptcha`, `turnstile`.
+# Deliberately not used: Auth's own captcha would refuse every sign-up, sign-in
+# and password reset from a browser that cannot reach Cloudflare. Sign-up is
+# checked by the hook below instead, which lets such a sign-up through.
 # [auth.captcha]
 # enabled = true
 # provider = "hcaptcha"
 # secret = ""
+
+# The sign-up security check (Cloudflare Turnstile, 20261220310000). Off here.
+# To try it locally: uncomment, `supabase stop && supabase start`, then
+#   select vault.create_secret('1x0000000000000000000000000000000AA', 'turnstile_secret_key');
+# (Cloudflare's test secret, always passes) and in .env.local
+#   VITE_TURNSTILE_SITE_KEY=1x00000000000000000000BB
+# (invisible, always passes; 3x00000000000000000000FF always shows the box).
+# With the hook on and no secret in Vault, every sign-up goes through as before.
+# While it is on, a sign-up sent with no check (`npm run smoke`'s own sign-ups)
+# is refused.
+# [auth.hook.before_user_created]
+# enabled = true
+# uri = "pg-functions://postgres/public/hook_before_user_created"
 
 [auth.email]
 # Allow/disallow new user signups via email to your project.

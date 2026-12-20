@@ -11,6 +11,8 @@
  * Built from the app's own gate card and its fields; no design draws it.
  */
 import React, { useEffect, useRef, useState } from "react";
+import { TurnstileSlot } from "../../shared/TurnstileSlot.jsx";
+import { takeSignUpCheck } from "../../lib/turnstile.mjs";
 import { useAuth } from "../../lib/auth.jsx";
 import { acceptAdminInvitation, adminInvitationPreview } from "../../lib/domain/admin-team.js";
 import { ADMIN_PERMISSION_COLUMNS } from "./AdminTeamSettings.jsx";
@@ -76,13 +78,18 @@ export default function AdminInviteLanding({ token }) {
     }
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const checking = useRef(false);
   const signUp = async (event) => {
     event.preventDefault();
-    if (busy || password.length < minPasswordLength) return;
+    if (busy || checking.current || password.length < minPasswordLength) return;
     clearError?.();
+    // Cloudflare's check runs while the form is open; if its box waits for a
+    // tick, nothing is sent until it is ticked.
+    checking.current = true;
+    const securityCheck = await takeSignUpCheck().finally(() => { checking.current = false; });
     setBusy(true);
     cameThroughForm.current = true;
-    const created = await signUpWithPassword({ email, password, fullName: name, companyName: "", accountType: "brand" });
+    const created = await signUpWithPassword({ email, password, fullName: name, companyName: "", accountType: "brand", securityCheck });
     if (!created) cameThroughForm.current = false;
     setBusy(false);
   };
@@ -155,6 +162,7 @@ export default function AdminInviteLanding({ token }) {
           <input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
         </label>
         <p className="gate-note">At least {minPasswordLength} characters.</p>
+        <TurnstileSlot className="auth-turnstile" />
         <button type="submit" className="primary-btn" disabled={busy || password.length < minPasswordLength}>
           {busy ? "Creating…" : "Create account and join"}
         </button>

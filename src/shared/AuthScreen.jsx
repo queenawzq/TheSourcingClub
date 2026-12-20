@@ -1,6 +1,8 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import "./auth-screen.css";
 import { authErrorLines, authLanguages } from "./auth-messages.mjs";
+import { TurnstileSlot, useSignUpCheckStatus } from "./TurnstileSlot.jsx";
+import { takeSignUpCheck, turnstileSiteKey } from "../lib/turnstile.mjs";
 
 function GoogleMark() {
   return (
@@ -124,12 +126,33 @@ export function AuthScreen({
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const submit = (event) => {
+  // Live sign-up only: Cloudflare's check (src/lib/turnstile.mjs) runs while
+  // the form is open; a press waits for its answer before anything is sent.
+  const checksSignUp = isSignup && Boolean(onAuthenticate) && Boolean(turnstileSiteKey);
+  const checkStatus = useSignUpCheckStatus();
+  const [awaitingCheck, setAwaitingCheck] = useState(false);
+  const pressed = useRef(false);
+  // While Cloudflare's box waits for a tick the button keeps its own words:
+  // the person has to tick the box, and nothing is being created yet.
+  const working = busy || (awaitingCheck && checkStatus !== "interactive");
+
+  const submit = async (event) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || pressed.current) return;
     // Read the values off the form itself. The prototype ignores them, which
     // is why they were never collected before.
     const form = new FormData(event.currentTarget);
+    let securityCheck;
+    if (checksSignUp) {
+      pressed.current = true;
+      setAwaitingCheck(true);
+      try {
+        securityCheck = await takeSignUpCheck();
+      } finally {
+        pressed.current = false;
+        setAwaitingCheck(false);
+      }
+    }
     onAuthenticate?.({
       mode,
       accountType,
@@ -138,6 +161,7 @@ export function AuthScreen({
       fullName: String(form.get("fullName") ?? ""),
       companyName: String(form.get("companyName") ?? ""),
       keepSignedIn: form.get("keepSignedIn") === "on",
+      ...(securityCheck ? { securityCheck } : {}),
     });
   };
 
@@ -223,8 +247,10 @@ export function AuthScreen({
             {notice && <p className="auth-notice" role="status">{notice}</p>}
             {error && <p className="auth-error" role="alert">{(authErrorLines(error, authLanguages({ factory: isFactory && !staff, zhPage: isZh, browserLanguages: navigator.languages ?? [] })) ?? [error.message ?? String(error)]).map((line) => <span key={line} className="auth-error-line">{line}</span>)}</p>}
 
-            <button className="auth-submit" type="submit" disabled={busy}>
-              {busy ? (isSignup ? (copy?.creating ?? "Creating your account…") : (copy?.loggingIn ?? "Logging in…")) : isSignup ? (copy?.createAccount ?? "Create account") : (copy?.login ?? "Log in")}
+            {checksSignUp && <TurnstileSlot />}
+
+            <button className="auth-submit" type="submit" disabled={working}>
+              {working ? (isSignup ? (copy?.creating ?? "Creating your account…") : (copy?.loggingIn ?? "Logging in…")) : isSignup ? (copy?.createAccount ?? "Create account") : (copy?.login ?? "Log in")}
             </button>
 
             {!isSignup && onEmailCode && (

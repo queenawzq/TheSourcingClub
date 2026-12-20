@@ -202,6 +202,7 @@ function SignIn({ invitation = null }) {
         fullName: submitted.fullName,
         companyName: submitted.companyName,
         accountType: submitted.accountType,
+        securityCheck: submitted.securityCheck,
       });
     } else {
       await signInWithPassword({

@@ -68,6 +68,10 @@ export const AUTH_MESSAGES = {
     en: () => "Check your email to confirm your address, then log in.",
     zh: () => "请查收邮件确认邮箱地址，然后登录。",
   },
+  security_check: {
+    en: () => "The security check didn't finish. Try again.",
+    zh: () => "安全验证未完成，请重试。",
+  },
   rate_limited: {
     en: () => "Too many attempts just now. Wait a minute and try again.",
     zh: () => "尝试次数过多，请稍等一分钟后重试。",

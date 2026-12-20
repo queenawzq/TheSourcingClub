@@ -178,3 +178,11 @@
 /* Email switches: even spacing between rows, the switch beside its text. */
 .admin-email-switches .settings-inline-row { padding: 14px 0; }
 .admin-email-switches .settings-inline-row:last-child { padding-bottom: 0; }
+
+/* "Security check didn't run" (20261220310000): beside the review's status
+   pill, both at the right of the header. */
+.admin-review-header > .admin-signup-check-pill {
+  margin-left: auto;
+  margin-right: -10px;
+  font-weight: 600;
+}

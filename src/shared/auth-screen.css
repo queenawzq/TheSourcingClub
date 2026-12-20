@@ -515,3 +515,12 @@
   color: #9aa8bf;
   cursor: default;
 }
+
+/* ---------------------------------------------------------------------------
+   Cloudflare's check on sign-up (src/lib/turnstile.mjs). The slot takes no
+   room; Cloudflare's box is shown in it only when it asks the person to tick
+   it, just above the submit button, as wide as the fields.
+   --------------------------------------------------------------------------- */
+.auth-turnstile {
+  display: contents;
+}

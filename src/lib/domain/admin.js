@@ -200,12 +200,15 @@ export async function verificationQueue() {
  * dash. A field added to onboarding tomorrow arrives here on its own.
  */
 export async function orgSubmission(orgId) {
-  const [submissionResult, tierResult, teamResult] = await Promise.all([
+  const [submissionResult, tierResult, teamResult, signupCheckResult] = await Promise.all([
     supabase.rpc("admin_verification_detail", { target_org: orgId }),
     supabase.rpc("admin_factory_tier_eligibility", { target_org: orgId }),
     // Read-only for staff: what each person may do (org_members_read lets
     // staff read memberships; nothing lets them change one).
     supabase.from("org_members").select("role, permissions, title, user_profiles (email), orgs (type)").eq("org_id", orgId),
+    // A member signed up while Cloudflare's check could not run
+    // (20261220310000). Unreadable is "no flag": the review goes on.
+    supabase.rpc("admin_signup_check_flags", { target_org: orgId }),
   ]);
   const submission = unwrap(submissionResult, "load the submitted profile");
   const team = new Map((teamResult.data ?? []).map((row) => [row.user_profiles?.email, row]));
@@ -216,7 +219,12 @@ export async function orgSubmission(orgId) {
     const held = row.role === "owner" ? ["Everything (owner)"] : (row.permissions ?? []).map((key) => permissionLabel(key, kind));
     return { ...member, title: row.title, permissionsText: held.length ? held.join(", ") : "No permissions" };
   });
-  return { ...submission, members, trustEligibility: tierResult.error ? null : tierResult.data };
+  return {
+    ...submission,
+    members,
+    trustEligibility: tierResult.error ? null : tierResult.data,
+    signupCheckNotRun: !signupCheckResult.error && (signupCheckResult.data ?? []).length > 0,
+  };
 }
 
 /**
