@@ -150,9 +150,10 @@
   display: grid;
   /* Fixed pill and button columns, so every row's columns line up. Five
      tracks for the five cells every row draws (identity, score or assigned,
-     evidence, pill, button), with or without a score. 168px holds the
-     widest pill, "No reply since Dec 12, 2025". */
-  grid-template-columns: minmax(220px, 1.5fr) minmax(90px, 0.35fr) minmax(120px, 0.5fr) 168px 76px;
+     evidence, pill, button), with or without a score. 172px holds the
+     widest pill, "No reply since <date>, <year>" (up to ~167.5px for any
+     date of 2025), with room to spare. */
+  grid-template-columns: minmax(220px, 1.5fr) minmax(90px, 0.35fr) minmax(120px, 0.5fr) 172px 76px;
   gap: 16px;
   align-items: center;
   min-height: 82px;
@@ -163,7 +164,7 @@
 }
 
 .admin-verification-row.has-confidence {
-  grid-template-columns: minmax(220px, 1.5fr) minmax(90px, 0.35fr) minmax(120px, 0.5fr) 168px 76px;
+  grid-template-columns: minmax(220px, 1.5fr) minmax(90px, 0.35fr) minmax(120px, 0.5fr) 172px 76px;
 }
 
 .admin-verification-row > .shared-card-status {
@@ -1653,7 +1654,7 @@
   .admin-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-overview-grid { grid-template-columns: 1fr; }
   .admin-verification-row,
-  .admin-verification-row.has-confidence { grid-template-columns: minmax(220px, 1fr) 90px 168px 76px; }
+  .admin-verification-row.has-confidence { grid-template-columns: minmax(220px, 1fr) 90px 172px 76px; }
   .admin-verification-row .admin-row-stat:nth-of-type(3) { display: none; }
   .admin-review-layout { grid-template-columns: 1fr; }
   .admin-review-side { grid-template-columns: repeat(3, minmax(0, 1fr)); }
