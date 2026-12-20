@@ -52,7 +52,9 @@ let hashwxSetUp = null;
 export function setUpHashwx() {
   hashwxSetUp ??= (async () => {
     try {
-      const path = createRequire(import.meta.url).resolve("capjs-core/hashwx.wasm");
+      // Resolved from the working directory: Vercel compiles api/ to CommonJS,
+      // where import.meta is a syntax error that stops the whole route.
+      const path = createRequire(`${process.cwd()}/`).resolve("capjs-core/hashwx.wasm");
       setHashwxModule(await WebAssembly.compile(await readFile(path)));
       return "file";
     } catch {

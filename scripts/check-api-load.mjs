@@ -43,6 +43,13 @@ for (const file of routes) {
     failures.push(`${path.basename(file)}: ${error.code ?? error.name} ${error.message.split("\n")[0]}`);
   }
 }
+// Vercel's compiler leaves import.meta as written, a syntax error in CommonJS
+// that stops the route at load (_cap.js on the Cap PR's first preview).
+// esbuild above quietly turns it into an empty object, so look at the source.
+for (const name of readdirSync(api).filter((file) => file.endsWith(".js"))) {
+  const code = readFileSync(path.join(api, name), "utf8").replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  if (/\bimport\.meta\b/.test(code)) failures.push(`${name}: uses import.meta, a syntax error once Vercel compiles it to CommonJS`);
+}
 if (failures.length) {
   console.error(`api functions that would not start on Vercel:\n  ${failures.join("\n  ")}`);
   process.exit(1);
