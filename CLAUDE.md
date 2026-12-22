@@ -923,8 +923,11 @@ and the backend answers to it rather than the other way round.
   project is switched by hand** (dashboard → Authentication: paste
   `supabase/templates/confirmation.html` into "Confirm signup" first, with
   custom SMTP on). Things that bite: Supabase keeps the FIRST password typed for
-  an unconfirmed address, so `confirmSignUp` saves this person's over it, and
-  signs them out if it can't; a taken address comes back as a user with no
+  an unconfirmed address, and a stranger may have typed it, so every way of
+  first proving an address removes it: `confirmSignUp` saves this person's over
+  it, and a sign-in code or a reset link drops it (`dropUnprovenSignUp`) and asks
+  for a new one (`npm run check:unproven-signup` drives all three in a browser);
+  a taken address comes back as a user with no
   `identities`, not an error; a page closed before the code finishes by logging
   in, which sends a new one. Scripts make accounts with `email_confirm: true`,
   or read the code from Mailpit.
@@ -970,8 +973,8 @@ and the backend answers to it rather than the other way round.
   `service_role` alone. If the lookup is unconfigured, limited or down, the
   screen falls back to the old hedged wording and the reset still sends —
   the lookup decides what we *say*, never what we *do*.
-- **A one-time code is emailed at sign-up and when joining a team, never for a
-  daily log-in.** The reset link lands on `app.html?reset=1`, which is
+- **A one-time code is emailed at sign-up, when joining a team, and by "Email me
+  a sign-in code" on the log-in screens.** The reset link lands on `app.html?reset=1`, which is
   allow-listed in `config.toml` as an exact URL. The link carries `#token_hash=…&type=recovery`, read and removed
   from the address by `takeRecoveryToken` before the session restores.
 - **Google is coded and hidden.** The design shows the button unconditionally;

@@ -14,6 +14,7 @@ const APP = process.env.E2E_URL ?? "http://127.0.0.1:5173/app.html";
 const stack = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
 const MAIL = stack.MAILPIT_URL ?? "http://127.0.0.1:54324";
 const visitor = () => createClient(stack.API_URL, stack.PUBLISHABLE_KEY ?? stack.ANON_KEY, { auth: { persistSession: false } });
+const admin = createClient(stack.API_URL, stack.SECRET_KEY ?? stack.SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const STRANGER = "stranger pass 1";
 const OWNER = "owner's own pass 2";
 const stamp = Date.now();
@@ -46,7 +47,7 @@ const fresh = async (address) => {
 };
 
 try {
-  const addresses = Object.fromEntries(["form", "code", "reset"].map((way) => [way, `unproven-${way}-${stamp}@example.com`]));
+  const addresses = Object.fromEntries(["form", "code", "reset", "team"].map((way) => [way, `unproven-${way}-${stamp}@example.com`]));
   for (const email of Object.values(addresses)) {
     const { data } = await visitor().auth.signUp({ email, password: STRANGER, options: { data: { full_name: "A Stranger", company_name: `Stranger Co ${stamp}`, account_type: "brand" } } });
     if (data?.session) throw new Error('"Confirm email" is off on this stack');
@@ -91,8 +92,33 @@ try {
   await until("Choose a new password", () => /choose a new password/i.test(document.body.innerText));
   check(!(await logsIn(addresses.reset, STRANGER)), "the stranger's password no longer works, before a new one is even chosen");
 
+  console.log("the owner opens a team invitation");
+  const boss = `unproven-boss-${stamp}@example.com`;
+  await admin.auth.admin.createUser({ email: boss, password: OWNER, email_confirm: true });
+  const inviter = visitor();
+  await inviter.auth.signInWithPassword({ email: boss, password: OWNER });
+  const { data: org, error: orgError } = await inviter.rpc("create_org", { org_name: `Inviting Co ${stamp}`, org_kind: "brand" });
+  if (orgError) throw orgError;
+  const { data: invite, error: inviteError } = await inviter.from("org_invitations")
+    .insert({ org_id: org?.id ?? org, email: addresses.team, title: "Buyer", invited_name: "The Owner" }).select("id").single();
+  if (inviteError) throw inviteError;
+  await fresh(`${APP}?invite=${invite.id}`);
+  await until("the log-in form", () => Boolean(document.querySelector('[name="password"]')));
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /code/i.test(b.innerText))?.click());
+  await until("the code screen", () => Boolean(document.querySelector('[name="code"]')));
+  await page.locator('[name="code"]').fill((await newestMail(addresses.team, 2)).Text.match(/\b\d{6}\b/)[0]);
+  await press("log in");
+  await until("Choose a new password", () => /choose a new password/i.test(document.body.innerText));
+  check(!(await logsIn(addresses.team, STRANGER)), "the stranger's password no longer works");
+  await page.locator('input[type="password"]').fill(OWNER);
+  await press("save password");
+  await until("Join", () => [...document.querySelectorAll("button")].some((b) => /^join/i.test(b.innerText.trim())));
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /^join/i.test(b.innerText.trim())).click());
+  await until("the team's onboarding", () => Boolean(document.querySelector(".brand-onboarding-card")));
+  const { data: members } = await inviter.from("org_members").select("user_id").eq("org_id", org?.id ?? org);
+  check(members?.length === 2, "they join the team, with one code and their own password");
+
   console.log("someone confirmed long ago is left alone");
-  const admin = createClient(stack.API_URL, stack.SECRET_KEY ?? stack.SERVICE_ROLE_KEY, { auth: { persistSession: false } });
   const known = `unproven-known-${stamp}@example.com`;
   await admin.auth.admin.createUser({ email: known, password: OWNER, email_confirm: true });
   await sleep(11000); // confirmed at another moment than this sign-in

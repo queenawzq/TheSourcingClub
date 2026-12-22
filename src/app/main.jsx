@@ -1946,7 +1946,8 @@ function App() {
   // succeeds and the provider becomes ready, the normal workspace still wins.
   if (status === "loading" && isPublicAuthEntry) return <SignIn />;
   if (status === "loading") return <Loading label="Checking your session…" />;
-  if (inviteScreen) return inviteScreen;
+  // A new password comes before joining: the old one may be gone already.
+  if (inviteScreen && !(resetting && user)) return inviteScreen;
   if (status === "signed-out") return <SignIn />;
   if (resetting) {
     return (

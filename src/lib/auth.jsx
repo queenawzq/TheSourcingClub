@@ -16,7 +16,7 @@
  * The address is proved with a six-digit code emailed at sign-up, while
  * Supabase's "Confirm email" is on; the company is created once it is entered.
  * With the setting off, sign-up signs in at once and no code is asked for.
- * Codes are otherwise for recovery and joining a team, never a daily sign-in.
+ * Codes also join a team, and sign in from "Email me a sign-in code".
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { supabase, isConfigured, sentTwice, setKeepSignedIn, keepNewAccount, isThisTabsSession, leaveSharedSignIn, landedFromSignInLink, linkRefusedInAddress, linkCannotFinish, dropSignInHere } from "./supabase.js";
@@ -853,7 +853,7 @@ export function AuthProvider({ children }) {
           token: token.trim(),
           type: "email",
         });
-        if (!verifyError && justConfirmed(data?.user)) {
+        if (!session && !verifyError && justConfirmed(data?.user)) {
           forgetReturn(window);
           if (!(await dropUnprovenSignUp())) {
             setCreatingOrg(false);
