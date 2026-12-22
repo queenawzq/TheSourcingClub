@@ -38,6 +38,7 @@
     "check:dispute-files": "node scripts/check-dispute-files.mjs",
     "check:wording": "node scripts/check-wording.mjs",
     "check:unproven-signup": "node scripts/check-unproven-signup.mjs",
+    "check:sign-up-link": "node scripts/check-sign-up-link.mjs",
     "check:auth": "node scripts/check-auth-storage.mjs",
     "check:auth-messages": "node scripts/check-auth-messages.mjs",
     "check:calls": "node scripts/check-calls.mjs",

@@ -75,3 +75,54 @@ export default function SignUpCodeForm({ zh = false }) {
     </div>
   );
 }
+
+const LINK_WORDS = {
+  en: {
+    title: "Confirm your email",
+    here: "One last step to finish signing up.",
+    elsewhere: "If you signed up in another browser or on another device, enter the code from the email there. To continue here instead, you'll choose a new password.",
+    confirm: "Confirm my email",
+    goOn: "Continue here",
+    checking: "Checking…",
+  },
+  zh: {
+    title: "确认你的邮箱",
+    here: "只差最后一步即可完成注册。",
+    elsewhere: "如果你是在其他浏览器或设备上注册的，请在那里输入邮件中的验证码。如需在此继续，你需要设置新密码。",
+    confirm: "确认我的邮箱",
+    goOn: "在此继续",
+    checking: "正在验证…",
+  },
+};
+
+/**
+ * What the sign-up email's button opens. It asks for a press because mail
+ * scanners open links by themselves, and the link and the code are one token.
+ */
+export function ConfirmEmailLink() {
+  const { signUpLink, confirmSignUpLink, error } = useAuth();
+  const { zh, startedHere } = signUpLink;
+  const words = zh ? LINK_WORDS.zh : LINK_WORDS.en;
+  const [busy, setBusy] = useState(false);
+
+  async function confirm() {
+    if (busy) return;
+    setBusy(true);
+    await confirmSignUpLink();
+    setBusy(false);
+  }
+
+  return (
+    <div className="gate" lang={zh ? "zh" : undefined}>
+      <div className="gate-card" data-testid="confirm-email-link">
+        <p className="gate-eyebrow">The Sourcing Club</p>
+        <h1>{words.title}</h1>
+        <p className="gate-note">{startedHere ? words.here : words.elsewhere}</p>
+        <button type="button" className="primary-btn" disabled={busy} onClick={confirm}>
+          {busy ? words.checking : startedHere ? words.confirm : words.goOn}
+        </button>
+        {error ? <p className="gate-error" role="alert">{authErrorLines(error, [zh ? "zh" : "en"])?.[0] ?? error.message}</p> : null}
+      </div>
+    </div>
+  );
+}

@@ -25,12 +25,18 @@ import { closeCallWindowsForSignOut } from "../app/message/call-window.js";
 import { logoutStripeConnect } from "./stripe-connect-embed.js";
 import { EMAIL_CODE_RESEND_SECONDS, emailCodeRetryAfter } from "../shared/email-code.mjs";
 import { authFailure, isNoAnswer } from "../shared/auth-messages.mjs";
-import { takeRecoveryToken } from "./recovery-link.mjs";
+import { forgetSignUp, rememberSignUp, signUpStartedHere, takeRecoveryToken, takeSignUpLink } from "./recovery-link.mjs";
 import { createActiveOrgStorage, pickActiveOrg } from "./active-org-storage.mjs";
 import { forgetReturn, rememberReturn } from "./return-after-link.mjs";
 
 // The company each tab works in belongs to that tab. See active-org-storage.mjs.
 const activeOrgStore = createActiveOrgStorage(window);
+
+/** This page load is the sign-up email's button. Nothing is used up until it is pressed. */
+const openedSignUpLink = takeSignUpLink(window);
+
+/** Where the sign-up email's button lands: exact, because the redirect list is. */
+const signUpLinkPage = () => `${window.location.origin}/app.html`;
 
 /** Mirrors `minimum_password_length` in supabase/config.toml and the design's copy. */
 export const MIN_PASSWORD_LENGTH = 8;
@@ -202,8 +208,9 @@ export function AuthProvider({ children }) {
   // A sign-up waiting for its emailed code, or null. What was typed stays in
   // memory only: a page closed here finishes by logging in (signInWithPassword).
   const [signUpCode, setSignUpCode] = useState(null);
-  // The address whose code was sent in and got no reply: it may have counted.
-  const unansweredCode = useRef(null);
+  // The last sign-up sent, so pressing Back and submitting the same answers keeps its key.
+  const lastSignUp = useRef(null);
+  const [signUpLink, setSignUpLink] = useState(openedSignUpLink);
 
   // Restore an existing session, then follow every change.
   useEffect(() => {
@@ -496,6 +503,11 @@ export function AuthProvider({ children }) {
     }
   }, [reloadOrgs]);
 
+  // Finished in another tab, with the email's button: this one follows.
+  useEffect(() => {
+    if (session && signUpCode && !creatingOrg) setSignUpCode(null);
+  }, [session, signUpCode, creatingOrg]);
+
   const value = useMemo(() => {
     const activeOrg = pickActiveOrg(orgs, activeOrgId);
 
@@ -563,13 +575,16 @@ export function AuthProvider({ children }) {
           company_name: companyName?.trim() || null,
           account_type: accountType === "factory" ? "factory" : "brand",
         };
+        const sent = JSON.stringify([address, password, answers]);
+        if (lastSignUp.current?.sent !== sent) lastSignUp.current = { sent, key: crypto.randomUUID() };
+        const signUpKey = lastSignUp.current.key;
         const answered = await answerInTime(supabase.auth.signUp({
           email: address,
           password,
           options: {
             // `email_zh`: the code's email is in Chinese (supabase/templates/confirmation.html).
-            data: zh ? { ...answers, email_zh: true } : answers,
-            emailRedirectTo: window.location.origin + window.location.pathname,
+            data: { ...answers, signup_key: signUpKey, ...(zh ? { email_zh: true } : {}) },
+            emailRedirectTo: signUpLinkPage(),
           },
         }));
         let data = answered.data;
@@ -581,6 +596,7 @@ export function AuthProvider({ children }) {
         const waiting = signUpError ? emailCodeRetryAfter(signUpError) : 0;
         if (waiting || (!signUpError && !data?.session)) {
           unansweredSignUp.current = null;
+          rememberSignUp(window, signUpKey);
           setSignUpCode({ email: address, password, answers, retryAfter: waiting || EMAIL_CODE_RESEND_SECONDS });
           return false;
         }
@@ -635,13 +651,17 @@ export function AuthProvider({ children }) {
         // The session arrives before the company does: no "which side" card.
         setCreatingOrg(true);
         let { data, error: verifyError } = await answerInTime(supabase.auth.verifyOtp({ email, token: token.trim(), type: "email" }));
-        // The last try got no reply. If it did count, the code is spent and no
-        // new one is sent (the address is confirmed), so the password logs in.
-        if (verifyError && !isNoAnswer(verifyError) && password && unansweredCode.current === email) {
+        // The code may be spent already: the last try got no reply, or the
+        // email's button was pressed. The address is then confirmed and no new
+        // code is sent, so the password logs in.
+        let cameBack = false;
+        if (verifyError && !isNoAnswer(verifyError) && password) {
           const loggedIn = await answerInTime(supabase.auth.signInWithPassword({ email, password }));
-          if (loggedIn.data?.session) ({ data, error: verifyError } = loggedIn);
+          if (loggedIn.data?.session) {
+            ({ data, error: verifyError } = loggedIn);
+            cameBack = true;
+          }
         }
-        unansweredCode.current = isNoAnswer(verifyError) || verifyError?.message === TIMED_OUT ? email : null;
         if (verifyError || !data?.session) {
           setCreatingOrg(false);
           reportNoAnswer("code", verifyError);
@@ -677,19 +697,62 @@ export function AuthProvider({ children }) {
         }
 
         setSignUpCode(null);
+        forgetSignUp(window);
         try {
-          await createSignUpCompany({ userId: data.session.user.id, companyName: answers.company_name, accountType: answers.account_type });
+          await createSignUpCompany({ userId: data.session.user.id, companyName: answers.company_name, accountType: answers.account_type, cameBack });
         } finally {
           setCreatingOrg(false);
         }
         return true;
       },
 
+      /** The sign-up email's button was opened: `{ zh, startedHere }`, or null. */
+      signUpLink: signUpLink && { zh: signUpLink.zh, startedHere: Boolean(signUpStartedHere(window, signUpLink.key)) },
+
+      /**
+       * Pressed on the page that button opens. In the browser that signed up,
+       * it finishes the sign-up. Anywhere else nobody can tell who typed the
+       * password on the account, so it is dropped and a new one is asked for.
+       */
+      async confirmSignUpLink() {
+        if (!signUpLink) return;
+        setError(null);
+        const back = signUpStartedHere(window, signUpLink.key);
+        // Kept to this tab when the password is about to go: another tab must
+        // not start from the answers of whoever signed up.
+        if (back) keepNewAccount();
+        else setKeepSignedIn(false);
+        const { data, error: verifyError } = await answerInTime(supabase.auth.verifyOtp({ token_hash: signUpLink.token, type: "email" }));
+        if (verifyError || !data?.session) {
+          reportNoAnswer("code", verifyError);
+          const failure = readable(verifyError);
+          if (failure?.kind === "network" || failure?.kind === "timeout") {
+            setError(failure);
+            return;
+          }
+          setSignUpLink(null);
+          setError(authFailure("sign_up_link_used"));
+          return;
+        }
+        forgetReturn(window);
+        if (back && data.user?.user_metadata?.signup_key === signUpLink.key) {
+          forgetSignUp(window);
+          window.location.replace(back);
+          return;
+        }
+        if (justConfirmed(data.user) && !(await dropUnprovenSignUp())) {
+          setSignUpLink(null);
+          setError(authFailure("password_unsaved"));
+          return;
+        }
+        window.location.replace(`${signUpLinkPage()}?reset=1`);
+      },
+
       /** Another code for the sign-up that is waiting. */
       async resendSignUpCode() {
         if (!signUpCode) return { sent: false };
         setError(null);
-        const { error: resendError } = await answerInTime(supabase.auth.resend({ type: "signup", email: signUpCode.email }));
+        const { error: resendError } = await answerInTime(supabase.auth.resend({ type: "signup", email: signUpCode.email, options: { emailRedirectTo: signUpLinkPage() } }));
         if (resendError) {
           const retryAfter = emailCodeRetryAfter(resendError);
           if (retryAfter) return { sent: false, retryAfter };
@@ -728,7 +791,7 @@ export function AuthProvider({ children }) {
         // page was closed): send a new code and ask for it.
         if (signInError?.code === "email_not_confirmed") {
           const address = email.trim().toLowerCase();
-          const { error: resendError } = await answerInTime(supabase.auth.resend({ type: "signup", email: address }));
+          const { error: resendError } = await answerInTime(supabase.auth.resend({ type: "signup", email: address, options: { emailRedirectTo: signUpLinkPage() } }));
           const waiting = resendError ? emailCodeRetryAfter(resendError) : EMAIL_CODE_RESEND_SECONDS;
           if (!waiting) {
             reportNoAnswer("code", resendError);
@@ -936,7 +999,7 @@ export function AuthProvider({ children }) {
       refreshOrgs: reloadOrgs,
     };
     return api;
-  }, [status, creatingOrg, error, session, orgs, activeOrgId, reloadOrgs, lostAccess, signUpCode, createSignUpCompany]);
+  }, [status, creatingOrg, error, session, orgs, activeOrgId, reloadOrgs, lostAccess, signUpCode, signUpLink, createSignUpCompany]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

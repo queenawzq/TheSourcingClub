@@ -12,7 +12,7 @@
  */
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { EmailSignInCodeInput, useCodeResendCountdown } from "../shared/EmailSignInCode.jsx";
-import SignUpCodeForm from "./SignUpCodeForm.jsx";
+import SignUpCodeForm, { ConfirmEmailLink } from "./SignUpCodeForm.jsx";
 import { createRoot } from "react-dom/client";
 import { AuthProvider, lastCompanyKind, useAuth } from "../lib/auth.jsx";
 import { saveMyTimeZone } from "../lib/domain/calls.js";
@@ -1910,7 +1910,7 @@ function AdminConsoleRedirect() {
 }
 
 function App() {
-  const { status, error, activeOrg, user, signOut: endSession } = useAuth();
+  const { status, error, activeOrg, user, signUpLink, signOut: endSession } = useAuth();
   const inviteLink = useInviteLink();
   const inviteScreen = inviteLinkScreen(inviteLink, status, user, endSession);
   // A link that has done its job leaves the address, so a refresh is ordinary.
@@ -1934,6 +1934,7 @@ function App() {
   );
 
   if (status === "unconfigured") return <SetupNeeded />;
+  if (signUpLink) return <ConfirmEmailLink />;
   // Terms and Privacy are public: signup links here before an account exists,
   // and a signed-in reader should land on the same page, not the dashboard.
   if (new URLSearchParams(window.location.search).has("legal")) {

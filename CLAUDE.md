@@ -913,12 +913,20 @@ The pattern, used by every port so far:
 **Email and password**, because `src/shared/AuthScreen.jsx` is the specification
 and the backend answers to it rather than the other way round.
 
-- **Sign-up proves the address with an emailed six-digit code**, while
+- **Sign-up proves the address with an emailed six-digit code, or the button under it**, while
   Supabase's "Confirm email" is on (`signUpCode`, `confirmSignUp` in
   `src/lib/auth.jsx`; `src/app/SignUpCodeForm.jsx`). The company is created only
   once the code is entered, so a sign-up nobody confirms alerts no staff and
-  reaches no queue. A code, not a link: a link opens in WeChat's own browser,
-  away from the page that is waiting. The app works with the setting on or off,
+  reaches no queue. The code stays because a link can open in WeChat's own
+  browser, away from the page that is waiting. **The button is the same one-time
+  token as the code** (`takeSignUpLink`, `confirmSignUpLink`), so its page
+  (`ConfirmEmailLink`) waits for a press: a mail scanner opening it uses nothing.
+  The sign-up form leaves a random key in this browser and on the account
+  (`signup_key`). Same key: one press finishes. No key (another device, or a
+  stranger signed up first): the password is dropped and a new one asked for.
+  Never confirm by link without that test. `npm run check:sign-up-link` drives it
+  in separate browsers. The button lands on `/app.html`, which must be in the
+  project's redirect list, or it opens the Site URL instead. The app works with the setting on or off,
   and turning it off is the rollback. It is on in `config.toml`; **a hosted
   project is switched by hand** (dashboard → Authentication: paste
   `supabase/templates/confirmation.html` into "Confirm signup" first, with
