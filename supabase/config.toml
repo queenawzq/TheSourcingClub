@@ -311,7 +311,7 @@ content_path = "./supabase/templates/magic_link.html"
 
 # The code that proves a new account's address, and a button that does the same.
 [auth.email.template.confirmation]
-subject = "{{ if .Data.email_zh }}你的 The Sourcing Club 验证码{{ else }}Your Sourcing Club code{{ end }}"
+subject = "{{ if .Data.email_zh }}{{ .Token }} 是你的 The Sourcing Club 验证码{{ else }}{{ .Token }} is your Sourcing Club code{{ end }}"
 content_path = "./supabase/templates/confirmation.html"
 
 # The reset link lands on our own page, never on <project>.supabase.co, which

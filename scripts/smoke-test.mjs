@@ -3205,8 +3205,8 @@ console.log("\nemail and password sign-in");
     else await new Promise((resolve) => setTimeout(resolve, 250));
   }
   const signUpToken = String(signUpMail?.Text ?? "").match(/\b\d{6}\b/)?.[0];
-  signUpToken && /#token_hash=[^&]+&(amp;)?type=signup"/.test(signUpMail.HTML) && !/auth\/v1\/verify/.test(signUpMail.HTML) && /Confirm your email/.test(signUpMail.Text) && !/[一-鿿]/.test(signUpMail.Text + signUpMail.Subject)
-    ? ok("the email carries a six-digit code and a button to our own page, in English only")
+  signUpToken && /#token_hash=[^&]+&(amp;)?type=signup"/.test(signUpMail.HTML) && !/auth\/v1\/verify/.test(signUpMail.HTML) && /Confirm your email/.test(signUpMail.Text) && signUpMail.Subject === `${signUpToken} is your Sourcing Club code` && !/[一-鿿]/.test(signUpMail.Text + signUpMail.Subject)
+    ? ok("the email carries a six-digit code, also in its subject, and a button to our own page, in English only")
     : fail("the sign-up email", { subject: signUpMail?.Subject, text: signUpMail?.Text });
   const { error: wrongCode } = await client.auth.verifyOtp({ email, token: signUpToken === "000000" ? "111111" : "000000", type: "email" });
   wrongCode ? ok("a wrong code is refused") : fail("LEAK: a wrong code signed in");
@@ -3231,7 +3231,7 @@ console.log("\nemail and password sign-in");
     zhMail = found.messages?.[0] ?? null;
     if (!zhMail) await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  /验证码/.test(zhMail?.Subject ?? "") && /确认你的邮箱/.test(zhMail?.Snippet ?? "")
+  /^\d{6} 是你的 The Sourcing Club 验证码$/.test(zhMail?.Subject ?? "") && /确认你的邮箱/.test(zhMail?.Snippet ?? "")
     ? ok("a sign-up on the Chinese page gets its email in Chinese")
     : fail("the Chinese sign-up email", { subject: zhMail?.Subject, snippet: zhMail?.Snippet });
 
