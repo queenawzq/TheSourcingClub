@@ -145,6 +145,28 @@ export function classifySendError(error) {
 
 const NOT_TRIED = "not tried: the email service was not answering";
 
+const loadLanguage = () => import("../src/shared/approval-message.mjs");
+
+/**
+ * One language per company, from its country (draftLanguage): every member is
+ * emailed the review in the language its note was drafted in. A read that
+ * fails keeps the queued locale, as before.
+ * @returns {Promise<"en" | "zh" | null>}
+ */
+export async function companyLanguage(service, orgId) {
+  try {
+    const [factory, brand] = await Promise.all([
+      service.from("factory_profiles").select("country_code").eq("org_id", orgId).maybeSingle(),
+      service.from("brand_profiles").select("country_code").eq("org_id", orgId).maybeSingle(),
+    ]);
+    if (factory.error || brand.error) return null;
+    const { draftLanguage } = await loadLanguage();
+    return draftLanguage({ countryCode: factory.data?.country_code ?? brand.data?.country_code ?? null });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Sends what is due for one company (`orgId`) or for every company (no orgId).
  * Rows are only claimed when there is a way to send them, so on a site with no
@@ -160,10 +182,13 @@ export async function sendReviewDecisionEmails(service, request, { orgId = null,
   if (error) throw new Error("the review email queue could not be read");
 
   const appUrl = publicAppUrl(request);
+  const languageOf = new Map();
   // Once the service has not answered, the rest of the batch is not tried:
   // each would wait the full timeout for the same answer.
   let down = false;
-  for (const [index, row] of (rows ?? []).entries()) {
+  for (const [index, queued] of (rows ?? []).entries()) {
+    if (!languageOf.has(queued.org_id)) languageOf.set(queued.org_id, await companyLanguage(service, queued.org_id));
+    const row = { ...queued, locale: languageOf.get(queued.org_id) ?? queued.locale };
     const finish = (outcome, provider = null, errorText = null, newKey = false) => service.rpc("finish_review_decision_email", {
       target_org: row.org_id,
       target_user: row.recipient_user_id,
