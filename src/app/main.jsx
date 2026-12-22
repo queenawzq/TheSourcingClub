@@ -1911,7 +1911,9 @@ function AdminConsoleRedirect() {
 }
 
 function App() {
-  const { status, error, activeOrg, user, signUpLink, signOut: endSession } = useAuth();
+  const { status: signInStatus, error, activeOrg, user, signUpLink, signUpCode, signOut: endSession } = useAuth();
+  // The code card stays on screen until the page after it is ready.
+  const status = signUpCode ? "signed-out" : signInStatus;
   const inviteLink = useInviteLink();
   const inviteScreen = inviteLinkScreen(inviteLink, status, user, endSession);
   // A link that has done its job leaves the address, so a refresh is ordinary.

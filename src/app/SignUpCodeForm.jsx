@@ -44,9 +44,11 @@ const WORDS = {
  * and the page moves on by itself. Someone invited can't change the address.
  */
 export function SignUpCodeCard({ zh = false, pill, invited = false }) {
-  const { signUpCode, confirmSignUp, resendSignUpCode, cancelSignUp, error } = useAuth();
+  const { signUpCode, confirmSignUp, resendSignUpCode, cancelSignUp, user, error } = useAuth();
   const words = zh ? WORDS.zh : WORDS.en;
-  const [busy, setBusy] = useState(false);
+  const [sending, setBusy] = useState(false);
+  // Signed in already: the card only waits for the next page.
+  const busy = sending || Boolean(user);
   const { seconds, startCountdown } = useCodeResendCountdown();
 
   useEffect(() => { startCountdown(signUpCode.retryAfter); }, []); // eslint-disable-line react-hooks/exhaustive-deps

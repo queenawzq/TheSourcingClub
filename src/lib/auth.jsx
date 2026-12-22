@@ -503,10 +503,13 @@ export function AuthProvider({ children }) {
     }
   }, [reloadOrgs]);
 
-  // Finished in another tab, with the email's button: this one follows.
+  // The code was right, or the email's button was pressed in another tab. The
+  // card stays until the next screen can be drawn: dropped at once, it showed
+  // the sign-up form again while the company was read.
   useEffect(() => {
-    if (session && signUpCode && !creatingOrg) setSignUpCode(null);
-  }, [session, signUpCode, creatingOrg]);
+    if (!session || !signUpCode || creatingOrg) return;
+    if (status !== "loading" && status !== "signed-out") setSignUpCode(null);
+  }, [session, signUpCode, creatingOrg, status]);
 
   const value = useMemo(() => {
     const activeOrg = pickActiveOrg(orgs, activeOrgId);
@@ -673,7 +676,6 @@ export function AuthProvider({ children }) {
         // Coming from the login form: that password was right, and the
         // company follows from the saved answers (ChooseOrgType).
         if (!password) {
-          setSignUpCode(null);
           setCreatingOrg(false);
           return true;
         }
@@ -696,7 +698,6 @@ export function AuthProvider({ children }) {
           await answerInTime(supabase.auth.updateUser({ data: answers }));
         }
 
-        setSignUpCode(null);
         forgetSignUp(window);
         try {
           await createSignUpCompany({ userId: data.session.user.id, companyName: answers.company_name, accountType: answers.account_type, cameBack });
@@ -737,7 +738,10 @@ export function AuthProvider({ children }) {
         forgetReturn(window);
         if (back && data.user?.user_metadata?.signup_key === signUpLink.key) {
           forgetSignUp(window);
-          window.location.replace(back);
+          // Without `mode`, which draws the sign-up form while the page loads.
+          const next = new URL(back);
+          next.searchParams.delete("mode");
+          window.location.replace(next.toString());
           return;
         }
         if (justConfirmed(data.user) && !(await dropUnprovenSignUp())) {
