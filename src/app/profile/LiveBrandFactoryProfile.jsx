@@ -18,7 +18,7 @@ import { factoryProfileView } from "./factory-profile-view.js";
 import { englishProfileParts, needsEnglish, profileSources } from "./profile-translation.mjs";
 import { requestProfileTranslation } from "./profile-translation-client.js";
 import { englishName, useVendorNames } from "../vendor-names.jsx";
-import { urlFor } from "../../lib/domain/documents.js";
+import { useDocumentPreview } from "../../shared/DocumentPreviewDialog.jsx";
 import { listThreads } from "../../lib/domain/message.js";
 import { useRouter } from "../../lib/router.jsx";
 import { BACK_LABELS, brandFactoryView } from "./brand-factory-view.js";
@@ -48,7 +48,7 @@ function Frame({ children }) {
 export default function LiveBrandFactoryProfile({ org, user, vendorOrgId, from = null, onBack = null, onRequestQuote = null }) {
   const { navigate } = useRouter();
   const { saveFor, error: saveError } = useSavedVendors(org, user);
-  const [preview, setPreview] = useState(null);
+  const [openDocument, documentDialog] = useDocumentPreview();
   const [translation, setTranslation] = useState({ loading: true, texts: {}, incomplete: false });
   const [showOriginal, setShowOriginal] = useState(false);
   // "Try again" asks once more (B1); answers already made come from the cache.
@@ -160,15 +160,7 @@ export default function LiveBrandFactoryProfile({ org, user, vendorOrgId, from =
           {translation.incomplete && (translated || untranslated) && <button type="button" onClick={() => setTranslationAttempt((current) => current + 1)}>Try again</button>}
         </>}
       </div>),
-          onPreviewDocument: async (document) => {
-            setPreview({ document, loading: true });
-            try {
-              const url = await urlFor(document);
-              setPreview((current) => current?.document.id === document.id ? { document, url } : current);
-            } catch (error) {
-              setPreview((current) => current?.document.id === document.id ? { document, error: error.message } : current);
-            }
-          },
+          onPreviewDocument: (document, title) => openDocument(document, title, displayedParts.orgName),
           matchPanel: assessment ? (
             <section className="matching-panel matching-in-column" aria-label="How this factory matches">
               <header className="matching-head"><h2>How it matches your needs</h2></header>
@@ -187,18 +179,7 @@ export default function LiveBrandFactoryProfile({ org, user, vendorOrgId, from =
           contact: message ? { label: "Message factory", onClick: message } : { label: "Request quote", onClick: requestQuote, quoteLocked },
         }}
       />
-      {preview && <div className="approve-fund-modal-layer">
-        <section className="approve-fund-modal profile-document-modal" role="dialog" aria-modal="true" aria-label={`${preview.document.file_name} preview`}>
-          <button className="settings-drawer-close" type="button" aria-label="Close document preview" autoFocus onClick={() => setPreview(null)}><img src="/assets/prototype-icons/close.svg" alt="" /></button>
-          <header><h2>{preview.document.file_name}</h2></header>
-          {preview.loading ? <p role="status">Loading preview…</p> : preview.error ? <p role="alert">{preview.error}</p> : <>
-            {preview.document.mime_type?.startsWith("image/") ? <img src={preview.url} alt={preview.document.file_name} />
-              : /\.pdf$/i.test(preview.document.file_name) || preview.document.mime_type === "application/pdf" ? <iframe src={preview.url} title={preview.document.file_name} />
-              : <p>This file type cannot be previewed here.</p>}
-            <a href={preview.url} target="_blank" rel="noopener noreferrer">Open document in a new tab</a>
-          </>}
-        </section>
-      </div>}
+      {documentDialog}
       {saveError && <p className="live-profile-error" role="alert">Couldn't update your saved vendors: {saveError.message}</p>}
     </Page>
   );

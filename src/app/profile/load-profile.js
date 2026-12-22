@@ -129,8 +129,10 @@ export async function loadVendorProfileForBrand(vendorOrgId) {
     supabase.from("factory_certifications").select("id, term_id, status, document_id").eq("org_id", vendorOrgId).order("created_at")
       .then((result) => unwrap(result, "load this vendor's certifications")),
     publicMedia(vendorOrgId),
-    supabase.from("documents").select("id, kind, bucket, storage_path, file_name, mime_type, created_at")
-      .eq("org_id", vendorOrgId).in("kind", ["business_registration", "certificate"])
+    // Certificates only, never a file staff rejected (the database allows the
+    // same, can_preview_vendor_document, 20261220100000).
+    supabase.from("documents").select("id, kind, bucket, storage_path, file_name, mime_type, status, created_at")
+      .eq("org_id", vendorOrgId).eq("kind", "certificate").neq("status", "rejected")
       .order("created_at").then((result) => unwrap(result, "load this vendor's documents")),
     supabase.rpc("public_factory_metrics", { target_org: vendorOrgId }).then((result) => unwrap(result, "load factory performance")),
     // When TSC last found the company on an official registry (month only).
@@ -153,8 +155,6 @@ export async function loadVendorProfileForBrand(vendorOrgId) {
         return term ? { name: termLabel(term), status: claim.status, checkedAt: certificateChecked.get(claim.id) ?? null, hasFile: verificationDocs.some((doc) => doc.id === claim.document_id), document: verificationDocs.find((doc) => doc.id === claim.document_id) ?? null } : null;
       })
       .filter(Boolean),
-    registrationDoc: verificationDocs.filter((doc) => doc.kind === "business_registration").at(-1) ?? null,
-    verificationDocs,
     publicMetrics,
     registryCheckedAt: registryCheck?.checkedAt ?? null,
     registryCheckKind: registryCheck?.kind ?? null,
