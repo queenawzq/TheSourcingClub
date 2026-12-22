@@ -11,7 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { createSessionStorage } from "../src/lib/session-storage.mjs";
-import { takeRecoveryToken } from "../src/lib/recovery-link.mjs";
+import { forgetSignUp, rememberSignUp, signUpStartedHere, takeRecoveryToken, takeSignUpLink } from "../src/lib/recovery-link.mjs";
 import { forgetReturn, isSignInLinkLanding, linkCannotFinishHere, rememberReturn, restoreReturn, withoutLinkError } from "../src/lib/return-after-link.mjs";
 import { reopensSummary } from "../src/app/onboarding/resubmit.mjs";
 import { ACTIVE_ORG_KEY, createActiveOrgStorage, pickActiveOrg } from "../src/lib/active-org-storage.mjs";
@@ -199,6 +199,20 @@ check(takeRecoveryToken(linkWindow("https://example.test/app.html#token_hash=abc
 check(takeRecoveryToken(linkWindow("https://example.test/app.html?reset=1&code=xyz")) === null, "a link from before (?code=) is left to supabase-js");
 const keepOther = linkWindow("https://example.test/app.html?reset=1#type=recovery&token_hash=abc&tab=x");
 check(takeRecoveryToken(keepOther) === "abc" && keepOther.location.hash === "#tab=x", "the rest of the fragment stays");
+
+// The sign-up email's button, the same way, with the key that says whose browser signed up.
+const signUpWindow = linkWindow("https://example.test/app.html#token_hash=abc&type=signup&key=k1&lang=zh");
+signUpWindow.localStorage = openTab().win.localStorage;
+const opened = takeSignUpLink(signUpWindow);
+check(opened.token === "abc" && opened.key === "k1" && opened.zh && signUpWindow.location.href === "https://example.test/app.html", "the sign-up link is read once and leaves the address");
+check(takeSignUpLink(linkWindow("https://example.test/app.html?reset=1#token_hash=abc&type=recovery")) === null, "a reset link is not a sign-up link");
+check(signUpStartedHere(signUpWindow, "k1") === null, "a browser that did not sign up is not taken for the one that did");
+rememberSignUp(signUpWindow, "k1");
+check(signUpStartedHere(signUpWindow, "k1") === "https://example.test/app.html", "the one that did is, and knows the page it was on");
+check(signUpStartedHere(signUpWindow, "k2") === null && signUpStartedHere(signUpWindow, null) === null, "another key, or none, does not match");
+signUpWindow.localStorage.setItem("tscSignUpWaiting", JSON.stringify({ key: "k1", back: "https://elsewhere.test/" }));
+check(signUpStartedHere(signUpWindow, "k1") === null, "and it never leads off the site");
+forgetSignUp(signUpWindow);
 
 // notify() above stands in for AuthProvider; this is the line it stands in for.
 check(/event === "SIGNED_OUT"\) setKeepSignedIn\(false\)/.test(readFileSync("src/lib/auth.jsx", "utf8")),

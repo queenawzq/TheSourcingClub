@@ -515,3 +515,42 @@
   color: #9aa8bf;
   cursor: default;
 }
+
+/* The emailed code at sign-up ("Check your email"), in the form's place. */
+.auth-code-email {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.auth-code-hint {
+  margin: 18px 0 0;
+  color: #5a6b87;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: center;
+}
+
+.auth-code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 36px;
+  margin-top: 16px;
+}
+
+.auth-code-actions button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #174df2;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.auth-code-actions button:disabled {
+  color: #7c8da8;
+  cursor: default;
+}

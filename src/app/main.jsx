@@ -12,6 +12,7 @@
  */
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { EmailSignInCodeInput, useCodeResendCountdown } from "../shared/EmailSignInCode.jsx";
+import { ConfirmEmailLink, SignUpCodeCard } from "./SignUpCodeForm.jsx";
 import { createRoot } from "react-dom/client";
 import { AuthProvider, lastCompanyKind, useAuth } from "../lib/auth.jsx";
 import { saveMyTimeZone } from "../lib/domain/calls.js";
@@ -72,6 +73,7 @@ import LiveBrandProfile from "./profile/LiveBrandProfile.jsx";
 import LiveFactoryBrandProfile from "./profile/LiveFactoryBrandProfile.jsx";
 import ErrorBoundary from "../lib/ErrorBoundary.jsx";
 import { useUnreadMessages } from "./message/use-unread.js";
+import { doneSettingUp, isSettingUp } from "../lib/setting-up.mjs";
 import "./shell.css";
 import "./layout-fixes.css";
 
@@ -84,11 +86,14 @@ const DemoSignIn = (import.meta.env.DEV || __DEMO_SIGN_IN__)
   : null;
 
 function Loading({ label }) {
+  // One wait can be several of these in a row: the turn carries on from one
+  // to the next instead of starting again.
+  const [turn] = useState(() => ({ animationDelay: `-${Date.now() % 700}ms` }));
   return (
     <div className="gate">
       <div className="gate-card">
-        <div className="spinner" aria-hidden="true" />
-        <p className="gate-note">{label}</p>
+        <div className="spinner" style={turn} aria-hidden="true" />
+        <p className="gate-note">{isSettingUp() ? "Setting up your account…" : label}</p>
       </div>
     </div>
   );
@@ -169,11 +174,15 @@ function SignIn({ invitation = null }) {
     clearError,
     error,
     lostAccess,
+    signUpCode,
   } = useAuth();
 
   const params = new URLSearchParams(window.location.search);
   // An invitation decides the kind, whichever portal the link was opened on.
   const accountType = invitation?.kind ?? portalFromUrl();
+  // The page's language, as AuthScreen reads it: Chinese on the vendor portal only.
+  const zh = () => accountType === "factory" && (new URLSearchParams(window.location.search).get("lang") === "zh"
+    || window.localStorage.getItem("factoryLang") === "zh");
 
   const [mode, setMode] = useState(invitation ? (invitation.hasAccount ? "login" : "signup") : params.get("mode") === "signup" && !lostAccess ? "signup" : "login");
   const [busy, setBusy] = useState(false);
@@ -202,6 +211,7 @@ function SignIn({ invitation = null }) {
         fullName: submitted.fullName,
         companyName: submitted.companyName,
         accountType: submitted.accountType,
+        zh: zh(),
       });
     } else {
       await signInWithPassword({
@@ -396,11 +406,18 @@ function SignIn({ invitation = null }) {
 
   return (
     <AuthScreen
+      card={signUpCode && (
+        <SignUpCodeCard
+          zh={zh()}
+          pill={zh() ? "供应商" : accountType === "factory" ? "For vendors" : "For brands"}
+          invited={Boolean(invitation)}
+        />
+      )}
       accountType={accountType}
       invitation={invitation}
       initialMode={mode}
       busy={busy}
-      error={error}
+      error={signUpCode ? null : error}
       notice={notice}
       googleEnabled={googleEnabled}
       minPasswordLength={minPasswordLength}
@@ -534,11 +551,12 @@ function useInviteLink() {
 }
 
 /**
- * Joining needs the invited mailbox, not only its address. "Confirm email" is
- * off, so whoever signed up with an invited address first could join that
- * company. accept_invitation() now refuses a session opened with a password
+ * Joining needs the invited mailbox, not only its address: an account made
+ * while "Confirm email" was off proves nothing about it.
+ * accept_invitation() refuses a session opened with a password
  * (hint `mailbox_unproven`, 20261124600000); the person is emailed a sign-in
- * code, and the session that code opens may join. Same person, same user id,
+ * code, and the session that code opens may join (someone who just signed up
+ * with the emailed code already holds one). Same person, same user id,
  * so nothing on the page reloads in between.
  */
 function useInvitationJoin() {
@@ -1192,6 +1210,9 @@ function Shell() {
     loadProfile();
   }, [loadProfile]);
 
+  const waiting = !profileError && (profile === undefined || (isFactory && !languageSettled));
+  useEffect(() => { if (!waiting) doneSettingUp(); }, [waiting]);
+
   if (profileError) {
     return (
       <div className="gate">
@@ -1203,7 +1224,7 @@ function Shell() {
     );
   }
 
-  if (profile === undefined || (isFactory && !languageSettled)) return <Loading label={`Loading ${activeOrg.name}…`} />;
+  if (waiting) return <Loading label={`Loading ${activeOrg.name}…`} />;
 
   if (!profile?.onboarding_completed_at) {
     const Onboarding = isFactory ? FactoryOnboarding : BrandOnboarding;
@@ -1897,7 +1918,9 @@ function AdminConsoleRedirect() {
 }
 
 function App() {
-  const { status, error, activeOrg, user, signOut: endSession } = useAuth();
+  const { status: signInStatus, error, activeOrg, user, signUpLink, signUpCode, signOut: endSession } = useAuth();
+  // The code card stays on screen until the page after it is ready.
+  const status = signUpCode ? "signed-out" : signInStatus;
   const inviteLink = useInviteLink();
   const inviteScreen = inviteLinkScreen(inviteLink, status, user, endSession);
   // A link that has done its job leaves the address, so a refresh is ordinary.
@@ -1921,6 +1944,7 @@ function App() {
   );
 
   if (status === "unconfigured") return <SetupNeeded />;
+  if (signUpLink) return <ConfirmEmailLink />;
   // Terms and Privacy are public: signup links here before an account exists,
   // and a signed-in reader should land on the same page, not the dashboard.
   if (new URLSearchParams(window.location.search).has("legal")) {
@@ -1933,7 +1957,8 @@ function App() {
   // succeeds and the provider becomes ready, the normal workspace still wins.
   if (status === "loading" && isPublicAuthEntry) return <SignIn />;
   if (status === "loading") return <Loading label="Checking your session…" />;
-  if (inviteScreen) return inviteScreen;
+  // A new password comes before joining: the old one may be gone already.
+  if (inviteScreen && !(resetting && user)) return inviteScreen;
   if (status === "signed-out") return <SignIn />;
   if (resetting) {
     return (

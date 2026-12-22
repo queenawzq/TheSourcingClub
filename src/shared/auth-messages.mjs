@@ -40,6 +40,10 @@ export const AUTH_MESSAGES = {
     en: () => "This sign-in link has expired or was already used. Ask for a new code.",
     zh: () => "此登录链接已过期或已被使用。请重新获取验证码。",
   },
+  sign_up_link_used: {
+    en: () => "This link has expired or was already used. Log in to continue.",
+    zh: () => "此链接已过期或已被使用。请登录以继续。",
+  },
   reset_link_network: {
     en: () => `We couldn't connect to open your reset link. Open the link from the email again. ${TRY_ANOTHER_EN}`,
     zh: () => `无法连接以打开重置链接。请重新打开邮件中的链接。${TRY_ANOTHER_ZH}`,
@@ -64,9 +68,13 @@ export const AUTH_MESSAGES = {
     en: () => "Confirm your email address first — check your inbox.",
     zh: () => "请先确认你的邮箱地址，请查看收件箱。",
   },
-  confirm_to_continue: {
-    en: () => "Check your email to confirm your address, then log in.",
-    zh: () => "请查收邮件确认邮箱地址，然后登录。",
+  code_refused: {
+    en: () => "That code didn't work. Check it, or ask for a new one.",
+    zh: () => "验证码无效。请检查后重试，或重新获取验证码。",
+  },
+  password_unsaved: {
+    en: () => "Your email is confirmed, but we couldn't finish. Log in, or use \"Forgot password?\" if your password doesn't work.",
+    zh: () => "你的邮箱已确认，但未能完成注册。请登录；如果密码无效，请使用“忘记密码？”。",
   },
   rate_limited: {
     en: () => "Too many attempts just now. Wait a minute and try again.",

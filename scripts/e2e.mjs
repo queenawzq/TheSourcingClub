@@ -480,6 +480,26 @@ const PASSWORD = "walkthrough 8";
 const portalUrl = (accountType) => (accountType === "factory" ? `${APP}?portal=factory` : APP);
 
 /**
+ * "Confirm email" is on: the page asks for the code emailed at sign-up. A
+ * wrong code is refused in words first, then the emailed one is entered.
+ */
+async function enterSignUpCode(page, email, who, after) {
+  await waitFor(page, '[data-testid="sign-up-code-form"]', 30000);
+  const { data: early } = await db.from("user_profiles").select("id, org_members (org_id)").eq("email", email).maybeSingle();
+  check(!(early?.org_members ?? []).length, `${who}: no company exists before the code is entered`);
+  const code = await emailedCode(email, after);
+  check(Boolean(code), `${who}: a six-digit code was emailed to ${email}`);
+  if (!code) throw new Error(`${who} got no sign-up code`);
+  await page.locator('input[name="code"]').first().fill(code === "000000" ? "111111" : "000000");
+  await clickButton(page, "continue");
+  await waitFor(page, ".auth-error", 15000);
+  const refused = await page.locator(".auth-error").first().innerText();
+  check(/code didn't work/.test(refused), `${who}: a wrong code is refused in words ("${refused}")`);
+  await page.locator('input[name="code"]').first().fill(code);
+  await clickButton(page, "continue");
+}
+
+/**
  * Sign up on the designed screen.
  *
  * One form: name, company, email, password. Which portal it is rendered in
@@ -489,6 +509,7 @@ const portalUrl = (accountType) => (accountType === "factory" ? `${APP}?portal=f
  * separate screen and is now answered by the URL.
  */
 async function signUp(page, { email, fullName, companyName, accountType, who }) {
+  const startedAt = Date.now() - 1000;
   await page.goto(portalUrl(accountType));
   await waitFor(page, ".auth-card", 30000);
   await record(page, `${who} sign-up`, `the designed ${accountType === "factory" ? "vendor" : "brand"} portal`);
@@ -514,6 +535,7 @@ async function signUp(page, { email, fullName, companyName, accountType, who }) 
   await record(page, `${who} account details`, "name, company, email and password on one form");
 
   await clickButton(page, "create account");
+  await enterSignUpCode(page, email, who, startedAt);
 
   // The org is created after the session exists, so the landing is onboarding
   // rather than an org chooser.
@@ -4992,7 +5014,7 @@ async function main() {
     await record(page, "You have been invited", "the invitation was in the database from the start; nothing ever showed it");
 
     // Signed in with a password, the invited mailbox is not proven yet
-    // (Confirm email is off): Join emails a code and asks for it.
+    // (this account never entered one): Join emails a code and asks for it.
     const codeAsked = Date.now() - 2000;
     await page.locator('[data-testid="accept-invitation"]').click();
     await waitFor(page, '[data-testid="join-code-form"]', 25000);

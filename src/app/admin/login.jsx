@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "../../lib/auth.jsx";
 import { isConfigured, keepChoice } from "../../lib/supabase.js";
 import { isPlatformAdmin } from "../../lib/domain/admin.js";
 import ErrorBoundary from "../../lib/ErrorBoundary.jsx";
+import SignUpCodeForm, { ConfirmEmailLink } from "../SignUpCodeForm.jsx";
 import "./admin-login.css";
 
 // One-click demo sign-in, on test builds only: a production build has
@@ -37,6 +38,8 @@ function AdminLogin() {
     verifyEmailCode,
     updatePassword,
     signOut,
+    signUpCode,
+    signUpLink,
   } = useAuth();
   const destination = useMemo(safeDestination, []);
   const resetting = useMemo(() => new URLSearchParams(window.location.search).get("reset") === "1", []);
@@ -172,6 +175,10 @@ function AdminLogin() {
   const checking = status === "loading" || accessState === "checking" || accessState === "allowed";
   const showingSignIn = isConfigured && status !== "unconfigured" && accessState !== "denied"
     && !checking && !codeFor && !resetting && !recovery;
+
+  // The right password on an account whose sign-up code was never entered.
+  if (signUpCode) return <SignUpCodeForm />;
+  if (signUpLink) return <ConfirmEmailLink />;
 
   return (
     <main className="admin-login-page">

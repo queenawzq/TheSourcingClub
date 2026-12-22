@@ -13,9 +13,10 @@
  * separate "which side are you on?" question afterwards, because the screen
  * already knows.
  *
- * A one-time code is still emailed, but only for recovery: "forgot password"
- * sends a reset link, and that link is how someone locked out gets back in.
- * It is not a way to sign in without a password.
+ * The address is proved with a six-digit code emailed at sign-up, while
+ * Supabase's "Confirm email" is on; the company is created once it is entered.
+ * With the setting off, sign-up signs in at once and no code is asked for.
+ * Codes also join a team, and sign in from "Email me a sign-in code".
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { supabase, isConfigured, sentTwice, setKeepSignedIn, keepNewAccount, isThisTabsSession, leaveSharedSignIn, landedFromSignInLink, linkRefusedInAddress, linkCannotFinish, dropSignInHere } from "./supabase.js";
@@ -24,12 +25,19 @@ import { closeCallWindowsForSignOut } from "../app/message/call-window.js";
 import { logoutStripeConnect } from "./stripe-connect-embed.js";
 import { EMAIL_CODE_RESEND_SECONDS, emailCodeRetryAfter } from "../shared/email-code.mjs";
 import { authFailure, isNoAnswer } from "../shared/auth-messages.mjs";
-import { takeRecoveryToken } from "./recovery-link.mjs";
+import { startSettingUp } from "./setting-up.mjs";
+import { forgetSignUp, rememberSignUp, signUpStartedHere, takeRecoveryToken, takeSignUpLink } from "./recovery-link.mjs";
 import { createActiveOrgStorage, pickActiveOrg } from "./active-org-storage.mjs";
 import { forgetReturn, rememberReturn } from "./return-after-link.mjs";
 
 // The company each tab works in belongs to that tab. See active-org-storage.mjs.
 const activeOrgStore = createActiveOrgStorage(window);
+
+/** This page load is the sign-up email's button. Nothing is used up until it is pressed. */
+const openedSignUpLink = takeSignUpLink(window);
+
+/** Where the sign-up email's button lands: exact, because the redirect list is. */
+const signUpLinkPage = () => `${window.location.origin}/app.html`;
 
 /** Mirrors `minimum_password_length` in supabase/config.toml and the design's copy. */
 export const MIN_PASSWORD_LENGTH = 8;
@@ -81,6 +89,34 @@ export const lastCompanyKind = (userId) => (userId ? window.localStorage.getItem
 
 const alreadyRegistered = (authError) =>
   authError?.code === "user_already_exists" || /already registered/i.test(authError?.message ?? "");
+
+/**
+ * With "Confirm email" on, Supabase answers a taken address with a made-up
+ * user that has no identities, instead of an error, and emails nothing.
+ */
+const takenQuietly = (data) =>
+  Boolean(data?.user) && !data.session && data.user.identities?.length === 0;
+
+/** Did this very sign-in confirm the address? Both times are the server's. */
+const justConfirmed = (user) =>
+  Math.abs(Date.parse(user?.last_sign_in_at ?? "") - Date.parse(user?.email_confirmed_at ?? "")) < 10000;
+
+/**
+ * For an address first confirmed by an emailed sign-in code or a reset link:
+ * the password and company typed at sign-up may be a stranger's, and both would
+ * now be live on this person's account. The password is replaced by one nobody
+ * knows (which ends every other session) and the company is asked for again.
+ * If that can't be done, the person is signed out rather than left exposed.
+ */
+async function dropUnprovenSignUp() {
+  const password = `${crypto.randomUUID()}${crypto.randomUUID()}`.slice(0, 60);
+  for (let tries = 0; tries < 2; tries += 1) {
+    const { error } = await answerInTime(supabase.auth.updateUser({ password, data: { company_name: null } }));
+    if (!error) return true;
+  }
+  await supabase.auth.signOut();
+  return false;
+}
 
 /**
  * Supabase speaks in codes; a person locked out of their account needs a
@@ -170,6 +206,12 @@ export function AuthProvider({ children }) {
   // The address a sign-up got no answer for. The account may exist all the
   // same: the request can arrive and only the reply be lost.
   const unansweredSignUp = useRef(null);
+  // A sign-up waiting for its emailed code, or null. What was typed stays in
+  // memory only: a page closed here finishes by logging in (signInWithPassword).
+  const [signUpCode, setSignUpCode] = useState(null);
+  // The last sign-up sent, so pressing Back and submitting the same answers keeps its key.
+  const lastSignUp = useRef(null);
+  const [signUpLink, setSignUpLink] = useState(openedSignUpLink);
 
   // Restore an existing session, then follow every change.
   useEffect(() => {
@@ -210,18 +252,23 @@ export function AuthProvider({ children }) {
     } catch { /* storage blocked: nothing was flagged */ }
 
     const recoveryToken = takeRecoveryToken(window);
+    // A reset link can be the first thing that proves an address: its new
+    // password is asked for only once the old one is gone, or the two could cross.
     const recovered = recoveryToken === null
       ? Promise.resolve()
-      : (window.clearTimeout(restoreTimeout), answerInTime(
+      : (window.clearTimeout(restoreTimeout), setCreatingOrg(true), answerInTime(
         supabase.auth.verifyOtp({ token_hash: recoveryToken, type: "recovery" }),
-      ).then(({ error: verifyError }) => {
+      ).then(async ({ data: recoveredAs, error: verifyError }) => {
+        if (!verifyError && justConfirmed(recoveredAs?.user) && !(await dropUnprovenSignUp()) && !cancelled) {
+          setError(authFailure("password_unsaved"));
+        }
         if (!verifyError || cancelled) return;
         const unreachable = verifyError.message === TIMED_OUT || isNoAnswer(verifyError);
         if (unreachable) reportNoAnswer("reset", verifyError);
         setError(authFailure(unreachable ? "reset_link_network" : "reset_link_used"));
       }, () => {
         if (!cancelled) setError(authFailure("reset_link_network"));
-      }));
+      }).finally(() => setCreatingOrg(false)));
 
     recovered.then(() => supabase.auth.getSession()).then(({ data, error: sessionError }) => {
       if (cancelled) return;
@@ -390,13 +437,25 @@ export function AuthProvider({ children }) {
     if (userId && current) window.localStorage.setItem(`${LAST_ORG_KIND}:${userId}`, current.type);
   }, [orgs, activeOrgId, session?.user?.id]);
 
-  const reloadOrgs = useCallback(async () => {
+  // Overtaken by a newer reload, this one waits for it: answering first told the
+  // caller "done" while the page still had no company, and "Which side are you
+  // on?" flashed after a sign-up.
+  const latestReload = useRef(null);
+  const reloadOrgs = useCallback(() => {
     const seq = ++orgLoadSeq.current;
-    const rows = await listMyOrgs(session?.user?.id);
-    if (seq !== orgLoadSeq.current) return rows;
-    setOrgs(rows);
-    setStatus(rows.length ? "ready" : "no-org");
-    return rows;
+    const show = (rows) => {
+      setOrgs(rows);
+      setStatus(rows.length ? "ready" : "no-org");
+      return rows;
+    };
+    const load = (async () => {
+      const rows = await listMyOrgs(session?.user?.id);
+      if (seq === orgLoadSeq.current) return show(rows);
+      const newer = latestReload.current;
+      return newer === load ? rows : newer.catch(() => show(rows));
+    })();
+    latestReload.current = load;
+    return load;
   }, [session?.user?.id]);
 
   // The company this person was just removed from, said once on screen.
@@ -431,6 +490,41 @@ export function AuthProvider({ children }) {
       supabase.removeChannel(channel);
     };
   }, [session?.user?.id, reloadOrgs]);
+
+  /** The company the sign-up form named, once there is a session to own it. */
+  const createSignUpCompany = useCallback(async ({ userId, companyName, accountType, cameBack = false }) => {
+    // Someone signing up from a teammate's invitation joins that company;
+    // creating one of their own as well is the one thing they should not
+    // do. The shell's "You have been invited" card asks them instead.
+    // A failed read is "don't know", not "not invited": ChooseOrgType asks.
+    const invited = await listMyInvitations().catch(() => null);
+    // Coming back, they may already have one: an answer can arrive late.
+    const alreadyHasOne = cameBack && (await listMyOrgs(userId).catch(() => [])).length > 0;
+    if (companyName?.trim() && invited && !invited.length && !alreadyHasOne) {
+      setCreatingOrg(true);
+      try {
+        await createOrg(companyName.trim(), accountType === "factory" ? "factory" : "brand");
+        await reloadOrgs();
+      } catch (orgError) {
+        reportNoAnswer("company", orgError, accountType);
+        setError(isNoAnswer(orgError) ? authFailure("company_network") : orgError);
+      } finally {
+        setCreatingOrg(false);
+      }
+    } else if (cameBack) {
+      setCreatingOrg(false);
+    }
+  }, [reloadOrgs]);
+
+  // The code was right, or the email's button was pressed in another tab. The
+  // card stays until the next screen can be drawn: dropped at once, it showed
+  // the sign-up form again while the company was read.
+  useEffect(() => {
+    if (!session || !signUpCode || creatingOrg) return;
+    if (status === "loading" || status === "signed-out") return;
+    startSettingUp();
+    setSignUpCode(null);
+  }, [session, signUpCode, creatingOrg, status]);
 
   const value = useMemo(() => {
     const activeOrg = pickActiveOrg(orgs, activeOrgId);
@@ -481,7 +575,7 @@ export function AuthProvider({ children }) {
        * failing the whole signup would leave an account they cannot sign into
        * twice, because the address is already taken.
        */
-      async signUpWithPassword({ email, password, fullName, companyName, accountType }) {
+      async signUpWithPassword({ email, password, fullName, companyName, accountType, zh = false }) {
         setLostAccess(null);
         setError(null);
 
@@ -494,27 +588,43 @@ export function AuthProvider({ children }) {
         // signed in, in this browser, unless another tab keeps its own there.
         keepNewAccount();
         const address = email.trim().toLowerCase();
+        const answers = {
+          full_name: fullName?.trim() || null,
+          company_name: companyName?.trim() || null,
+          account_type: accountType === "factory" ? "factory" : "brand",
+        };
+        const sent = JSON.stringify([address, password, answers]);
+        if (lastSignUp.current?.sent !== sent) lastSignUp.current = { sent, key: crypto.randomUUID() };
+        const signUpKey = lastSignUp.current.key;
         const answered = await answerInTime(supabase.auth.signUp({
           email: address,
           password,
           options: {
-            data: {
-              full_name: fullName?.trim() || null,
-              company_name: companyName?.trim() || null,
-              account_type: accountType === "factory" ? "factory" : "brand",
-            },
-            emailRedirectTo: window.location.origin + window.location.pathname,
+            // `email_zh`: the code's email is in Chinese (supabase/templates/confirmation.html).
+            data: { ...answers, signup_key: signUpKey, ...(zh ? { email_zh: true } : {}) },
+            emailRedirectTo: signUpLinkPage(),
           },
         }));
         let data = answered.data;
         let signUpError = answered.error;
+        if (!signUpError && takenQuietly(data)) signUpError = authFailure("account_exists");
+
+        // The code is on its way, or one went to this address a moment ago
+        // (Supabase then says how long to wait, and sends nothing).
+        const waiting = signUpError ? emailCodeRetryAfter(signUpError) : 0;
+        if (waiting || (!signUpError && !data?.session)) {
+          unansweredSignUp.current = null;
+          rememberSignUp(window, signUpKey);
+          setSignUpCode({ email: address, password, answers, retryAfter: waiting || EMAIL_CODE_RESEND_SECONDS });
+          return false;
+        }
 
         // The same address again after a sign-up nobody answered: "already
         // exists" most likely means that first try got through, so the person
         // is logged in rather than told off for pressing the button twice.
         // Wrong password: the usual sentence. The card stays away meanwhile,
         // because the company below uses what they typed this time.
-        const cameBack = alreadyRegistered(signUpError) && (sentTwice("/auth/v1/signup") || unansweredSignUp.current === address);
+        const cameBack = (alreadyRegistered(signUpError) || signUpError?.kind === "account_exists") && (sentTwice("/auth/v1/signup") || unansweredSignUp.current === address);
         if (cameBack) {
           setCreatingOrg(true);
           const loggedIn = await answerInTime(supabase.auth.signInWithPassword({ email: address, password }));
@@ -535,35 +645,148 @@ export function AuthProvider({ children }) {
         }
         unansweredSignUp.current = null;
 
-        // With confirmations off this is already a live session. With them on
-        // it is not, and there is nothing to create an org with yet.
-        if (!data.session) {
-          setError(authFailure("confirm_to_continue"));
+        await createSignUpCompany({ userId: data.session.user.id, companyName, accountType, cameBack });
+        return true;
+      },
+
+      /** The sign-up waiting for its emailed code: `{ email, retryAfter }`, or null. */
+      signUpCode,
+
+      /**
+       * The emailed code: proves the address, signs in, and finishes the
+       * sign-up form's own work.
+       *
+       * Someone else may have typed this address first and never confirmed it.
+       * Supabase keeps that first password and those answers, so what THIS
+       * person typed is saved over them before anything else happens. If the
+       * password cannot be saved they are signed out again rather than left on
+       * an account a stranger knows the password of.
+       */
+      async confirmSignUp(token) {
+        if (!signUpCode) return false;
+        const { email, password, answers } = signUpCode;
+        setError(null);
+        // The session arrives before the company does: no "which side" card.
+        setCreatingOrg(true);
+        let { data, error: verifyError } = await answerInTime(supabase.auth.verifyOtp({ email, token: token.trim(), type: "email" }));
+        // The code may be spent already: the last try got no reply, or the
+        // email's button was pressed. The address is then confirmed and no new
+        // code is sent, so the password logs in.
+        let cameBack = false;
+        if (verifyError && !isNoAnswer(verifyError) && password) {
+          const loggedIn = await answerInTime(supabase.auth.signInWithPassword({ email, password }));
+          if (loggedIn.data?.session) {
+            ({ data, error: verifyError } = loggedIn);
+            cameBack = true;
+          }
+        }
+        if (verifyError || !data?.session) {
+          setCreatingOrg(false);
+          reportNoAnswer("code", verifyError);
+          const failure = readable(verifyError);
+          setError(failure?.kind ? failure : authFailure("code_refused"));
           return false;
         }
 
-        // Someone signing up from a teammate's invitation joins that company;
-        // creating one of their own as well is the one thing they should not
-        // do. The shell's "You have been invited" card asks them instead.
-        // A failed read is "don't know", not "not invited": ChooseOrgType asks.
-        const invited = await listMyInvitations().catch(() => null);
-        // Coming back, they may already have one: an answer can arrive late.
-        const alreadyHasOne = cameBack && (await listMyOrgs(data.session.user.id).catch(() => [])).length > 0;
-        if (companyName?.trim() && invited && !invited.length && !alreadyHasOne) {
-          setCreatingOrg(true);
-          try {
-            await createOrg(companyName.trim(), accountType === "factory" ? "factory" : "brand");
-            await reloadOrgs();
-          } catch (orgError) {
-            reportNoAnswer("company", orgError, accountType);
-            setError(isNoAnswer(orgError) ? authFailure("company_network") : orgError);
-          } finally {
-            setCreatingOrg(false);
-          }
-        } else if (cameBack) {
+        // Coming from the login form: that password was right, and the
+        // company follows from the saved answers (ChooseOrgType).
+        if (!password) {
+          setCreatingOrg(false);
+          return true;
+        }
+
+        const savePassword = async () => {
+          const { error: passwordError } = await answerInTime(supabase.auth.updateUser({ password }));
+          return passwordError?.code === "same_password" ? null : passwordError;
+        };
+        const unsaved = (await savePassword()) && (await savePassword());
+        if (unsaved) {
+          reportNoAnswer("code", unsaved);
+          await supabase.auth.signOut();
+          setSignUpCode(null);
+          setCreatingOrg(false);
+          setError(authFailure("password_unsaved"));
+          return false;
+        }
+        const saved = data.session.user.user_metadata ?? {};
+        if (Object.keys(answers).some((key) => (saved[key] ?? null) !== answers[key])) {
+          await answerInTime(supabase.auth.updateUser({ data: answers }));
+        }
+
+        forgetSignUp(window);
+        try {
+          await createSignUpCompany({ userId: data.session.user.id, companyName: answers.company_name, accountType: answers.account_type, cameBack });
+        } finally {
           setCreatingOrg(false);
         }
         return true;
+      },
+
+      /** The sign-up email's button was opened: `{ zh, startedHere }`, or null. */
+      signUpLink: signUpLink && { zh: signUpLink.zh, startedHere: Boolean(signUpStartedHere(window, signUpLink.key)) },
+
+      /**
+       * Pressed on the page that button opens. In the browser that signed up,
+       * it finishes the sign-up. Anywhere else nobody can tell who typed the
+       * password on the account, so it is dropped and a new one is asked for.
+       */
+      async confirmSignUpLink() {
+        if (!signUpLink) return;
+        setError(null);
+        const back = signUpStartedHere(window, signUpLink.key);
+        // Kept to this tab when the password is about to go: another tab must
+        // not start from the answers of whoever signed up.
+        if (back) keepNewAccount();
+        else setKeepSignedIn(false);
+        const { data, error: verifyError } = await answerInTime(supabase.auth.verifyOtp({ token_hash: signUpLink.token, type: "email" }));
+        if (verifyError || !data?.session) {
+          reportNoAnswer("code", verifyError);
+          const failure = readable(verifyError);
+          if (failure?.kind === "network" || failure?.kind === "timeout") {
+            setError(failure);
+            return;
+          }
+          setSignUpLink(null);
+          setError(authFailure("sign_up_link_used"));
+          return;
+        }
+        forgetReturn(window);
+        if (back && data.user?.user_metadata?.signup_key === signUpLink.key) {
+          forgetSignUp(window);
+          startSettingUp();
+          // Without `mode`, which draws the sign-up form while the page loads.
+          const next = new URL(back);
+          next.searchParams.delete("mode");
+          window.location.replace(next.toString());
+          return;
+        }
+        if (justConfirmed(data.user) && !(await dropUnprovenSignUp())) {
+          setSignUpLink(null);
+          setError(authFailure("password_unsaved"));
+          return;
+        }
+        window.location.replace(`${signUpLinkPage()}?reset=1`);
+      },
+
+      /** Another code for the sign-up that is waiting. */
+      async resendSignUpCode() {
+        if (!signUpCode) return { sent: false };
+        setError(null);
+        const { error: resendError } = await answerInTime(supabase.auth.resend({ type: "signup", email: signUpCode.email, options: { emailRedirectTo: signUpLinkPage() } }));
+        if (resendError) {
+          const retryAfter = emailCodeRetryAfter(resendError);
+          if (retryAfter) return { sent: false, retryAfter };
+          reportNoAnswer("code", resendError);
+          setError(readable(resendError));
+          return { sent: false };
+        }
+        return { sent: true, retryAfter: EMAIL_CODE_RESEND_SECONDS };
+      },
+
+      /** Back to the form. The account stays unconfirmed, and signing up again sends a new code. */
+      cancelSignUp() {
+        setSignUpCode(null);
+        setError(null);
       },
 
       /**
@@ -584,6 +807,20 @@ export function AuthProvider({ children }) {
           email: email.trim().toLowerCase(),
           password,
         }));
+        // The right password on an account whose code was never entered (the
+        // page was closed): send a new code and ask for it.
+        if (signInError?.code === "email_not_confirmed") {
+          const address = email.trim().toLowerCase();
+          const { error: resendError } = await answerInTime(supabase.auth.resend({ type: "signup", email: address, options: { emailRedirectTo: signUpLinkPage() } }));
+          const waiting = resendError ? emailCodeRetryAfter(resendError) : EMAIL_CODE_RESEND_SECONDS;
+          if (!waiting) {
+            reportNoAnswer("code", resendError);
+            setError(readable(resendError));
+            return false;
+          }
+          setSignUpCode({ email: address, password: null, answers: null, retryAfter: waiting });
+          return false;
+        }
         if (signInError) {
           reportNoAnswer("login", signInError);
           setError(readable(signInError));
@@ -691,11 +928,28 @@ export function AuthProvider({ children }) {
         requireKeepChoice(keepSignedIn);
         setError(null);
         setKeepSignedIn(keepSignedIn);
-        const { error: verifyError } = await supabase.auth.verifyOtp({
+        // Signing in here, not joining a team while signed in: nothing is drawn
+        // from the new session until it is known whose sign-up it was.
+        if (!session) setCreatingOrg(true);
+        const { data, error: verifyError } = await supabase.auth.verifyOtp({
           email: email.trim().toLowerCase(),
           token: token.trim(),
           type: "email",
         });
+        if (!session && !verifyError && justConfirmed(data?.user)) {
+          forgetReturn(window);
+          if (!(await dropUnprovenSignUp())) {
+            setCreatingOrg(false);
+            setError(authFailure("password_unsaved"));
+            return false;
+          }
+          // The page a reset link opens: they choose a password, then go on.
+          const url = new URL(window.location.href);
+          url.searchParams.set("reset", "1");
+          window.location.replace(url);
+          return true;
+        }
+        setCreatingOrg(false);
         if (verifyError) {
           reportNoAnswer("code", verifyError);
           setError(readable(verifyError));
@@ -765,7 +1019,7 @@ export function AuthProvider({ children }) {
       refreshOrgs: reloadOrgs,
     };
     return api;
-  }, [status, creatingOrg, error, session, orgs, activeOrgId, reloadOrgs, lostAccess]);
+  }, [status, creatingOrg, error, session, orgs, activeOrgId, reloadOrgs, lostAccess, signUpCode, signUpLink, createSignUpCompany]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

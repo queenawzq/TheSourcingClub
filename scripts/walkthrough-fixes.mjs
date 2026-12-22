@@ -162,6 +162,23 @@ async function signUp(page, { email, fullName, companyName, portal }) {
   await page.locator('input[name="email"]').first().fill(email);
   await page.locator('input[name="password"]').first().fill(PASSWORD);
   await clickButton(page, "create account");
+  // "Confirm email" is on: the page asks for the emailed code (local runs only
+  // can read it, from Mailpit).
+  if (db) {
+    await waitFor(page, '[data-testid="sign-up-code-form"]', 30000);
+    const mail = stack.MAILPIT_URL ?? "http://127.0.0.1:54324";
+    let code = null;
+    for (let tries = 0; tries < 20 && !code; tries += 1) {
+      const found = await fetch(`${mail}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`).then((r) => r.json()).catch(() => ({}));
+      const id = found.messages?.[0]?.ID;
+      const text = id ? (await fetch(`${mail}/api/v1/message/${id}`).then((r) => r.json())).Text : "";
+      code = String(text).match(/\b\d{6}\b/)?.[0] ?? null;
+      if (!code) await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    if (!code) throw new Error(`no sign-up code reached ${email}`);
+    await page.locator('input[name="code"]').first().fill(code);
+    await clickButton(page, "continue");
+  }
   await waitFor(page, ".factory-onboarding-card, .brand-onboarding-card", 40000);
 }
 
