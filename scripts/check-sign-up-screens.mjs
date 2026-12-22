@@ -1,7 +1,8 @@
 /**
  * What a new person sees between the emailed code (or the button) and their
  * onboarding, frame by frame on a slowed connection: never the sign-up form
- * again. Needs `supabase start`, `npm run dev` and "Confirm email" on.
+ * again, nor the
+ * "Which side are you on?" card, which the form has already answered. Needs `supabase start`, `npm run dev` and "Confirm email" on.
  *
  *   npm run check:sign-up-screens
  */
@@ -32,14 +33,19 @@ const until = async (page, label, test, ms = 25000) => {
   throw new Error(`timed out: ${label}. On screen: ${(await page.evaluate(() => document.body.innerText).catch(() => "")).slice(0, 300)}`);
 };
 
-/** Writes down each different screen painted, and answers the database 300 ms late. */
+/**
+ * Writes down each different screen painted, and answers the database late.
+ * The company's creation is answered at once and the company list last: the
+ * live "you joined a company" event then starts a second read during the first.
+ */
 function record() {
   if (window.__recording) return;
   window.__recording = true;
   const real = window.fetch;
   window.fetch = async (...args) => {
     const answer = await real(...args);
-    if (/\/(auth|rest)\/v1\//.test(String(args[0]?.url ?? args[0]))) await new Promise((resolve) => setTimeout(resolve, 300));
+    const address = String(args[0]?.url ?? args[0]);
+    if (/\/(auth|rest)\/v1\//.test(address)) await new Promise((resolve) => setTimeout(resolve, /rpc\/create_org/.test(address) ? 0 : /\/org_members/.test(address) ? 700 : 300));
     return answer;
   };
   const shown = (selector) => [...document.querySelectorAll(selector)].find((node) => node.getClientRects().length);
@@ -49,6 +55,7 @@ function record() {
     if (shown(".auth-form")) return "SIGN-UP FORM";
     if (shown('[data-testid="confirm-email-link"]')) return "button page";
     if (shown(".brand-onboarding-card, .factory-onboarding-card")) return "onboarding";
+    if (shown(".kind-grid")) return "WHICH SIDE CARD";
     if (shown(".spinner")) return `loading: ${shown(".gate-note")?.innerText ?? ""}`;
     return (document.body?.innerText ?? "").trim().slice(0, 40) || "(blank)";
   };
@@ -89,7 +96,7 @@ async function signUp(address, email, submit) {
 async function verdict(page, label) {
   await until(page, "onboarding", onboarding);
   const list = await screens(page);
-  check(list.at(-1) === "onboarding" && !list.includes("SIGN-UP FORM"), `${label}: ${list.join(" → ")}`);
+  check(list.at(-1) === "onboarding" && !list.includes("SIGN-UP FORM") && !list.includes("WHICH SIDE CARD"), `${label}: ${list.join(" → ")}`);
 }
 async function byCode(address, email, submit, label) {
   const { page, mail } = await signUp(address, email, submit);

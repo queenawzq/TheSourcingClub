@@ -436,13 +436,25 @@ export function AuthProvider({ children }) {
     if (userId && current) window.localStorage.setItem(`${LAST_ORG_KIND}:${userId}`, current.type);
   }, [orgs, activeOrgId, session?.user?.id]);
 
-  const reloadOrgs = useCallback(async () => {
+  // Overtaken by a newer reload, this one waits for it: answering first told the
+  // caller "done" while the page still had no company, and "Which side are you
+  // on?" flashed after a sign-up.
+  const latestReload = useRef(null);
+  const reloadOrgs = useCallback(() => {
     const seq = ++orgLoadSeq.current;
-    const rows = await listMyOrgs(session?.user?.id);
-    if (seq !== orgLoadSeq.current) return rows;
-    setOrgs(rows);
-    setStatus(rows.length ? "ready" : "no-org");
-    return rows;
+    const show = (rows) => {
+      setOrgs(rows);
+      setStatus(rows.length ? "ready" : "no-org");
+      return rows;
+    };
+    const load = (async () => {
+      const rows = await listMyOrgs(session?.user?.id);
+      if (seq === orgLoadSeq.current) return show(rows);
+      const newer = latestReload.current;
+      return newer === load ? rows : newer.catch(() => show(rows));
+    })();
+    latestReload.current = load;
+    return load;
   }, [session?.user?.id]);
 
   // The company this person was just removed from, said once on screen.
