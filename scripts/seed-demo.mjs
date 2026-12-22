@@ -1065,9 +1065,32 @@ must(await tradingCompany.client.from("taxonomy_links").insert(await Promise.all
 must(await tradingCompany.client.from("profile_references").insert(
   ["Northline Studio", "Maison Ora"].map((title, sort) => ({ org_id: tradingOrg.id, title, sort })),
 ), "trading company references");
-must(await tradingCompany.client.from("factory_certifications").insert(
+const [tradingBsci] = must(await tradingCompany.client.from("factory_certifications").insert(
   { org_id: tradingOrg.id, term_id: await termId("certification", "bsci") },
-), "trading company certification");
+).select("id"), "trading company certification");
+// Its business registration (verified) and BSCI certificate (in review): a
+// brand opens the certificate from its profile, the company itself opens both.
+{
+  const registrationName = "Business registration.pdf";
+  const registrationPath = `${tradingOrg.id}/business_registration/${crypto.randomUUID()}-Business-registration.pdf`;
+  const registrationBytes = demoPdf(registrationName);
+  must(await tradingCompany.client.storage.from("org-private").upload(registrationPath, registrationBytes, { contentType: "application/pdf" }), `upload the trading company's ${registrationName}`);
+  must(await admin.from("documents").insert({
+    org_id: tradingOrg.id, kind: "business_registration", bucket: "org-private", storage_path: registrationPath,
+    file_name: registrationName, mime_type: "application/pdf", size_bytes: registrationBytes.length, status: "verified",
+    reviewed_at: new Date().toISOString(),
+  }), `record the trading company's ${registrationName}`);
+  const certificateName = "BSCI audit certificate.pdf";
+  const certificatePath = `${tradingOrg.id}/certificate/${crypto.randomUUID()}-BSCI-audit-certificate.pdf`;
+  const certificateBytes = demoPdf(certificateName);
+  must(await tradingCompany.client.storage.from("org-private").upload(certificatePath, certificateBytes, { contentType: "application/pdf" }), `upload ${certificateName}`);
+  const certificate = must(await tradingCompany.client.from("documents").insert({
+    org_id: tradingOrg.id, kind: "certificate", bucket: "org-private", storage_path: certificatePath,
+    file_name: certificateName, mime_type: "application/pdf", size_bytes: certificateBytes.length, status: "pending",
+  }).select("id").single(), `record ${certificateName}`);
+  must(await tradingCompany.client.from("factory_certifications")
+    .update({ document_id: certificate.id, status: "pending" }).eq("id", tradingBsci.id), "attach the BSCI certificate");
+}
 for (const [file, name, caption] of [
   ["dashboard-rfq-shirt.jpg", "Organic cotton shirt program.jpg", "Supplier matching · sampling · QC"],
   ["dashboard-rfq-knit.jpg", "Premium knit capsule.jpg", "Yarn sourcing · production management"],

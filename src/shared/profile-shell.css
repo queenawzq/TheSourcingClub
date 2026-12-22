@@ -158,3 +158,89 @@
     padding-inline: 10px;
   }
 }
+
+/* Live verification rows (VerificationRow): 48px high unless the name wraps;
+   a row with a file opens as a whole, with the clickable-card hover and a "›".
+   A long name (a file name, a certification a vendor typed) wraps inside the
+   row, so the row never needs more than its column: it once widened the
+   whole page. */
+.factory-profile-cert-list .factory-profile-cert.verification-row {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 10px 12px 10px 14px;
+  background: white;
+  font: inherit;
+  text-align: left;
+}
+.factory-profile-cert-list .verification-row > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.factory-profile-cert-list .verification-row.is-openable {
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+.factory-profile-cert-list .verification-row.is-openable:hover,
+.factory-profile-cert-list .verification-row.is-openable:focus-visible {
+  border-color: #9eb8fa;
+  background: #f9fbff;
+}
+.factory-profile-cert-list .verification-row .verification-row-end {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+}
+.factory-profile-cert-list .verification-row .verification-row-arrow {
+  width: 10px;
+  color: #5a6b87;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 22px;
+  text-align: center;
+  transform: translateY(-2px);
+}
+.factory-profile-cert-list .verification-row .verification-row-value {
+  color: #60769b;
+  font-size: 12px;
+  font-weight: 600;
+}
+.factory-profile-cert-list .verification-row .project-status.verification-row-status {
+  border-color: #d7e0ea;
+  background: #ecf1f6;
+  color: #0b1020;
+  white-space: nowrap;
+}
+.factory-profile-cert-list .verification-row .project-status.verification-row-status.is-verified {
+  border-color: #9ddce9;
+  background: #eafbff;
+  color: #087e96;
+}
+.factory-profile-cert-list .verification-row .project-status.verification-row-status.is-muted {
+  border-color: #cad5e2;
+  background: #f1f4f8;
+  color: #5a6b87;
+}
+.factory-profile-cert-list .verification-row .project-status.verification-row-status.warning {
+  border-color: #f2b253;
+  background: #fff7e8;
+  color: #a76500;
+}
+
+/* Words only a screen reader reads (VerificationRow's "View" and comma). */
+.verification-row-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

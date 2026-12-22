@@ -3,7 +3,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import { createPortal } from "react-dom";
 import { useOrders, useRfqs } from "../lib/data/DataProvider.jsx";
 import { AuthScreen } from "../shared/AuthScreen.jsx";
-import { ProfileCardHeader, ProfileChipSection, ProfileCompletionSummaryRow, ProfileDetailPair, ProfileOwnerBar, ProfilePerformanceCard, ProjectCardActions, PrototypeSideNav } from "../shared/ProfileShell.jsx";
+import { ProfileCardHeader, ProfileChipSection, ProfileCompletionSummaryRow, ProfileDetailPair, ProfileOwnerBar, ProfilePerformanceCard, ProjectCardActions, PrototypeSideNav, VerificationRow } from "../shared/ProfileShell.jsx";
 import { TermsDialog } from "../shared/TermsDialog.jsx";
 import { useDropUnreadable } from "../shared/unreadable-files.jsx";
 import { archiveActionFor, cancelActionFor, filterOrders, OrderCardMenu, ProjectStepRail, rowsForTab, withArchivedTab } from "../shared/production-order-parts.jsx";
@@ -5250,9 +5250,16 @@ export function BrandFactoryProfileScreen({ goTo, live = null }) {
             <section className="factory-profile-card">
               <ProfileCardHeader title="Trust and verification" />
               <div className="factory-profile-cert-list">
-                {view.trust.map((item) => (
+                {view.trust.map((item) => live ? (
+                  <VerificationRow
+                    key={item.name}
+                    name={item.name}
+                    status={item.status}
+                    onOpen={item.document && live.onPreviewDocument ? () => live.onPreviewDocument(item.document, item.documentTitle ?? item.name) : null}
+                  />
+                ) : (
                   <div className="factory-profile-cert" key={item.name}>
-                    {item.document && live?.onPreviewDocument ? <button className="profile-document-link" type="button" onClick={() => live.onPreviewDocument(item.document)}>{item.name}</button> : <strong>{item.name}</strong>}
+                    <strong>{item.name}</strong>
                     <span className={item.verified ? "verified" : undefined}>{item.status}</span>
                   </div>
                 ))}

@@ -1,0 +1,80 @@
+/* A vendor's document, view only (DocumentPreviewDialog), in the
+   approve-fund-modal frame StepUpdatesModal uses. */
+.approve-fund-modal.document-preview-modal {
+  width: min(880px, calc(100vw - 32px));
+  /* The frame's own padding, stated here because the PDF's white ring below
+     reaches 28px into it: change the two together. */
+  padding: 30px;
+}
+.document-preview-modal .document-preview-panel {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: min(62vh, 640px);
+  overflow: hidden;
+  border: 1px solid #d7e0ea;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.document-preview-modal .document-preview-panel.is-pdf {
+  overflow: visible;
+  border-color: transparent;
+}
+/* The PDF viewer draws as its own layer and ignores a clip, so it is drawn a
+   little larger than the panel and the border is drawn above it, with a ring
+   of the dialog's white outside that covers the viewer's dark edge. On the
+   right it reaches 28px out, into the dialog's 30px padding, so a scrollbar
+   that is always shown (macOS's setting, Windows) falls under the ring too. */
+.document-preview-modal .document-preview-panel.is-pdf::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 1px solid #d7e0ea;
+  border-radius: 8px;
+  pointer-events: none;
+}
+.document-preview-modal .document-preview-panel.is-pdf::before {
+  content: "";
+  position: absolute;
+  inset: -12px -28px -12px -12px;
+  z-index: 1;
+  border: 12px solid #fff;
+  border-right-width: 28px;
+  pointer-events: none;
+}
+.document-preview-modal .document-preview-panel iframe {
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  width: calc(100% + 36px);
+  height: calc(100% + 20px);
+  border: 0;
+  background: #f8fafc;
+}
+.document-preview-modal .document-preview-panel img {
+  display: block;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  object-fit: contain;
+}
+.document-preview-modal .document-preview-panel p {
+  margin: 0;
+  color: #5a6b87;
+  font-size: 14px;
+}
+.document-preview-modal .document-preview-panel.is-link { height: 160px; }
+.document-preview-modal .document-preview-panel a.primary-btn,
+.document-preview-modal footer a.secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+@media (max-width: 760px) {
+  /* The right side keeps 30px: the PDF's own scrollbar sits under the
+     28px ring there at every width (a narrow desktop window still embeds). */
+  .approve-fund-modal.document-preview-modal { padding: 24px 30px 16px 16px; }
+  .document-preview-modal .document-preview-panel { height: 60vh; }
+  .document-preview-modal .document-preview-panel.is-pdf::before { inset: -12px -28px -12px -12px; border-right-width: 28px; }
+}

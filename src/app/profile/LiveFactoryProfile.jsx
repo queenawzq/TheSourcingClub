@@ -38,6 +38,7 @@ import {
   withdrawCertification,
 } from "./factory-profile-files.js";
 import { loadOwnProfile as loadParts } from "./load-profile.js";
+import { useDocumentPreview } from "../../shared/DocumentPreviewDialog.jsx";
 import { profileSources } from "../../shared/profile-translation.mjs";
 import "./profile.css";
 import { getUiLanguage } from "../../lib/ui-language.js";
@@ -203,6 +204,9 @@ export default function LiveFactoryProfile({ org, page = "profile", editor = nul
   const { refreshOrgs } = useAuth();
   const { navigate } = useRouter();
   const { parts, error, reload } = useProfileParts(org);
+  // The registration and certificates open view only, as a brand sees them,
+  // with the dialog's words in the person's language.
+  const [openDocument, documentDialog] = useDocumentPreview(getUiLanguage() === "zh");
   useEffect(() => {
     window.addEventListener(ADDRESS_READ, reload);
     return () => window.removeEventListener(ADDRESS_READ, reload);
@@ -243,6 +247,7 @@ export default function LiveFactoryProfile({ org, page = "profile", editor = nul
 
   if (isTrading) {
     return (
+      <>
       <TradingCompanyProfilePage
         language={language}
         key={editor ?? "profile"}
@@ -253,12 +258,16 @@ export default function LiveFactoryProfile({ org, page = "profile", editor = nul
           ...dialogs,
           form: tradingProfileEditForm(parts),
           options: tradingProfileEditOptions(parts.terms),
+          onPreviewDocument: (document, title) => openDocument(document, title, parts.orgName || org.name),
         }}
       />
+      {documentDialog}
+      </>
     );
   }
 
   return (
+    <>
     <FactoryManufacturingProfilePage
       language={language}
       // A fresh page per dialog link, so following one from the completion
@@ -274,7 +283,10 @@ export default function LiveFactoryProfile({ org, page = "profile", editor = nul
         months: bookingMonths(),
         // The company's own words: Chinese translates the page's labels, never these (B10).
         ownWords: ownWords(parts),
+        onPreviewDocument: (document, title) => openDocument(document, title, parts.orgName || org.name),
       }}
     />
+    {documentDialog}
+    </>
   );
 }

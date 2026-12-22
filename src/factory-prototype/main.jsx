@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AuthScreen } from "../shared/AuthScreen.jsx";
-import { ProfileCardHeader, ProfileChipSection, ProfileCompletionSummaryRow, ProfileDetailPair, ProfileOwnerBar, ProfilePerformanceCard, ProjectCardActions, PrototypeSideNav } from "../shared/ProfileShell.jsx";
+import { ProfileCardHeader, ProfileChipSection, ProfileCompletionSummaryRow, ProfileDetailPair, ProfileOwnerBar, ProfilePerformanceCard, ProjectCardActions, PrototypeSideNav, VerificationRow } from "../shared/ProfileShell.jsx";
 import { TermsDialog } from "../shared/TermsDialog.jsx";
 import { useDropUnreadable } from "../shared/unreadable-files.jsx";
 import { archiveActionFor, cancelActionFor, filterOrders, OrderCardMenu, ProjectStepRail, rowsForTab, withArchivedTab } from "../shared/production-order-parts.jsx";
@@ -3555,7 +3555,13 @@ export function TradingCompanyProfilePage({ language = "en", onViewCompletion, l
               <ProfileCardHeader title={text("Trust and verification", "信任与验证")} {...editProps("verification")} />
               <div className="factory-profile-cert-list">
                 {live ? live.trust.map((item) => (
-                  <div className="factory-profile-cert" key={item.name}><strong>{item.name}</strong><span className={item.verified ? "verified" : undefined}>{item.status}</span></div>
+                  <VerificationRow
+                    key={item.name}
+                    name={item.name}
+                    status={item.status}
+                    openLabel={text("View", "查看")}
+                    onOpen={item.document && live.onPreviewDocument ? () => live.onPreviewDocument(item.document, item.documentTitle ?? item.name) : null}
+                  />
                 )) : (
                   <>
                     <div className="factory-profile-cert"><strong>{text("Business registration", "企业注册")}</strong><span className="verified">{text("Verified", "已验证")}</span></div>
@@ -3896,9 +3902,18 @@ export function FactoryManufacturingProfilePage({ language, onViewCompletion, li
             <section className="factory-profile-card">
               <ProfileCardHeader title="Verification" editable={canEditSection("verification")} actionLabel="Manage docs" onEdit={() => openEditor("verification")} />
               <div className="factory-profile-cert-list">
-                {data.certifications.map((cert) => (
+                {data.certifications.map((cert) => live ? (
+                  <VerificationRow
+                    key={cert.name}
+                    name={cert.name}
+                    status={cert.status}
+                    value={cert.value}
+                    openLabel={isZh ? "查看" : "View"}
+                    onOpen={cert.document && live.onPreviewDocument ? () => live.onPreviewDocument(cert.document, cert.documentTitle ?? cert.name) : null}
+                  />
+                ) : (
                   <div className="factory-profile-cert" key={cert.name}>
-                    {cert.document && live?.onPreviewDocument ? <button className="profile-document-link" type="button" onClick={() => live.onPreviewDocument(cert.document)}>{cert.name}</button> : <strong>{cert.name}</strong>}
+                    <strong>{cert.name}</strong>
                     <span className={["Verified", "Uploaded", "Confirmed", "Checked"].includes(cert.status) ? "verified" : ""}>{cert.status}</span>
                   </div>
                 ))}
