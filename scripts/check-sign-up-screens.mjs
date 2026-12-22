@@ -2,7 +2,8 @@
  * What a new person sees between the emailed code (or the button) and their
  * onboarding, frame by frame on a slowed connection: never the sign-up form
  * again, nor the
- * "Which side are you on?" card, which the form has already answered. Needs `supabase start`, `npm run dev` and "Confirm email" on.
+ * "Which side are you on?" card, which the form has already answered, and one
+ * loading card, not several. Needs `supabase start`, `npm run dev` and "Confirm email" on.
  *
  *   npm run check:sign-up-screens
  */
@@ -96,7 +97,8 @@ async function signUp(address, email, submit) {
 async function verdict(page, label) {
   await until(page, "onboarding", onboarding);
   const list = await screens(page);
-  check(list.at(-1) === "onboarding" && !list.includes("SIGN-UP FORM") && !list.includes("WHICH SIDE CARD"), `${label}: ${list.join(" → ")}`);
+  const waits = list.filter((screen) => screen.startsWith("loading"));
+  check(waits.length === 1 && waits[0] === "loading: Setting up your account…" && list.at(-1) === "onboarding" && !list.includes("SIGN-UP FORM") && !list.includes("WHICH SIDE CARD"), `${label}: ${list.join(" → ")}`);
 }
 async function byCode(address, email, submit, label) {
   const { page, mail } = await signUp(address, email, submit);

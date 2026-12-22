@@ -25,6 +25,7 @@ import { closeCallWindowsForSignOut } from "../app/message/call-window.js";
 import { logoutStripeConnect } from "./stripe-connect-embed.js";
 import { EMAIL_CODE_RESEND_SECONDS, emailCodeRetryAfter } from "../shared/email-code.mjs";
 import { authFailure, isNoAnswer } from "../shared/auth-messages.mjs";
+import { startSettingUp } from "./setting-up.mjs";
 import { forgetSignUp, rememberSignUp, signUpStartedHere, takeRecoveryToken, takeSignUpLink } from "./recovery-link.mjs";
 import { createActiveOrgStorage, pickActiveOrg } from "./active-org-storage.mjs";
 import { forgetReturn, rememberReturn } from "./return-after-link.mjs";
@@ -520,7 +521,9 @@ export function AuthProvider({ children }) {
   // the sign-up form again while the company was read.
   useEffect(() => {
     if (!session || !signUpCode || creatingOrg) return;
-    if (status !== "loading" && status !== "signed-out") setSignUpCode(null);
+    if (status === "loading" || status === "signed-out") return;
+    startSettingUp();
+    setSignUpCode(null);
   }, [session, signUpCode, creatingOrg, status]);
 
   const value = useMemo(() => {
@@ -750,6 +753,7 @@ export function AuthProvider({ children }) {
         forgetReturn(window);
         if (back && data.user?.user_metadata?.signup_key === signUpLink.key) {
           forgetSignUp(window);
+          startSettingUp();
           // Without `mode`, which draws the sign-up form while the page loads.
           const next = new URL(back);
           next.searchParams.delete("mode");

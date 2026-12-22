@@ -73,6 +73,7 @@ import LiveBrandProfile from "./profile/LiveBrandProfile.jsx";
 import LiveFactoryBrandProfile from "./profile/LiveFactoryBrandProfile.jsx";
 import ErrorBoundary from "../lib/ErrorBoundary.jsx";
 import { useUnreadMessages } from "./message/use-unread.js";
+import { doneSettingUp, isSettingUp } from "../lib/setting-up.mjs";
 import "./shell.css";
 import "./layout-fixes.css";
 
@@ -85,11 +86,14 @@ const DemoSignIn = (import.meta.env.DEV || __DEMO_SIGN_IN__)
   : null;
 
 function Loading({ label }) {
+  // One wait can be several of these in a row: the turn carries on from one
+  // to the next instead of starting again.
+  const [turn] = useState(() => ({ animationDelay: `-${Date.now() % 700}ms` }));
   return (
     <div className="gate">
       <div className="gate-card">
-        <div className="spinner" aria-hidden="true" />
-        <p className="gate-note">{label}</p>
+        <div className="spinner" style={turn} aria-hidden="true" />
+        <p className="gate-note">{isSettingUp() ? "Setting up your account…" : label}</p>
       </div>
     </div>
   );
@@ -1206,6 +1210,9 @@ function Shell() {
     loadProfile();
   }, [loadProfile]);
 
+  const waiting = !profileError && (profile === undefined || (isFactory && !languageSettled));
+  useEffect(() => { if (!waiting) doneSettingUp(); }, [waiting]);
+
   if (profileError) {
     return (
       <div className="gate">
@@ -1217,7 +1224,7 @@ function Shell() {
     );
   }
 
-  if (profile === undefined || (isFactory && !languageSettled)) return <Loading label={`Loading ${activeOrg.name}…`} />;
+  if (waiting) return <Loading label={`Loading ${activeOrg.name}…`} />;
 
   if (!profile?.onboarding_completed_at) {
     const Onboarding = isFactory ? FactoryOnboarding : BrandOnboarding;
