@@ -82,7 +82,7 @@ export default function LiveBrandFactoryProfile({ org, user, vendorOrgId, from =
     setAssessment(null);
     matchingEnabled().then(async enabled=>{if(enabled){const matches=await assessFactories("brand_profile",org.id,[vendorOrgId]); if(!cancelled)setAssessment(matches.get(vendorOrgId));}}).catch(()=>{});
     setState({ parts: undefined, thread: null, error: null });
-    Promise.all([loadVendorProfileForBrand(vendorOrgId, org.id), listThreads(org.id)]).then(
+    Promise.all([loadVendorProfileForBrand(vendorOrgId), listThreads(org.id)]).then(
       ([parts, threads]) => {
         if (cancelled) return;
         // listThreads is newest first: the latest conversation with this vendor.

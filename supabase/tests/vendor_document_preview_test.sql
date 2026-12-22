@@ -19,19 +19,19 @@ insert into public.documents(id,org_id,kind,bucket,storage_path,file_name,status
 ('dd000000-0000-0000-0000-000000000034','dd000000-0000-0000-0000-000000000020','certificate','org-private','dd000000-0000-0000-0000-000000000020/rejected.pdf','rejected.pdf','rejected');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"dd000000-0000-0000-0000-000000000001","role":"authenticated"}';
--- An approved brand opens a published vendor's registration and certificates (20261220100000).
-select ok(public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000030'),'An approved brand can open a published vendor''s registration document');
-select is((select count(*)::int from public.documents where id = 'dd000000-0000-0000-0000-000000000030'), 1, 'and read its row');
-select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name = 'dd000000-0000-0000-0000-000000000020/license.pdf'), 1, 'and its file');
+-- An approved brand opens a published vendor's certificates, never its registration (20261220100000).
+select ok(not public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000030'),'An approved brand cannot open a published vendor''s registration');
+select is((select count(*)::int from public.documents where id = 'dd000000-0000-0000-0000-000000000030'), 0, 'nor read its row');
+select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name = 'dd000000-0000-0000-0000-000000000020/license.pdf'), 0, 'nor its file, so no signed link');
 select ok(public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000031'),'Brand can preview unverified certificate');
 select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name = 'dd000000-0000-0000-0000-000000000020/certificate.pdf'), 1, 'and the certificate''s file');
 select ok(not public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000032'),'Contracts stay private');
--- Only what the vendor's own page shows: the current registration, no rejected file.
+-- Nor a registration since replaced, nor a rejected file.
 select ok(not public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000033'),'A brand cannot open a registration the vendor replaced');
 select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name = 'dd000000-0000-0000-0000-000000000020/old-license.pdf'), 0, 'nor its file');
 select ok(not public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000034'),'nor a certificate staff rejected');
 select is((select count(*)::int from storage.objects where bucket_id = 'org-private' and name = 'dd000000-0000-0000-0000-000000000020/rejected.pdf'), 0, 'nor its file');
-select is((select array_agg(id::text order by id) from public.documents where org_id = 'dd000000-0000-0000-0000-000000000020'), array['dd000000-0000-0000-0000-000000000030','dd000000-0000-0000-0000-000000000031'], 'its rows are the current registration and the certificate');
+select is((select array_agg(id::text order by id) from public.documents where org_id = 'dd000000-0000-0000-0000-000000000020'), array['dd000000-0000-0000-0000-000000000031'], 'its certificate is the only vendor row a brand reads');
 -- A brand TSC has not approved: certificates yes, the registration no.
 set local request.jwt.claims = '{"sub":"dd000000-0000-0000-0000-000000000004","role":"authenticated"}';
 select ok(not public.can_preview_vendor_document('dd000000-0000-0000-0000-000000000030'),'A brand not yet approved cannot open the registration');

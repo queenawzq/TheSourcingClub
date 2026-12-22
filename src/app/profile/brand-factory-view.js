@@ -9,7 +9,7 @@
  * brand's orders), is left out rather than filled with an example.
  */
 import { minutesPerPieceFor, monthlyUnits } from "../../lib/domain/capacity.js";
-import { chipLabels, factoryProfileView, registrationWord } from "./factory-profile-view.js";
+import { chipLabels, factoryProfileView } from "./factory-profile-view.js";
 import { TRADING_CHIP_KINDS } from "./trading-profile-view.js";
 
 const NOT_GIVEN = "—";
@@ -93,19 +93,13 @@ export function brandFactoryView(parts, now = new Date()) {
       ["Availability", row("Booking level")],
     ],
     trust: [
-      // The registration, in the vendor's own page's word (registrationWord),
-      // so the same document reads the same on both sides. It opens view
-      // only, as a certificate does, and only for a brand TSC has approved
-      // (20261220100000). A brand not yet approved cannot read the file, so
-      // its word comes from the review: a verified vendor sent one.
+      // The registration's status only: a brand never opens the file, which can
+      // carry the owner's ID number (20261108600000), and so cannot see whether
+      // one is on file. Its word comes from the review instead.
       {
         // v3.1: approved although its licence's scope is trading only: the brand is told.
         name: `Business registration${parts.registryCheckedAt && parts.registryTradingScope ? " · licence scope: trading" : ""}`,
-        documentTitle: "Business registration",
-        status: parts.brandApproved || parts.registrationDoc
-          ? registrationWord(parts)
-          : parts.registryCheckedAt ? "Verified" : verified ? "Uploaded" : "Not uploaded",
-        document: parts.brandApproved ? parts.registrationDoc ?? null : null,
+        status: parts.registryCheckedAt ? "Verified" : verified ? "Uploaded" : "In review",
       },
       // Exactly the certifications the vendor's own page lists. A certificate
       // file no certification points at (one left after the vendor removed

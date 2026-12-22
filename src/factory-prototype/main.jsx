@@ -1008,7 +1008,6 @@ export const factoryMainZhText = {
   "Add the remaining certifications and keep monthly capacity current to strengthen this profile.": "补充其余认证并及时更新每月产能，以完善资料。",
   "Publish changes": "发布更改",
   "Manage docs": "管理文件",
-  "Approved brands on The Sourcing Club can view this document.": "已通过 The Sourcing Club 审核的品牌可查看此证件。",
   "Business registration": "营业执照",
   "Uploaded": "已上传",
   "Not uploaded": "未上传",
@@ -4467,7 +4466,6 @@ function LiveProfileVerificationEditor({ live }) {
     <div className="factory-onboarding-section verification-step profile-verification-editor">
       <div className="verification-upload-block">
         <strong>Business registration certificate</strong>
-        <small>Approved brands on The Sourcing Club can view this document.</small>
         {live.registration && (
           <div className="certification-file-row">
             <div>
@@ -8932,8 +8930,7 @@ function OnboardingVerification({
     <div className="factory-onboarding-section verification-step">
       <OnboardingAssetUploadCard
         title={registration?.uploadLabel ? `${soleProprietor && registration.soleUploadLabel ? registration.soleUploadLabel : registration.uploadLabel} *` : content.businessLabel}
-        // Live only: who can open it (20261220100000).
-        helper={live ? (isZh ? "已通过 The Sourcing Club 审核的品牌可查看此证件。" : "Approved brands on The Sourcing Club can view this document.") : ""}
+        helper=""
         accept={content.businessHelper}
         fileAccept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
         uploadLabel={content.businessUpload}

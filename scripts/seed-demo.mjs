@@ -1068,8 +1068,8 @@ must(await tradingCompany.client.from("profile_references").insert(
 const [tradingBsci] = must(await tradingCompany.client.from("factory_certifications").insert(
   { org_id: tradingOrg.id, term_id: await termId("certification", "bsci") },
 ).select("id"), "trading company certification");
-// Its business registration (verified) and BSCI certificate (in review), so a
-// brand opens both from its profile, and so does the company itself.
+// Its business registration (verified) and BSCI certificate (in review): a
+// brand opens the certificate from its profile, the company itself opens both.
 {
   const registrationName = "Business registration.pdf";
   const registrationPath = `${tradingOrg.id}/business_registration/${crypto.randomUUID()}-Business-registration.pdf`;
