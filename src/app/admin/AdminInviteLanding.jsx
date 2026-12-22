@@ -12,6 +12,7 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../lib/auth.jsx";
+import SignUpCodeForm from "../SignUpCodeForm.jsx";
 import { acceptAdminInvitation, adminInvitationPreview } from "../../lib/domain/admin-team.js";
 import { ADMIN_PERMISSION_COLUMNS } from "./AdminTeamSettings.jsx";
 
@@ -39,7 +40,7 @@ function Card({ title, children }) {
 const openWorkspace = () => window.location.replace("/admin.html?screen=overview");
 
 export default function AdminInviteLanding({ token }) {
-  const { status, user, signOut, signUpWithPassword, minPasswordLength, error: authError, clearError } = useAuth();
+  const { status, user, signOut, signUpWithPassword, signUpCode, minPasswordLength, error: authError, clearError } = useAuth();
   const [preview, setPreview] = useState(undefined);
   const [result, setResult] = useState(null);
   const [failure, setFailure] = useState(null);
@@ -76,14 +77,20 @@ export default function AdminInviteLanding({ token }) {
     }
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Refused, rather than waiting for a code: nothing is accepted for them later.
+  useEffect(() => {
+    if (authError && !signUpCode) cameThroughForm.current = false;
+  }, [authError, signUpCode]);
+
   const signUp = async (event) => {
     event.preventDefault();
     if (busy || password.length < minPasswordLength) return;
     clearError?.();
     setBusy(true);
     cameThroughForm.current = true;
-    const created = await signUpWithPassword({ email, password, fullName: name, companyName: "", accountType: "brand" });
-    if (!created) cameThroughForm.current = false;
+    // Not created yet can also mean the emailed code comes first: the effect
+    // above accepts once they are signed in, whichever way that happens.
+    await signUpWithPassword({ email, password, fullName: name, companyName: "", accountType: "brand" });
     setBusy(false);
   };
 
@@ -138,6 +145,8 @@ export default function AdminInviteLanding({ token }) {
       </Card>
     );
   }
+
+  if (signUpCode) return <SignUpCodeForm />;
 
   const login = `/admin-login.html?next=${encodeURIComponent(`/admin.html?admin_invite=${token}`)}&email=${encodeURIComponent(email ?? "")}`;
   return (

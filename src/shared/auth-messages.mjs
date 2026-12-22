@@ -64,9 +64,13 @@ export const AUTH_MESSAGES = {
     en: () => "Confirm your email address first — check your inbox.",
     zh: () => "请先确认你的邮箱地址，请查看收件箱。",
   },
-  confirm_to_continue: {
-    en: () => "Check your email to confirm your address, then log in.",
-    zh: () => "请查收邮件确认邮箱地址，然后登录。",
+  code_refused: {
+    en: () => "That code didn't work. Check it, or ask for a new one.",
+    zh: () => "验证码无效。请检查后重试，或重新获取验证码。",
+  },
+  password_unsaved: {
+    en: () => "Your email is confirmed, but we couldn't finish. Log in, or use \"Forgot password?\" if your password doesn't work.",
+    zh: () => "你的邮箱已确认，但未能完成注册。请登录；如果密码无效，请使用“忘记密码？”。",
   },
   rate_limited: {
     en: () => "Too many attempts just now. Wait a minute and try again.",

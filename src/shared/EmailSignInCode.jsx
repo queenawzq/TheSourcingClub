@@ -22,7 +22,7 @@ export function useCodeResendCountdown() {
   return { seconds, startCountdown };
 }
 
-export function EmailSignInCodeInput() {
+export function EmailSignInCodeInput({ placeholder = "Enter code" }) {
   const [value, setValue] = useState("");
 
   return (
@@ -31,7 +31,7 @@ export function EmailSignInCodeInput() {
       name="code"
       inputMode="numeric"
       autoComplete="one-time-code"
-      placeholder="Enter code"
+      placeholder={placeholder}
       value={value}
       onChange={(event) => {
         const entered = event.target.value.trim();

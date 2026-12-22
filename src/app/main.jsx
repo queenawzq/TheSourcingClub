@@ -12,6 +12,7 @@
  */
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { EmailSignInCodeInput, useCodeResendCountdown } from "../shared/EmailSignInCode.jsx";
+import SignUpCodeForm from "./SignUpCodeForm.jsx";
 import { createRoot } from "react-dom/client";
 import { AuthProvider, lastCompanyKind, useAuth } from "../lib/auth.jsx";
 import { saveMyTimeZone } from "../lib/domain/calls.js";
@@ -169,11 +170,15 @@ function SignIn({ invitation = null }) {
     clearError,
     error,
     lostAccess,
+    signUpCode,
   } = useAuth();
 
   const params = new URLSearchParams(window.location.search);
   // An invitation decides the kind, whichever portal the link was opened on.
   const accountType = invitation?.kind ?? portalFromUrl();
+  // The page's language, as AuthScreen reads it: Chinese on the vendor portal only.
+  const zh = () => accountType === "factory" && (new URLSearchParams(window.location.search).get("lang") === "zh"
+    || window.localStorage.getItem("factoryLang") === "zh");
 
   const [mode, setMode] = useState(invitation ? (invitation.hasAccount ? "login" : "signup") : params.get("mode") === "signup" && !lostAccess ? "signup" : "login");
   const [busy, setBusy] = useState(false);
@@ -202,6 +207,7 @@ function SignIn({ invitation = null }) {
         fullName: submitted.fullName,
         companyName: submitted.companyName,
         accountType: submitted.accountType,
+        zh: zh(),
       });
     } else {
       await signInWithPassword({
@@ -394,7 +400,11 @@ function SignIn({ invitation = null }) {
     );
   }
 
+  // The form stays mounted behind the code, so Back finds what was typed.
   return (
+    <>
+    {signUpCode && <SignUpCodeForm zh={zh()} />}
+    <div style={{ display: signUpCode ? "none" : "contents" }}>
     <AuthScreen
       accountType={accountType}
       invitation={invitation}
@@ -432,6 +442,8 @@ function SignIn({ invitation = null }) {
         </Suspense>
       )}
     />
+    </div>
+    </>
   );
 }
 
@@ -534,11 +546,12 @@ function useInviteLink() {
 }
 
 /**
- * Joining needs the invited mailbox, not only its address. "Confirm email" is
- * off, so whoever signed up with an invited address first could join that
- * company. accept_invitation() now refuses a session opened with a password
+ * Joining needs the invited mailbox, not only its address: an account made
+ * while "Confirm email" was off proves nothing about it.
+ * accept_invitation() refuses a session opened with a password
  * (hint `mailbox_unproven`, 20261124600000); the person is emailed a sign-in
- * code, and the session that code opens may join. Same person, same user id,
+ * code, and the session that code opens may join (someone who just signed up
+ * with the emailed code already holds one). Same person, same user id,
  * so nothing on the page reloads in between.
  */
 function useInvitationJoin() {

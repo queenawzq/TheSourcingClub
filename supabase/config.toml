@@ -269,7 +269,10 @@ enable_signup = true
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
 # If enabled, users need to confirm their email address before signing in.
-enable_confirmations = false
+# Sign-up emails a six-digit code (templates/confirmation.html) and the page asks
+# for it (src/app/SignUpCodeForm.jsx). The app works with this on or off. Hosted
+# projects are switched by hand, in the dashboard: see CLAUDE.md, "Auth".
+enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
 secure_password_change = false
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
@@ -305,6 +308,11 @@ sender_name = "The Sourcing Club"
 [auth.email.template.magic_link]
 subject = "Your Sourcing Club sign-in code"
 content_path = "./supabase/templates/magic_link.html"
+
+# The code that proves a new account's address. A code only, no link.
+[auth.email.template.confirmation]
+subject = "{{ if .Data.email_zh }}你的 The Sourcing Club 验证码{{ else }}Your Sourcing Club code{{ end }}"
+content_path = "./supabase/templates/confirmation.html"
 
 # The reset link lands on our own page, never on <project>.supabase.co, which
 # looks blocked in mainland China. src/lib/recovery-link.mjs reads it.

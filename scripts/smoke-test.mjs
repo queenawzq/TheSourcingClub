@@ -2471,7 +2471,7 @@ console.log("\nphase 5 — the home screen, and joining a team");
   stealError ? ok("and cannot be accepted by anyone but the person invited")
              : fail("LEAK: accepted somebody else's invitation");
 
-  // Confirm email is off: a password session only shows the address was
+  // A password session only shows the address was
   // typed. Joining needs the session the emailed code opens.
   const { error: typedOnlyError } = await joiner.client
     .rpc("accept_invitation", { invitation_id: theirs[0].id });
@@ -3187,9 +3187,53 @@ console.log("\nemail and password sign-in");
   if (signUpError) fail("sign up with a password", signUpError);
   else ok(`signed up as ${email} — a password, not a code`);
 
+  // "Confirm email" is on: the address is proved with an emailed code first.
   signedUp?.session
-    ? ok("and is signed in immediately, with no confirmation step in the way")
-    : fail("signUp returned no session — enable_confirmations must be off for this flow");
+    ? fail("LEAK: signUp opened a session before the address was confirmed (enable_confirmations is off)")
+    : ok("and is not signed in until the emailed code is entered");
+  const { error: early } = await createClient(URL, ANON, { auth: { persistSession: false } })
+    .auth.signInWithPassword({ email, password: TEST_PASSWORD });
+  early?.code === "email_not_confirmed"
+    ? ok("the right password before the code answers email_not_confirmed, which the app turns into the code screen")
+    : fail("logging in before confirming", early ?? "it signed in");
+
+  let signUpMail = null;
+  for (let tries = 0; tries < 20 && !signUpMail; tries += 1) {
+    const found = await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`).then((r) => r.json()).catch(() => ({}));
+    const id = found.messages?.[0]?.ID;
+    if (id) signUpMail = await fetch(`${MAIL}/api/v1/message/${id}`).then((r) => r.json());
+    else await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  const signUpToken = String(signUpMail?.Text ?? "").match(/\b\d{6}\b/)?.[0];
+  signUpToken && !/https?:\/\//.test(signUpMail.Text) && /Confirm your email/.test(signUpMail.Text) && !/[一-鿿]/.test(signUpMail.Text + signUpMail.Subject)
+    ? ok("the email carries a six-digit code, no link, in English only")
+    : fail("the sign-up email", { subject: signUpMail?.Subject, text: signUpMail?.Text });
+  const { error: wrongCode } = await client.auth.verifyOtp({ email, token: signUpToken === "000000" ? "111111" : "000000", type: "email" });
+  wrongCode ? ok("a wrong code is refused") : fail("LEAK: a wrong code signed in");
+  const { data: confirmed, error: confirmError } = await client.auth.verifyOtp({ email, token: signUpToken ?? "", type: "email" });
+  confirmed?.session ? ok("the emailed code signs them in") : fail("the emailed code", confirmError);
+
+  // A taken address: no error and no email, only a user with no identities.
+  // The app reads that shape as "an account already exists".
+  const { data: taken, error: takenError } = await createClient(URL, ANON, { auth: { persistSession: false } })
+    .auth.signUp({ email, password: "someone else's password" });
+  (taken?.user?.identities?.length === 0 && !taken.session) || takenError?.code === "user_already_exists"
+    ? ok("signing up with a taken address is answered in a shape the app knows")
+    : fail("a taken address", takenError ?? taken);
+
+  // Chinese form, Chinese email, and only Chinese.
+  const zhEmail = `signup-zh-${stamp}@example.com`;
+  await createClient(URL, ANON, { auth: { persistSession: false } })
+    .auth.signUp({ email: zhEmail, password: TEST_PASSWORD, options: { data: { email_zh: true } } });
+  let zhMail = null;
+  for (let tries = 0; tries < 20 && !zhMail; tries += 1) {
+    const found = await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:${zhEmail}`)}`).then((r) => r.json()).catch(() => ({}));
+    zhMail = found.messages?.[0] ?? null;
+    if (!zhMail) await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  /验证码/.test(zhMail?.Subject ?? "") && /确认你的邮箱/.test(zhMail?.Snippet ?? "")
+    ? ok("a sign-up on the Chinese page gets its email in Chinese")
+    : fail("the Chinese sign-up email", { subject: zhMail?.Subject, snippet: zhMail?.Snippet });
 
   // handle_new_user() copies the name out of the signup metadata.
   const { data: profile } = await admin

@@ -1,0 +1,21 @@
+<!-- Sign-up email: the code that proves the address (src/app/SignUpCodeForm.jsx).
+     A code only, no link: a link opens inside WeChat's or a mail app's own
+     browser, away from the page that is waiting. Chinese when the form was
+     filled in on the vendor portal's Chinese page (`email_zh`), never both. -->
+<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#0B1020">
+  <p style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5A6B87;margin:0 0 8px">
+    The Sourcing Club
+  </p>
+  <h1 style="font-size:22px;line-height:28px;margin:0 0 16px">{{ if .Data.email_zh }}确认你的邮箱{{ else }}Confirm your email{{ end }}</h1>
+
+  <p style="font-size:14px;line-height:20px;color:#5A6B87;margin:0 0 8px">
+    {{ if .Data.email_zh }}输入此验证码以完成注册：{{ else }}Enter this code to finish signing up:{{ end }}
+  </p>
+  <p style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:32px;font-weight:700;letter-spacing:.18em;margin:0 0 24px;color:#1A4DF2">
+    {{ .Token }}
+  </p>
+
+  <p style="font-size:13px;line-height:18px;color:#5A6B87;margin:0;border-top:1px solid #D7E0EA;padding-top:16px">
+    {{ if .Data.email_zh }}验证码一小时内有效。如果你没有注册，请忽略此邮件。{{ else }}The code expires in an hour. If you did not sign up, ignore this email.{{ end }}
+  </p>
+</div>

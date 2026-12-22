@@ -476,8 +476,8 @@ a company-level verdict and a file-level one cannot contradict each other.
   returns finished companies only, so the overview's figures leave these out;
   the screen reads `admin_verification_queue_all()`. Signing the terms at the
   end of signup also sends the profile back when staff had asked for more.
-- **Signing up never makes anyone staff** (`20261124700000`). "Confirm email"
-  is off, so a new account's address proves nothing: the old allowlist
+- **Signing up never makes anyone staff** (`20261124700000`). Accounts made
+  while "Confirm email" was off prove nothing about their address: the old allowlist
   (`admin_emails`) made whoever registered a listed address first an admin.
   Staff are added on purpose, `platform_admins` by user id, after the person
   has an account. `admin_emails` remains and grants nothing. Anything else
@@ -800,11 +800,12 @@ Roles & access): brand `rfqFlow` (Quote flow), `approve`, `releaseFunds`,
   company's name was unreadable to someone not in it yet. Signing up with an
   invited address no longer creates a company of its own.
 - **Joining needs the invited mailbox, not only the address**
-  (`20261124600000`). "Confirm email" is off, so whoever signed up with an
+  (`20261124600000`). An account made while "Confirm email" was off could be anyone's, so whoever signed up with an
   invited address first could join. `accept_invitation` refuses a session
   opened with a password (hint `mailbox_unproven`); Join then emails a sign-in
   code (`useInvitationJoin`, `src/app/main.jsx`) and the session it opens
-  joins. Sign-up stays one step. A script or test joining as someone signs in
+  joins. Someone who just signed up with the emailed code already holds such a
+  session, so Join asks for no second one. A script or test joining as someone signs in
   with the emailed code first (`signInWithEmailedCode` in the smoke and e2e).
 - **Settings → Account is `save_account_settings()`**: phone and location need
   Settings access, the company's name an owner, and the sign-in email is not
@@ -912,7 +913,22 @@ The pattern, used by every port so far:
 **Email and password**, because `src/shared/AuthScreen.jsx` is the specification
 and the backend answers to it rather than the other way round.
 
-- **Signing up is one step.** The design collects a person's name and their
+- **Sign-up proves the address with an emailed six-digit code**, while
+  Supabase's "Confirm email" is on (`signUpCode`, `confirmSignUp` in
+  `src/lib/auth.jsx`; `src/app/SignUpCodeForm.jsx`). The company is created only
+  once the code is entered, so a sign-up nobody confirms alerts no staff and
+  reaches no queue. A code, not a link: a link opens in WeChat's own browser,
+  away from the page that is waiting. The app works with the setting on or off,
+  and turning it off is the rollback. It is on in `config.toml`; **a hosted
+  project is switched by hand** (dashboard → Authentication: paste
+  `supabase/templates/confirmation.html` into "Confirm signup" first, with
+  custom SMTP on). Things that bite: Supabase keeps the FIRST password typed for
+  an unconfirmed address, so `confirmSignUp` saves this person's over it, and
+  signs them out if it can't; a taken address comes back as a user with no
+  `identities`, not an error; a page closed before the code finishes by logging
+  in, which sends a new one. Scripts make accounts with `email_confirm: true`,
+  or read the code from Mailpit.
+- **Signing up is one form.** The design collects a person's name and their
   company's name on the same form, and the portal it is rendered in says what
   kind of company that is — `app.html` for brands, `app.html?portal=factory`
   for vendors. So one submit creates the account, the profile name and the
@@ -954,8 +970,8 @@ and the backend answers to it rather than the other way round.
   `service_role` alone. If the lookup is unconfigured, limited or down, the
   screen falls back to the old hedged wording and the reset still sends —
   the lookup decides what we *say*, never what we *do*.
-- **A one-time code is still emailed, but only for recovery.** Nothing signs in
-  with a code any more. The reset link lands on `app.html?reset=1`, which is
+- **A one-time code is emailed at sign-up and when joining a team, never for a
+  daily log-in.** The reset link lands on `app.html?reset=1`, which is
   allow-listed in `config.toml` as an exact URL. The link carries `#token_hash=…&type=recovery`, read and removed
   from the address by `takeRecoveryToken` before the session restores.
 - **Google is coded and hidden.** The design shows the button unconditionally;
@@ -965,7 +981,7 @@ and the backend answers to it rather than the other way round.
   `[auth.external.google]`, set the env var.
 
 Local emails land in Mailpit at http://127.0.0.1:54324, from
-`supabase/templates/magic_link.html`.
+`supabase/templates/`.
 
 - **A failed connection is said in words, and trying again is safe.** The sign-in screens word every failure they know through `src/shared/auth-messages.mjs` (in the page's language only: Chinese on the vendor portal's `?lang=zh` page, English everywhere else; never both); `npm run check:auth-messages` runs in the build. Sign-up and log-in stop waiting after 30 s, and an answer arriving later still signs them in. `create_org` gives back the company the same person, name and kind made in the last 10 minutes (`20261106500000`), because a lost reply or a second open tab otherwise makes two. A retry whose "already exists" follows an unanswered sign-up logs in with what was typed.
 - **Failures that never reach the database are counted from our own host** (`api/auth-failure.js`, `auth_connection_failures`, read by SQL). No email, name or IP: step, kind, browser language, country. It sees only people who loaded the page. **The app's own address looks DNS-poisoned in mainland China** (ViewDNS, Nov 6), so a vendor there may never load it.
