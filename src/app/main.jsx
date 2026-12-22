@@ -12,7 +12,7 @@
  */
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { EmailSignInCodeInput, useCodeResendCountdown } from "../shared/EmailSignInCode.jsx";
-import SignUpCodeForm, { ConfirmEmailLink } from "./SignUpCodeForm.jsx";
+import { ConfirmEmailLink, SignUpCodeCard } from "./SignUpCodeForm.jsx";
 import { createRoot } from "react-dom/client";
 import { AuthProvider, lastCompanyKind, useAuth } from "../lib/auth.jsx";
 import { saveMyTimeZone } from "../lib/domain/calls.js";
@@ -400,17 +400,20 @@ function SignIn({ invitation = null }) {
     );
   }
 
-  // The form stays mounted behind the code, so Back finds what was typed.
   return (
-    <>
-    {signUpCode && <SignUpCodeForm zh={zh()} />}
-    <div style={{ display: signUpCode ? "none" : "contents" }}>
     <AuthScreen
+      card={signUpCode && (
+        <SignUpCodeCard
+          zh={zh()}
+          pill={zh() ? "供应商" : accountType === "factory" ? "For vendors" : "For brands"}
+          invited={Boolean(invitation)}
+        />
+      )}
       accountType={accountType}
       invitation={invitation}
       initialMode={mode}
       busy={busy}
-      error={error}
+      error={signUpCode ? null : error}
       notice={notice}
       googleEnabled={googleEnabled}
       minPasswordLength={minPasswordLength}
@@ -442,8 +445,6 @@ function SignIn({ invitation = null }) {
         </Suspense>
       )}
     />
-    </div>
-    </>
   );
 }
 

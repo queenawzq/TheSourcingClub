@@ -64,7 +64,7 @@ try {
   await press("create account");
   await until("the code screen", () => Boolean(document.querySelector('[data-testid="sign-up-code-form"]')));
   await page.locator('[name="code"]').fill((await newestMail(addresses.form, 2)).Text.match(/\b\d{6}\b/)[0]);
-  await press("continue");
+  await press("verify and continue");
   await until("onboarding", () => Boolean(document.querySelector(".brand-onboarding-card")));
   check(!(await logsIn(addresses.form, STRANGER)), "the stranger's password no longer works");
   check(await logsIn(addresses.form, OWNER), "the owner's does");

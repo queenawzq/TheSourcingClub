@@ -62,6 +62,9 @@ export function AuthScreen({
   // invitation answers who and where, so no company is asked for and the address
   // is fixed. The prototypes pass none.
   invitation = null,
+  // Live, once the form is sent: the emailed-code card, drawn in the form's
+  // place. The form stays mounted, so coming back finds what was typed.
+  card = null,
 }) {
   const [mode, setMode] = useState(initialMode);
   const [showPassword, setShowPassword] = useState(false);
@@ -168,7 +171,8 @@ export function AuthScreen({
           <span>{staff ? "Admin portal" : copy?.mobilePortal ?? (isFactory ? "Vendor portal" : "Brand portal")}</span>
         </div>
 
-        <div className="auth-card">
+        {card}
+        <div className="auth-card" style={card ? { display: "none" } : undefined}>
           <header className="auth-card-header">
             <span className="auth-account-pill">{staff ? "For platform staff" : copy?.accountPill ?? (isFactory ? "For vendors" : "For brands")}</span>
             <h2>{invitation ? (isSignup ? (isZh ? `加入 ${invitation.company}` : `Join ${invitation.company}`) : (isZh ? `登录以加入 ${invitation.company}` : `Log in to join ${invitation.company}`)) : staff ? "Admin sign-in" : copy ? (isSignup ? copy.signupTitle : copy.loginTitle) : (isSignup ? `Create your ${audienceLabel} account` : "Welcome back")}</h2>
@@ -254,9 +258,9 @@ export function AuthScreen({
           )}
         </div>
 
-        {footer}
+        {card ? null : footer}
 
-        {staff ? (
+        {card ? null : staff ? (
           <a className="auth-portal-switch" href="/app.html">
             Not staff? <strong>Go to the main app</strong>
           </a>

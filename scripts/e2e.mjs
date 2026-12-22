@@ -492,8 +492,8 @@ async function enterSignUpCode(page, email, who, after) {
   if (!code) throw new Error(`${who} got no sign-up code`);
   await page.locator('input[name="code"]').first().fill(code === "000000" ? "111111" : "000000");
   await clickButton(page, "continue");
-  await waitFor(page, ".gate-error", 15000);
-  const refused = await page.locator(".gate-error").first().innerText();
+  await waitFor(page, ".auth-error", 15000);
+  const refused = await page.locator(".auth-error").first().innerText();
   check(/code didn't work/.test(refused), `${who}: a wrong code is refused in words ("${refused}")`);
   await page.locator('input[name="code"]').first().fill(code);
   await clickButton(page, "continue");

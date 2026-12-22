@@ -1,37 +1,49 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../lib/auth.jsx";
+import { AuthScreen } from "../shared/AuthScreen.jsx";
 import { authErrorLines } from "../shared/auth-messages.mjs";
 import { EmailSignInCodeInput, useCodeResendCountdown } from "../shared/EmailSignInCode.jsx";
 
 const WORDS = {
   en: {
-    title: "Enter the code we emailed you",
-    note: (email) => `We emailed a code to ${email}.`,
-    label: "Six-digit code",
-    submit: "Continue",
+    title: "Check your email",
+    sent: "We sent a 6-digit code to ",
+    next: ". Enter it below to continue setting up your profile.",
+    nextInvited: ". Enter it below to continue.",
+    label: "Verification code",
+    placeholder: "Enter 6-digit code",
+    submit: "Verify and continue",
     checking: "Checking…",
+    spam: "Can’t find the email? Check your spam folder.",
     resend: "Resend code",
     resendIn: (seconds) => `Resend code in ${seconds}s`,
+    change: "Change email",
     back: "Back",
   },
   zh: {
-    title: "输入邮件中的验证码",
-    note: (email) => `我们已将验证码发送至 ${email}。`,
-    label: "六位验证码",
-    submit: "继续",
+    title: "查看你的邮箱",
+    sent: "我们已将 6 位验证码发送至 ",
+    next: "。请在下方输入验证码，继续完善资料。",
+    nextInvited: "。请在下方输入验证码以继续。",
+    label: "验证码",
+    placeholder: "输入 6 位验证码",
+    submit: "验证并继续",
     checking: "正在验证…",
+    spam: "找不到邮件？请查看垃圾邮件文件夹。",
     resend: "重新发送验证码",
     resendIn: (seconds) => `${seconds} 秒后可重新发送`,
+    change: "更换邮箱",
     back: "返回",
   },
 };
 
 /**
- * The code emailed at sign-up, in the sign-in code screen's style. Drawn while
- * `signUpCode` (src/lib/auth.jsx) says one is awaited; once it is right the
- * session changes and the page moves on by itself.
+ * The code emailed at sign-up: Queena's "Check your email" card (Dec 22), drawn
+ * on the sign-up page in place of its form. Drawn while `signUpCode`
+ * (src/lib/auth.jsx) says one is awaited; once it is right the session changes
+ * and the page moves on by itself. Someone invited can't change the address.
  */
-export default function SignUpCodeForm({ zh = false }) {
+export function SignUpCodeCard({ zh = false, pill, invited = false }) {
   const { signUpCode, confirmSignUp, resendSignUpCode, cancelSignUp, error } = useAuth();
   const words = zh ? WORDS.zh : WORDS.en;
   const [busy, setBusy] = useState(false);
@@ -56,24 +68,34 @@ export default function SignUpCodeForm({ zh = false }) {
   }
 
   return (
-    <div className="gate" lang={zh ? "zh" : undefined}>
-      <form className="gate-card" onSubmit={submit} data-testid="sign-up-code-form">
-        <p className="gate-eyebrow">The Sourcing Club</p>
-        <h1>{words.title}</h1>
-        <p className="gate-note">{words.note(signUpCode.email)}</p>
-        <label className="field">
+    <div className="auth-card" lang={zh ? "zh" : undefined}>
+      <header className="auth-card-header">
+        <span className="auth-account-pill">{pill}</span>
+        <h2>{words.title}</h2>
+        <p>{words.sent}<strong className="auth-code-email">{signUpCode.email}</strong>{invited ? words.nextInvited : words.next}</p>
+      </header>
+      <form className="auth-form" onSubmit={submit} data-testid="sign-up-code-form">
+        <label className="auth-field">
           <span>{words.label}</span>
-          <EmailSignInCodeInput placeholder={zh ? "输入验证码" : undefined} />
+          <EmailSignInCodeInput placeholder={words.placeholder} />
         </label>
-        <button type="submit" className="primary-btn" disabled={busy}>{busy ? words.checking : words.submit}</button>
-        <button type="button" className="quiet-btn" disabled={busy || seconds > 0} onClick={resend}>
+        {error ? <p className="auth-error" role="alert">{authErrorLines(error, [zh ? "zh" : "en"])?.[0] ?? error.message}</p> : null}
+        <button type="submit" className="auth-submit" disabled={busy}>{busy ? words.checking : words.submit}</button>
+      </form>
+      <p className="auth-code-hint">{words.spam}</p>
+      <div className="auth-code-actions">
+        <button type="button" disabled={busy || seconds > 0} onClick={resend}>
           {seconds ? words.resendIn(seconds) : words.resend}
         </button>
-        <button type="button" className="quiet-btn" disabled={busy} onClick={cancelSignUp}>{words.back}</button>
-        {error ? <p className="gate-error" role="alert">{authErrorLines(error, [zh ? "zh" : "en"])?.[0] ?? error.message}</p> : null}
-      </form>
+        <button type="button" disabled={busy} onClick={cancelSignUp}>{invited ? words.back : words.change}</button>
+      </div>
     </div>
   );
+}
+
+/** The same card on its own page, for staff: their sign-up is not on the shared one. */
+export default function SignUpCodeForm() {
+  return <AuthScreen accountType="brand" staff homeHref="/" card={<SignUpCodeCard pill="For platform staff" invited />} />;
 }
 
 const LINK_WORDS = {

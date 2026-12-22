@@ -138,7 +138,7 @@ const elsewhere = async () => {
     await until(page, "the company question", () => /which side are you on/i.test(document.body.innerText));
     check(true, "and they carry on there with the password they choose");
     await computer.locator('[name="code"]').fill(codeIn(mail));
-    await press(computer, "continue");
+    await press(computer, "verify and continue");
     await until(computer, "the computer goes on", () => Boolean(document.querySelector(".brand-onboarding-card")));
     check((await companies(email)).length === 1, "the code screen left open still gets in, with one company");
 
